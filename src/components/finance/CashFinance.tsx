@@ -8,7 +8,9 @@ export const CashFinance: React.FC = () => {
   const { showToast } = useToast();
   const { user } = useAuth();
   const [permissions, setPermissions] = useState<string[]>([]);
-  const canManageCash = user?.role === 'DIRECTION' || (user?.role === 'COMPTABILITE' && ['finance.payments.manage', 'finance.invoices.read', 'finance.cash.read'].every((permission) => permissions.includes(permission)));
+  const canManageCash = ['finance.payments.manage', 'finance.invoices.read', 'finance.cash.read'].every((permission) => permissions.includes(permission));
+  const canManageInstallments = permissions.includes('finance.invoices.manage');
+  const isDirectorFinanceView = user?.role === 'DIRECTION' && permissions.some((permission) => permission.startsWith('finance.'));
   const [invoices, setInvoices] = useState<any[]>([]);
   const [receipts, setReceipts] = useState<any[]>([]);
   const [paymentRows, setPaymentRows] = useState<any[]>([]);
@@ -74,7 +76,7 @@ export const CashFinance: React.FC = () => {
       const openRows = (Array.isArray(sessionRows) ? sessionRows : []).filter((session: any) => session.status === 'OPEN');
       setSelectedCashSessionId((current) => openRows.some((session: any) => session.id === current) ? current : (openRows[0]?.id || ''));
       setOpeningRegisterId((current) => current || (Array.isArray(registerRows) ? registerRows.find((register: any) => !register.isOpen)?.id : '') || '');
-      if (user?.role === 'DIRECTION') {
+      if (isDirectorFinanceView && permissions.includes('finance.invoices.read')) {
         const [feeRows, yearRows] = await Promise.all([
           apiFetch<any[]>('/finance/installments').catch(() => []),
           apiFetch<any[]>('/finance/installment-context').catch(() => []),
@@ -92,11 +94,14 @@ export const CashFinance: React.FC = () => {
   };
 
   useEffect(() => {
-    loadData();
     apiFetch<{ permissions: string[] }>('/auth/permissions')
-      .then((data) => { setPermissions(Array.isArray(data.permissions) ? data.permissions : []); void loadData(); })
+      .then((data) => setPermissions(Array.isArray(data.permissions) ? data.permissions : []))
       .catch(() => setPermissions([]));
   }, []);
+
+  useEffect(() => {
+    void loadData();
+  }, [canManageCash, isDirectorFinanceView, permissions.includes('finance.invoices.read')]);
 
   const handleCashPayment = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -221,7 +226,7 @@ export const CashFinance: React.FC = () => {
   return (
     <div className="space-y-6">
       <header className="flex flex-col gap-4 rounded-2xl border border-[#DDE7E0] bg-gradient-to-br from-[#0B3D2E] to-[#145A43] p-5 text-white sm:flex-row sm:items-center sm:justify-between sm:p-6">
-        <div><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/65">{canManageCash?'Gestion financière':'Espace famille'}</p><h2 className="mt-1 text-xl font-bold sm:text-2xl">{canManageCash ? 'Caisse & finances scolaires' : 'Mes frais de scolarité'}</h2><p className="mt-2 max-w-xl text-sm leading-6 text-white/75">{canManageCash ? 'Encaissements en espèces, suivi des factures et consultation des quittances.' : 'Consultez les factures et les reçus de paiement de votre famille.'}</p></div>
+        <div><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/65">{canManageCash?'Gestion financière':isDirectorFinanceView?'Consultation financière':'Espace famille'}</p><h2 className="mt-1 text-xl font-bold sm:text-2xl">{canManageCash ? 'Caisse & finances scolaires' : isDirectorFinanceView ? 'Consultation financière' : 'Mes frais de scolarité'}</h2><p className="mt-2 max-w-xl text-sm leading-6 text-white/75">{canManageCash ? 'Encaissements en espèces, suivi des factures et consultation des quittances.' : 'Consultez les factures et les reçus de paiement de votre famille.'}</p></div>
         <div className="flex flex-wrap gap-2 text-xs font-semibold">
           <button type="button" onClick={loadData} disabled={loading} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-white/30 px-3 text-xs font-semibold text-white hover:bg-white/10 disabled:opacity-50"><History className={`h-4 w-4 ${loading?'animate-spin':''}`}/>Actualiser</button>
           <button
@@ -232,7 +237,7 @@ export const CashFinance: React.FC = () => {
           >
             {canManageCash ? 'Guichet Encaissement' : (user?.role === 'PARENT' ? 'Mes factures' : 'Factures')}
           </button>
-          {user?.role === 'DIRECTION' && <button type="button" onClick={() => setShowInstallmentSetup((value) => !value)} className="min-h-10 rounded-lg border border-white/30 px-3 py-2 text-white hover:bg-white/10">{showInstallmentSetup ? 'Fermer les versements' : 'Configurer les versements'}</button>}
+          {canManageInstallments && <button type="button" onClick={() => setShowInstallmentSetup((value) => !value)} className="min-h-10 rounded-lg border border-white/30 px-3 py-2 text-white hover:bg-white/10">{showInstallmentSetup ? 'Fermer les versements' : 'Configurer les versements'}</button>}
           <button
             onClick={() => setActiveTab('HISTORY')}
             className={`min-h-10 rounded-lg px-3 py-2 transition cursor-pointer ${
@@ -244,7 +249,7 @@ export const CashFinance: React.FC = () => {
         </div>
       </header>
 
-      {showInstallmentSetup && user?.role === 'DIRECTION' && (
+      {showInstallmentSetup && canManageInstallments && (
         <section className="rounded-xl border border-[#E3EAE5] bg-white p-4 sm:p-5 space-y-4">
           <div><h3 className="text-sm font-bold text-[#14251C]">Planifier un versement</h3><p className="mt-1 text-xs text-[#69736D]">Le système crée une facture pour chaque élève inscrit. Tout solde restant bloque le bulletin si le versement est obligatoire.</p></div>
           <form onSubmit={createInstallment} className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
