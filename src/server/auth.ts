@@ -579,6 +579,21 @@ export function requireOperationalPermission(permission: string) {
   };
 }
 
+// Teachers retain their established academic workflow. Direction must hold
+// an explicit permission for the same write action.
+export function requireDirectionOrTeacherPermission(permission: string) {
+  const directorGrant = requirePersonnelPermission(permission);
+  return (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    if (!req.user) return res.status(401).json({ error: 'Non authentifié.' });
+    if (req.user.scope !== 'SCHOOL' || !req.user.organizationId) {
+      return res.status(403).json({ error: 'Accès réservé aux utilisateurs scolaires.' });
+    }
+    if (req.user.role === 'PROFESSEUR') return next();
+    if (req.user.role === 'DIRECTION') return directorGrant(req, res, next);
+    return res.status(403).json({ error: 'Action pédagogique non autorisée.' });
+  };
+}
+
 // Directory reads are shared with their established owner roles. Administration
 // staff require an explicit tenant-scoped grant before seeing full student records.
 export function requireStudentDirectoryPermission(permission: string) {
