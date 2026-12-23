@@ -19,6 +19,7 @@ const CompetencyFrameworkManager: React.FC = () => {
   const ht = language === 'ht';
   const [permissions, setPermissions] = useState<string[]>([]);
   const direction = user?.role === 'DIRECTION' && permissions.includes('academic.competencies.manage');
+  const canEvaluate = user?.role === 'PROFESSEUR' || (user?.role === 'DIRECTION' && permissions.includes('academic.competencies.evaluate'));
 
   useEffect(() => {
     if (user?.role !== 'DIRECTION') return;
@@ -194,7 +195,7 @@ const CompetencyFrameworkManager: React.FC = () => {
           {evaluations.length > 0 && <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{competencySummary.filter(item => item.evaluationCount > 0).map(item => <div key={item.id} className="border border-[#E3EAE5] p-3"><p className="text-xs text-[#69736D]">{item.code}</p><p className="mt-1 text-sm font-semibold text-[#14251C]">{item.title}</p><p className="mt-1 text-lg font-bold tabular-nums text-[#176B43]">{item.evaluationCount} <span className="text-xs font-normal text-[#69736D]">{ht ? 'evalyasyon' : 'évaluation(s)'}</span></p></div>)}</div>}
           {evaluations.length === 0 ? <p className="text-sm text-[#69736D]">{ht ? 'Pa gen evalyasyon anrejistre.' : 'Aucune évaluation enregistrée.'}</p> : <div className="overflow-x-auto"><table className="w-full min-w-[620px] border-collapse text-left text-sm"><thead><tr className="border-b border-[#DCE5DF] text-xs text-[#69736D]"><th className="py-2 pr-3">{ht ? 'Elèv' : 'Élève'}</th><th className="py-2 pr-3">{ht ? 'Konpetans' : 'Compétence'}</th><th className="py-2 pr-3">{ht ? 'Nivo' : 'Maîtrise'}</th><th className="py-2 pr-3">{ht ? 'Peryòd' : 'Période'}</th></tr></thead><tbody>{evaluations.map(item => <tr key={item.id} className="border-b border-[#EEF1EE]"><td className="py-2 pr-3">{item.studentName}</td><td className="py-2 pr-3">{item.competencyCode} · {item.competencyTitle}</td><td className="py-2 pr-3">{item.masteryRank}. {item.masteryLevelName}</td><td className="py-2 pr-3">{item.termName}</td></tr>)}</tbody></table></div>}
         </section>
-        <section className="space-y-3 border-t border-[#E3EAE5] pt-4">
+        {canEvaluate && <section className="space-y-3 border-t border-[#E3EAE5] pt-4">
           <h3 className="font-bold text-[#14251C]">{ht ? 'Anrejistre evalyasyon' : 'Enregistrer une évaluation'}</h3>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className={label}>{ht ? 'Klas' : 'Classe'}<select className={field} value={classId} onChange={e => setClassId(e.target.value)}><option value="">{ht ? 'Chwazi klas' : 'Choisir une classe'}</option>{classes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
@@ -210,7 +211,7 @@ const CompetencyFrameworkManager: React.FC = () => {
             </>}
           </div>
           <button onClick={evaluate} disabled={busy || !studentId || !competencyId || !masteryLevelId || !termId} className="min-h-11 bg-[#176B43] px-4 text-sm font-semibold text-white disabled:opacity-50">{ht ? 'Anrejistre evalyasyon' : 'Enregistrer l’évaluation'}</button>
-        </section>
+        </section>}
       </div>}
     </section>
   </main>;
