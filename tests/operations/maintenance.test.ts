@@ -4,9 +4,10 @@ import { eq } from 'drizzle-orm';
 import { createExpressApp } from '../../server.ts';
 import { db, initDatabase } from '../../src/db/index.ts';
 import {
-  organizations, users, sessions, auditLogs, maintenanceTickets, maintenanceTicketEvents,
+  organizations, users, personnel, personnelPermissions, sessions, auditLogs, maintenanceTickets, maintenanceTicketEvents,
 } from '../../src/db/schema.ts';
 import { createSession } from '../../src/server/auth.ts';
+import { seedDirectionPersonnelPermissions } from '../helpers/seedDirectionPersonnelPermissions.ts';
 
 describe('School maintenance workflow (Phase 5 N04)', () => {
   let app: any;
@@ -38,6 +39,7 @@ describe('School maintenance workflow (Phase 5 N04)', () => {
       { id: staffId, organizationId: orgA, institutionalId: 'STAFF-MNA', email: 'staff.maintenance.p5@test.ht', passwordHash: 'test', role: 'SERVICES_SCOLAIRES', fullName: 'Technicien maintenance A', isActive: true },
       { id: foreignStaffId, organizationId: orgB, institutionalId: 'STAFF-MNB', email: 'staff.maintenance.foreign.p5@test.ht', passwordHash: 'test', role: 'SERVICES_SCOLAIRES', fullName: 'Technicien autre école', isActive: true },
     ]).onConflictDoNothing();
+    await seedDirectionPersonnelPermissions(orgA, directionId, ['maintenance.read', 'maintenance.manage']);
     token = await createSession({
       id: directionId, organizationId: orgA, institutionalId: 'DIR-MNA',
       email: 'direction.maintenance.p5@test.ht', role: 'DIRECTION',
@@ -51,6 +53,8 @@ describe('School maintenance workflow (Phase 5 N04)', () => {
     await db.delete(auditLogs).where(eq(auditLogs.userId, directionId));
     await db.delete(maintenanceTicketEvents).where(eq(maintenanceTicketEvents.organizationId, orgA));
     await db.delete(maintenanceTickets).where(eq(maintenanceTickets.organizationId, orgA));
+    await db.delete(personnelPermissions).where(eq(personnelPermissions.organizationId, orgA));
+    await db.delete(personnel).where(eq(personnel.organizationId, orgA));
     await db.delete(users).where(eq(users.id, directionId));
     await db.delete(users).where(eq(users.id, staffId));
     await db.delete(users).where(eq(users.id, foreignStaffId));
