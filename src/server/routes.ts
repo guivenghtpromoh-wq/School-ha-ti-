@@ -923,22 +923,43 @@ apiRouter.post('/auth/activate', async (req, res: Response) => {
       } else if (actCode.role === 'PARENT') {
         await tx.update(guardians).set({ userId }).where(and(eq(guardians.organizationId, actCode.organization_id), eq(guardians.id, actCode.target_identifier)));
       } else if (actCode.role === 'DIRECTION') {
-        // A Direction account created by the platform may have a personnel file.
-        // Legacy school-provisioning invitations (DIR-001) remain valid without one.
-        const [directionStaff] = await tx.select({ id: personnel.id, status: personnel.status })
-          .from(personnel)
-          .where(and(
-            eq(personnel.organizationId, actCode.organization_id),
-            eq(personnel.matricule, actCode.target_identifier),
-          )).limit(1);
+        // Every active Director account must have a linked personnel profile so
+        // scoped permissions and additional-access requests can be evaluated.
+        const [directionStaff] = await tx.select({
+          id: personnel.id,
+          status: personnel.status,
+          userId: personnel.userId,
+        }).from(personnel).where(and(
+          eq(personnel.organizationId, actCode.organization_id),
+          eq(personnel.matricule, actCode.target_identifier),
+        )).limit(1);
         if (directionStaff) {
           if (directionStaff.status !== 'ACTIVE') {
             throw { status: 403, message: 'Cette fiche de Direction est suspendue ou inactive. Contactez l’administration de la plateforme.' };
           }
-          await tx.update(personnel).set({ userId, updatedAt: new Date() }).where(and(
+          if (directionStaff.userId && directionStaff.userId !== userId) {
+            throw { status: 409, message: 'Cette fiche de Direction est déjà liée à un autre compte.' };
+          }
+          await tx.update(personnel).set({ userId, email: userEmail, phone: phone || '', updatedAt: new Date() }).where(and(
             eq(personnel.id, directionStaff.id),
             eq(personnel.organizationId, actCode.organization_id),
           ));
+        } else {
+          const targetNameParts = String(actCode.target_name || 'Direction').trim().split(/\\s+/).filter(Boolean);
+          await tx.insert(personnel).values({
+            id: 'per_' + crypto.randomUUID(),
+            organizationId: actCode.organization_id,
+            userId,
+            matricule: actCode.target_identifier,
+            firstName: targetNameParts[0] || 'Direction',
+            lastName: targetNameParts.slice(1).join(' ') || 'Établissement',
+            gender: 'N',
+            email: userEmail,
+            phone: phone || '',
+            functionTitle: 'Directeur',
+            departmentName: 'Direction',
+            status: 'ACTIVE',
+          });
         }
       } else if (['ADMINISTRATION', 'COMPTABILITE', 'RH', 'SERVICES_SCOLAIRES'].includes(actCode.role)) {
         const [staff] = await tx.select({ id: personnel.id, status: personnel.status })
