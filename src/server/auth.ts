@@ -536,15 +536,22 @@ export function requirePersonnelPermission(permission: string) {
       return res.status(403).json({ error: 'Accès réservé au personnel scolaire habilité.' });
     }
     try {
+      const profiles = await db.select({ id: personnel.id }).from(personnel).where(and(
+        eq(personnel.organizationId, req.user.organizationId),
+        eq(personnel.userId, req.user.id),
+        eq(personnel.status, 'ACTIVE'),
+      ));
+      // Ambiguous legacy account-to-profile links must never combine grants
+      // or select an arbitrary profile for authorization.
+      if (profiles.length !== 1) {
+        return res.status(403).json({ error: 'Une fiche de personnel active unique est requise pour cette habilitation.', requiredPermission: permission });
+      }
       const grant = await db
         .select({ id: personnelPermissions.id })
         .from(personnelPermissions)
-        .innerJoin(personnel, eq(personnel.id, personnelPermissions.personnelId))
         .where(and(
           eq(personnelPermissions.organizationId, req.user.organizationId),
-          eq(personnel.organizationId, req.user.organizationId),
-          eq(personnel.userId, req.user.id),
-          eq(personnel.status, 'ACTIVE'),
+          eq(personnelPermissions.personnelId, profiles[0].id),
           eq(personnelPermissions.permission, permission),
           isNull(personnelPermissions.revokedAt),
           or(isNull(personnelPermissions.expiresAt), gt(personnelPermissions.expiresAt, new Date())),
