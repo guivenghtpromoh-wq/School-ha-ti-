@@ -89,6 +89,8 @@ describe('Academic calendar authorization and tenant isolation', () => {
       .set('Authorization', `Bearer ${studentAToken}`);
     expect(response.status).toBe(200);
     expect(response.body.events.some((event: any) => event.id === menfpEventId)).toBe(true);
+    expect(response.body.events.some((event: any) => event.id === 'menfp-2026-bac-permanent' && event.startDate === '2026-12-14' && event.endDate === '2026-12-17')).toBe(true);
+    expect(response.body.events.some((event: any) => event.id === 'menfp-2027-carnival-extra-day' && event.startDate === '2027-02-10')).toBe(true);
     expect(response.body.events.some((event: any) => event.id === localEventBId)).toBe(false);
     expect(response.body.canManage).toBe(false);
   });
