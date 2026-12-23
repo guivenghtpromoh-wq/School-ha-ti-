@@ -484,6 +484,17 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     expect(documentsWithHealthGrant.body.some((doc: any) => doc.id === medicalDocumentId)).toBe(true);
     expect(documentsWithHealthGrant.body.some((doc: any) => doc.id === disciplinaryDocumentId)).toBe(false);
 
+    await db.insert(personnelPermissions).values({
+      id: 'ppm_' + crypto.randomUUID(), organizationId: approvedOrgId,
+      personnelId: directionPersonnelId, permission: 'student.discipline.read', grantedByUserId: directionUser.id,
+    });
+    const documentsWithBothSensitiveGrants = await request(app)
+      .get('/api/documents')
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(documentsWithBothSensitiveGrants.status).toBe(200);
+    expect(documentsWithBothSensitiveGrants.body.some((doc: any) => doc.id === medicalDocumentId)).toBe(true);
+    expect(documentsWithBothSensitiveGrants.body.some((doc: any) => doc.id === disciplinaryDocumentId)).toBe(true);
+
     // Operational departments are not granted automatically to Direction.
     for (const endpoint of [
       '/api/operations/boarding/rooms',
