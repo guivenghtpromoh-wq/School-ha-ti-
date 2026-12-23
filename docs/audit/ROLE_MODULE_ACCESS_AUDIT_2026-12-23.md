@@ -52,6 +52,19 @@ Aucun alias correspondant aux chemins `/platform/school-requests` n’a été tr
 
 **Conséquence :** le parcours est incohérent à ses deux extrémités : la soumission publique utilise un mauvais chemin, puis l’interface d’administration utilise elle aussi des chemins différents de ceux du backend. Les tests existants vérifient les chemins backend `/platform-admin/...`, pas les appels du composant.
 
+### P1 — Les permissions pédagogiques individuelles sont déclarées, mais pas appliquées aux routes pédagogiques
+
+`personnelRoutes.ts` autorise l’attribution de ces permissions :
+- `academic.grades.manage`
+- `academic.attendance.take`
+- `academic.courses.manage`
+- `academic.timetables.manage`
+- `academic.report_cards.manage`
+
+Cependant, la recherche dans le dépôt ne retrouve leur utilisation que dans la liste blanche de `personnelRoutes.ts` et dans un test d’attribution. Les routes pédagogiques principales continuent d’utiliser des listes de rôles codées en dur, par exemple `DIRECTION` et `PROFESSEUR`, au lieu de vérifier les permissions correspondantes.
+
+**Conséquence :** un responsable peut attribuer une permission pédagogique à un membre du personnel, mais cette permission ne contrôle pas réellement l’accès aux routes concernées. Le système affiche donc une granularité de permissions qui n’est pas reliée à l’autorisation effective. Il faut relier chaque permission à ses routes, ou retirer les permissions inutilisées et définir explicitement les capacités pédagogiques.
+
 ### P1 — La Direction peut créer et publier des devoirs
 
 **Frontend :** `src/components/academic/AssignmentsManager.tsx`  
