@@ -1590,6 +1590,10 @@ apiRouter.get('/classes', requireAuth, async (req: AuthenticatedRequest, res: Re
     const search = typeof req.query.search === 'string' ? req.query.search.trim().toLowerCase() : '';
     const level = typeof req.query.level === 'string' ? req.query.level.trim() : '';
 
+    const allowedClassReaderRoles = ['DIRECTION', 'ADMINISTRATION', 'COMPTABILITE', 'RH', 'SERVICES_SCOLAIRES', 'PROFESSEUR', 'ELEVE', 'PARENT'];
+    if (!allowedClassReaderRoles.includes(req.user!.role)) {
+      return res.status(403).json({ error: 'Accès non autorisé à la liste des classes.' });
+    }
     const conditions = [eq(classes.organizationId, orgId)];
     if (req.user!.role === 'PROFESSEUR') {
       const assignedClassIds = await getTeacherAssignedClassIds(req.user!.id, orgId);
@@ -1667,6 +1671,29 @@ apiRouter.get('/classes/:id', requireAuth, async (req: AuthenticatedRequest, res
       return res.status(403).json({ error: 'Accès interdit aux classes d’un autre établissement.' });
     }
 
+    // Enforce class membership at object level, not only in the class list.
+    if (req.user!.role === 'ELEVE') {
+      const student = await getStudentForUser(req.user!.id, orgId);
+      if (!student?.classId || student.classId !== classId) {
+        return res.status(403).json({ error: 'Vous ne pouvez consulter que votre propre classe.' });
+      }
+    } else if (req.user!.role === 'PROFESSEUR') {
+      const assignedClassIds = await getTeacherAssignedClassIds(req.user!.id, orgId);
+      if (!assignedClassIds.includes(classId)) {
+        return res.status(403).json({ error: 'Cette classe ne vous est pas attribuée.' });
+      }
+    } else if (req.user!.role === 'PARENT') {
+      const childIds = await getGuardianChildrenIds(req.user!.id, orgId);
+      if (!childIds.length) return res.status(403).json({ error: 'Aucun élève associé à ce compte.' });
+      const childClasses = await db.select({ classId: students.classId }).from(students)
+        .where(and(eq(students.organizationId, orgId), inArray(students.id, childIds)));
+      if (!childClasses.some((row: any) => row.classId === classId)) {
+        return res.status(403).json({ error: 'Cette classe n’est pas associée à votre compte parent.' });
+      }
+    } else if (!['DIRECTION', 'ADMINISTRATION', 'COMPTABILITE', 'RH', 'SERVICES_SCOLAIRES'].includes(req.user!.role)) {
+      return res.status(403).json({ error: 'Accès non autorisé à cette classe.' });
+    }
+
     const cls = await db
       .select()
       .from(classes)
@@ -1727,6 +1754,32 @@ apiRouter.get('/subjects', requireAuth, async (req: AuthenticatedRequest, res: R
       const assignedSubjectIds = [...new Set(assignedRows.map((row: any) => row.subjectId).filter(Boolean))] as string[];
       if (!assignedSubjectIds.length) return res.json([]);
       conditions.push(inArray(subjects.id, assignedSubjectIds));
+    } else if (req.user!.role === 'ELEVE') {
+      const student = await getStudentForUser(req.user!.id, orgId);
+      if (!student?.classId) return res.json([]);
+      const assignedRows = await db.select({ subjectId: teacherAssignments.subjectId })
+        .from(teacherAssignments)
+        .where(and(
+          eq(teacherAssignments.organizationId, orgId),
+          eq(teacherAssignments.classId, student.classId),
+        ));
+      const subjectIds = [...new Set(assignedRows.map((row: any) => row.subjectId).filter(Boolean))] as string[];
+      if (!subjectIds.length) return res.json([]);
+      conditions.push(inArray(subjects.id, subjectIds));
+    } else if (req.user!.role === 'PARENT') {
+      const childIds = await getGuardianChildrenIds(req.user!.id, orgId);
+      if (!childIds.length) return res.json([]);
+      const childRows = await db.select({ classId: students.classId }).from(students)
+        .where(and(eq(students.organizationId, orgId), inArray(students.id, childIds)));
+      const classIds = [...new Set(childRows.map((row: any) => row.classId).filter(Boolean))] as string[];
+      if (!classIds.length) return res.json([]);
+      const assignedRows = await db.select({ subjectId: teacherAssignments.subjectId }).from(teacherAssignments)
+        .where(and(eq(teacherAssignments.organizationId, orgId), inArray(teacherAssignments.classId, classIds)));
+      const subjectIds = [...new Set(assignedRows.map((row: any) => row.subjectId).filter(Boolean))] as string[];
+      if (!subjectIds.length) return res.json([]);
+      conditions.push(inArray(subjects.id, subjectIds));
+    } else if (req.user!.role !== 'DIRECTION') {
+      return res.status(403).json({ error: 'Accès non autorisé aux matières.' });
     }
     const subjectList = await db
       .select()
@@ -1780,6 +1833,38 @@ apiRouter.get('/teachers', requireAuth, async (req: AuthenticatedRequest, res: R
     }
     if (specialty) {
       conditions.push(eq(teachers.specialty, specialty));
+    }
+
+    if (!['DIRECTION', 'ADMINISTRATION', 'COMPTABILITE', 'RH', 'SERVICES_SCOLAIRES', 'PROFESSEUR', 'ELEVE', 'PARENT'].includes(userRole)) {
+      return res.status(403).json({ error: 'Accès non autorisé à l’annuaire des enseignants.' });
+    }
+
+    if (userRole === 'ELEVE' || userRole === 'PROFESSEUR') {
+      let classIds: string[] = [];
+      if (userRole === 'ELEVE') {
+        const student = await getStudentForUser(req.user!.id, orgId);
+        if (student?.classId) classIds = [student.classId];
+      } else {
+        classIds = await getTeacherAssignedClassIds(req.user!.id, orgId);
+      }
+      if (!classIds.length) return res.json([]);
+      const assigned = await db.select({ teacherId: teacherAssignments.teacherId }).from(teacherAssignments)
+        .where(and(eq(teacherAssignments.organizationId, orgId), inArray(teacherAssignments.classId, classIds)));
+      const teacherIds = [...new Set(assigned.map((row: any) => row.teacherId).filter(Boolean))] as string[];
+      if (!teacherIds.length) return res.json([]);
+      conditions.push(inArray(teachers.id, teacherIds));
+    } else if (userRole === 'PARENT') {
+      const childIds = await getGuardianChildrenIds(req.user!.id, orgId);
+      if (!childIds.length) return res.json([]);
+      const childRows = await db.select({ classId: students.classId }).from(students)
+        .where(and(eq(students.organizationId, orgId), inArray(students.id, childIds)));
+      const classIds = [...new Set(childRows.map((row: any) => row.classId).filter(Boolean))] as string[];
+      if (!classIds.length) return res.json([]);
+      const assigned = await db.select({ teacherId: teacherAssignments.teacherId }).from(teacherAssignments)
+        .where(and(eq(teacherAssignments.organizationId, orgId), inArray(teacherAssignments.classId, classIds)));
+      const teacherIds = [...new Set(assigned.map((row: any) => row.teacherId).filter(Boolean))] as string[];
+      if (!teacherIds.length) return res.json([]);
+      conditions.push(inArray(teachers.id, teacherIds));
     }
 
     if (userRole === 'DIRECTION') {
@@ -1891,6 +1976,33 @@ apiRouter.get('/teachers/:id', requireAuth, async (req: AuthenticatedRequest, re
     }
     if (existsElsewhere[0].organizationId !== orgId) {
       return res.status(403).json({ error: 'Accès interdit aux enseignants d’un autre établissement.' });
+    }
+
+    if (!['DIRECTION', 'ADMINISTRATION', 'COMPTABILITE', 'RH', 'SERVICES_SCOLAIRES', 'PROFESSEUR', 'ELEVE', 'PARENT'].includes(userRole)) {
+      return res.status(403).json({ error: 'Accès non autorisé à cette fiche enseignant.' });
+    }
+
+    if (userRole === 'ELEVE' || userRole === 'PARENT' || userRole === 'PROFESSEUR') {
+      let classIds: string[] = [];
+      if (userRole === 'ELEVE') {
+        const student = await getStudentForUser(req.user!.id, orgId);
+        if (student?.classId) classIds = [student.classId];
+      } else if (userRole === 'PROFESSEUR') {
+        classIds = await getTeacherAssignedClassIds(req.user!.id, orgId);
+      } else {
+        const childIds = await getGuardianChildrenIds(req.user!.id, orgId);
+        if (childIds.length) {
+          const childRows = await db.select({ classId: students.classId }).from(students)
+            .where(and(eq(students.organizationId, orgId), inArray(students.id, childIds)));
+          classIds = [...new Set(childRows.map((row: any) => row.classId).filter(Boolean))] as string[];
+        }
+      }
+      if (!classIds.length) return res.status(403).json({ error: 'Aucune classe associée à ce compte.' });
+      const assigned = await db.select({ teacherId: teacherAssignments.teacherId }).from(teacherAssignments)
+        .where(and(eq(teacherAssignments.organizationId, orgId), inArray(teacherAssignments.classId, classIds)));
+      if (!assigned.some((row: any) => row.teacherId === teacherId)) {
+        return res.status(403).json({ error: 'Cet enseignant n’intervient pas dans votre classe.' });
+      }
     }
 
     if (userRole === 'DIRECTION') {
@@ -3771,6 +3883,9 @@ apiRouter.get('/timetable', requireAuth, async (req: AuthenticatedRequest, res: 
       if (!student || !student.classId) {
         return res.json([]);
       }
+      if (requestedClassId && requestedClassId !== student.classId) {
+        return res.status(403).json({ error: 'Accès refusé à l’emploi du temps d’une autre classe.' });
+      }
       timetableConditions.push(eq(timetables.classId, student.classId));
     } else if (userRole === 'PARENT') {
       const childrenIds = await getGuardianChildrenIds(req.user!.id, orgId);
@@ -3793,6 +3908,8 @@ apiRouter.get('/timetable', requireAuth, async (req: AuthenticatedRequest, res: 
       } else {
         timetableConditions.push(inArray(timetables.classId, classIds));
       }
+    } else {
+      return res.status(403).json({ error: 'Accès non autorisé à l’emploi du temps.' });
     }
 
     const list = await db
@@ -4014,7 +4131,10 @@ apiRouter.get('/assessments', requireAuth, async (req: AuthenticatedRequest, res
       if (!student || !student.classId) {
         return res.json([]);
       }
-      assessmentConditions.push(eq(assessments.classId, student.classId));
+      assessmentConditions.push(
+        eq(assessments.classId, student.classId),
+        inArray(assessments.status, ['PUBLISHED', 'LOCKED']),
+      );
     } else if (userRole === 'PARENT') {
       const childrenIds = await getGuardianChildrenIds(req.user!.id, orgId);
       if (childrenIds.length === 0) {
@@ -4028,7 +4148,12 @@ apiRouter.get('/assessments', requireAuth, async (req: AuthenticatedRequest, res
       if (classIds.length === 0) {
         return res.json([]);
       }
-      assessmentConditions.push(inArray(assessments.classId, classIds));
+      assessmentConditions.push(
+        inArray(assessments.classId, classIds),
+        inArray(assessments.status, ['PUBLISHED', 'LOCKED']),
+      );
+    } else {
+      return res.status(403).json({ error: 'Accès non autorisé aux évaluations.' });
     }
 
     const list = await db
@@ -4744,13 +4869,21 @@ const handleGetReportCards = async (req: AuthenticatedRequest, res: Response) =>
     } else if (userRole === 'ELEVE') {
       const student = await getStudentForUser(req.user!.id, orgId);
       if (!student) return res.json([]);
-      rpcConditions.push(eq(reportCards.studentId, student.id));
+      if (!student.classId) return res.json([]);
+      if (classId && classId !== student.classId) {
+        return res.status(403).json({ error: 'Vous ne pouvez consulter que les bulletins de votre classe.' });
+      }
+      rpcConditions.push(
+        eq(reportCards.studentId, student.id),
+        eq(reportCards.classId, student.classId),
+        eq(reportCards.status, 'PUBLISHED'),
+      );
       paymentGateStudentIds = [student.id];
     } else if (userRole === 'PARENT') {
       const childrenIds = await getGuardianChildrenIds(req.user!.id, orgId);
       if (childrenIds.length === 0) return res.json([]);
       paymentGateStudentIds = childrenIds;
-      rpcConditions.push(inArray(reportCards.studentId, childrenIds));
+      rpcConditions.push(inArray(reportCards.studentId, childrenIds), eq(reportCards.status, 'PUBLISHED'));
     } else {
       return res.status(403).json({ error: 'Accès non autorisé.' });
     }
