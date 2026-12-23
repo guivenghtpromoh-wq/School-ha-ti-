@@ -18,6 +18,17 @@ type PermissionRequest = {
 };
 
 const permissionOptions = [
+  { group: 'Personnel', items: [
+    ['personnel.create', 'Créer une fiche de personnel'],
+    ['personnel.update', 'Modifier une fiche de personnel'],
+    ['personnel.archive', 'Suspendre ou réactiver un membre du personnel'],
+    ['personnel.permissions.read', 'Consulter les habilitations du personnel'],
+    ['personnel.permissions.manage', 'Gérer les habilitations du personnel'],
+    ['personnel.history.read', 'Consulter l’historique du personnel'],
+    ['personnel.documents.read', 'Consulter les documents RH'],
+    ['personnel.documents.manage', 'Gérer les documents RH'],
+    ['personnel.invitations.manage', 'Gérer les invitations et les liaisons de compte'],
+  ]},
   { group: 'Élèves et familles', items: [
     ['students.manage', 'Créer et modifier les dossiers des élèves'],
     ['guardians.manage', 'Gérer les dossiers des parents et tuteurs'],
