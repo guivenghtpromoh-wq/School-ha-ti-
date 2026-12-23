@@ -46,6 +46,7 @@ const CashFinance = React.lazy(() => import('../finance/CashFinance'));
 const SchoolOperations = React.lazy(() => import('../direction/SchoolOperations'));
 const NotificationCenter = React.lazy(() => import('./NotificationCenter'));
 const EarlyWarningManager = React.lazy(() => import('../direction/EarlyWarningManager'));
+const DirectionPermissionRequests = React.lazy(() => import('../direction/DirectionPermissionRequests'));
 const SchoolFeaturesHub = React.lazy(() => import('../direction/SchoolFeaturesHub'));
 const SupportCenter = React.lazy(() => import('../direction/SupportCenter'));
 const ProfileSettings = React.lazy(() => import('./ProfileSettings'));
@@ -84,6 +85,7 @@ export const DashboardLayout: React.FC = () => {
           { id: 'OVERVIEW', label: t('dashboard'), icon: LayoutDashboard },
           { id: 'PROFILE', label: 'Mon profil', icon: UserRound },
           { id: 'SECURITY', label: language === 'ht' ? 'Sekirite kont lan' : 'Sécurité du compte', icon: LockKeyhole },
+          { id: 'PERMISSIONS', label: language === 'ht' ? 'Lòt otorizasyon' : 'Habilitations supplémentaires', icon: ShieldAlert },
           { id: 'EARLY_WARNING', label: language === 'ht' ? 'Siyal avètisman bonè' : 'Alerte précoce', icon: ShieldAlert },
           { id: 'SUPPORT', label: language === 'ht' ? 'Sipò teknik' : 'Assistance', icon: MessageSquare },
           { id: 'AUDIT', label: t('audit_log'), icon: ShieldAlert },
@@ -93,6 +95,7 @@ export const DashboardLayout: React.FC = () => {
           { id: 'OVERVIEW', label: language === 'ht' ? 'Espas Administrasyon' : 'Espace Administration', icon: LayoutDashboard },
           { id: 'PROFILE', label: 'Mon profil', icon: UserRound },
           { id: 'SECURITY', label: language === 'ht' ? 'Sekirite kont lan' : 'Sécurité du compte', icon: LockKeyhole },
+          { id: 'DIRECTION_PERMISSIONS', label: language === 'ht' ? 'Otorizasyon Direksyon' : 'Habilitations Direction', icon: ShieldAlert },
           { id: 'STUDENTS', label: language === 'ht' ? 'Dosye elèv yo' : 'Dossiers des élèves', icon: GraduationCap },
           { id: 'DOCUMENTS', label: language === 'ht' ? 'Dokiman lekòl' : 'Documents scolaires', icon: FileText },
           { id: 'GUARDIANS', label: language === 'ht' ? 'Paran & Titè' : 'Parents & Tuteurs', icon: Users },
@@ -194,7 +197,7 @@ export const DashboardLayout: React.FC = () => {
 
   const groupDefinitions: Record<string, { title: string; ids: string[] }[]> = {
     DIRECTION: [
-      { title: 'MON COMPTE', ids: ['PROFILE', 'SECURITY'] },
+      { title: 'MON COMPTE', ids: ['PROFILE', 'SECURITY', 'PERMISSIONS'] },
       { title: 'PILOTAGE', ids: ['OVERVIEW', 'AUDIT', 'EARLY_WARNING', 'COMPETENCIES'] },
       { title: 'COMMUNAUTÉ SCOLAIRE', ids: ['STUDENTS', 'GUARDIANS', 'PERSONNEL'] },
       { title: 'ORGANISATION', ids: ['CLASSES_SUBJECTS', 'TIMETABLE', 'ATTENDANCE', 'DOCUMENTS'] },
@@ -224,7 +227,7 @@ export const DashboardLayout: React.FC = () => {
       { title: 'MON COMPTE', ids: ['PROFILE', 'SECURITY'] },
       { title: 'ACCUEIL', ids: ['OVERVIEW'] },
       { title: 'DOSSIERS SCOLAIRES', ids: ['STUDENTS', 'GUARDIANS', 'DOCUMENTS'] },
-      { title: 'GESTION ADMINISTRATIVE', ids: ['OPERATIONS', 'MESSAGES'] },
+      { title: 'GESTION ADMINISTRATIVE', ids: ['OPERATIONS', 'DIRECTION_PERMISSIONS', 'MESSAGES'] },
     ],
     COMPTABILITE: [
       { title: 'MON COMPTE', ids: ['PROFILE', 'SECURITY'] },
@@ -355,6 +358,8 @@ export const DashboardLayout: React.FC = () => {
             {activeTab.startsWith('OPERATION_') && <SchoolOperations initialModuleId={activeTab.replace('OPERATION_', '')} />}
             {activeTab.startsWith('FEATURE_') && <SchoolFeaturesHub featureKey={activeTab.replace('FEATURE_', '')} />}
             {activeTab === 'SUPPORT' && <SupportCenter />}
+            {activeTab === 'PERMISSIONS' && role === 'DIRECTION' && <DirectionPermissionRequests mode="request" />}
+            {activeTab === 'DIRECTION_PERMISSIONS' && role === 'ADMINISTRATION' && <DirectionPermissionRequests mode="review" />}
             {activeTab === 'CLASSES_SUBJECTS' && <ClassesAndSubjects />}
             {activeTab === 'GUARDIANS' && <GuardiansList />}
             {activeTab === 'TIMETABLE' && <TimetableManager />}
