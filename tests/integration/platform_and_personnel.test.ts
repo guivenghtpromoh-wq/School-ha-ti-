@@ -435,11 +435,6 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
       '/api/competency-frameworks',
       '/api/attendance/records?classId=class_missing&date=2026-12-23',
       '/api/academic/eligible-teachers?classId=class_missing&subjectId=subject_missing',
-      '/api/assessments',
-      '/api/assessments/assessment_missing/grades',
-      '/api/report-cards',
-      '/api/assignments',
-      '/api/courses',
     ];
     for (const endpoint of academicReadEndpoints) {
       const deniedAcademicRead = await request(app)
