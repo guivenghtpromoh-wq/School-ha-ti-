@@ -700,6 +700,7 @@ export const DIRECTOR_REQUESTABLE_PERMISSIONS = new Set(
     'personnel.permissions.read',
     'personnel.invitations.manage',
     'documents.read',
+    'finance.accounting.read',
   ].includes(permission)),
 );
 
