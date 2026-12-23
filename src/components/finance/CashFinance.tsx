@@ -101,7 +101,7 @@ export const CashFinance: React.FC = () => {
 
   useEffect(() => {
     void loadData();
-  }, [canManageCash, isDirectorFinanceView, permissions.includes('finance.invoices.read')]);
+  }, [canManageCash, isDirectorFinanceView, permissions]);
 
   const handleCashPayment = async (e: React.FormEvent) => {
     e.preventDefault();
