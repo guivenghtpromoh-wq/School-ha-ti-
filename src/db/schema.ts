@@ -167,7 +167,7 @@ export const students = pgTable('students', {
   matricule: text('matricule').notNull(),
   firstName: text('first_name').notNull(),
   lastName: text('last_name').notNull(),
-  gender: text('gender').notNull(), // 'M' | 'F'
+  gender: text('gender').notNull(), // 'M' | 'F' | 'N' (non renseigné)
   birthDate: text('birth_date').notNull(),
   classId: text('class_id').references(() => classes.id),
   status: text('status').default('ENROLLED').notNull(), // 'ENROLLED' | 'SUSPENDED' | 'TRANSFERRED'
