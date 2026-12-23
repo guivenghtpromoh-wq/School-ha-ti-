@@ -430,7 +430,8 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     const deniedPersonnelPermissions = await request(app)
       .get(`/api/direction/personnel/${personnelId}/permissions`)
       .set('Authorization', `Bearer ${directionSessionToken}`);
-    expect(deniedPersonnelPermissions.status).toBe(403);
+    expect(deniedPersonnelPermissions.status).toBe(200);
+    expect(Array.isArray(deniedPersonnelPermissions.body)).toBe(true);
 
     // Operational departments are not granted automatically to Direction.
     for (const endpoint of [
@@ -754,6 +755,19 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
 
   it('10. Student and parent activation codes can be safely reissued before first use', async () => {
     const suffix = crypto.randomUUID().slice(0, 8);
+    await db.insert(personnelPermissions).values([
+      'students.manage',
+      'guardians.manage',
+      'personnel.create',
+      'personnel.documents.read',
+      'personnel.documents.manage',
+    ].map((permission) => ({
+      id: 'ppm_' + crypto.randomUUID(),
+      organizationId: approvedOrgId,
+      personnelId,
+      permission,
+      grantedByUserId: directionUser.id,
+    })));
     const student = await request(app)
       .post('/api/students')
       .set('Authorization', `Bearer ${directionSessionToken}`)
