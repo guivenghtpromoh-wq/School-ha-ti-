@@ -483,17 +483,19 @@ export const PersonnelManager: React.FC = () => {
                   <label className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">Fonction *</label>
                   <input required maxLength={120} value={formData.functionTitle} onChange={(e) => setFormData({ ...formData, functionTitle: e.target.value })} placeholder="Professeur de mathématiques" className="w-full px-3 py-2 border border-[#E8ECEA] rounded-lg text-xs" />
                 </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">Espace de connexion *</label>
-                  <select value={invitationRole} onChange={(e) => setInvitationRole(e.target.value as typeof invitationRole)} className="w-full px-3 py-2 border border-[#E8ECEA] rounded-lg text-xs">
-                    <option value="ADMINISTRATION">Administration scolaire</option>
-                    <option value="COMPTABILITE">Comptabilité / Finances</option>
-                    <option value="RH">Ressources humaines</option>
-                    <option value="SERVICES_SCOLAIRES">Services scolaires</option>
-                    <option value="PROFESSEUR">Professeur</option>
-                  </select>
-                  <p className="mt-1 text-[10px] text-[#69736D]">Les droits d’accès seront définis séparément par la Direction.</p>
-                </div>
+                {can('personnel.invitations.manage') && (
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">Espace de connexion *</label>
+                    <select value={invitationRole} onChange={(e) => setInvitationRole(e.target.value as typeof invitationRole)} className="w-full px-3 py-2 border border-[#E8ECEA] rounded-lg text-xs">
+                      <option value="ADMINISTRATION">Administration scolaire</option>
+                      <option value="COMPTABILITE">Comptabilité / Finances</option>
+                      <option value="RH">Ressources humaines</option>
+                      <option value="SERVICES_SCOLAIRES">Services scolaires</option>
+                      <option value="PROFESSEUR">Professeur</option>
+                    </select>
+                    <p className="mt-1 text-[10px] text-[#69736D]">Les droits d’accès seront définis séparément par la Direction.</p>
+                  </div>
+                )}
                 <div>
                   <label className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">Prénom *</label>
                   <input required maxLength={100} value={formData.firstName} onChange={(e) => setFormData({ ...formData, firstName: e.target.value })} className="w-full px-3 py-2 border border-[#E8ECEA] rounded-lg text-xs" />
