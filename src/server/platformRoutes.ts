@@ -684,7 +684,14 @@ platformRouter.get('/public/enrollment-schools/:organizationId/classes', async (
         eq(students.classId, schoolClass.id),
         eq(students.status, 'ENROLLED'),
       ));
-      const availablePlaces = Math.max(0, schoolClass.capacity - Number(enrolled?.total || 0));
+      const [reserved] = await db.select({ total: count() }).from(studentAdmissionRequests).where(and(
+        eq(studentAdmissionRequests.organizationId, organizationId),
+        eq(studentAdmissionRequests.classId, schoolClass.id),
+        ne(studentAdmissionRequests.status, 'REJECTED'),
+        ne(studentAdmissionRequests.status, 'CANCELLED'),
+        ne(studentAdmissionRequests.status, 'FINALIZED'),
+      ));
+      const availablePlaces = Math.max(0, schoolClass.capacity - Number(enrolled?.total || 0) - Number(reserved?.total || 0));
       if (availablePlaces > 0) available.push({
         id: schoolClass.id, name: schoolClass.name, level: schoolClass.level,
         section: schoolClass.section, availablePlaces,
@@ -722,7 +729,14 @@ platformRouter.post('/public/student-admission-requests', publicAdmissionLimiter
       eq(students.classId, data.classId),
       eq(students.status, 'ENROLLED'),
     ));
-    if (Number(enrolled?.total || 0) >= schoolClass.capacity) {
+    const [reserved] = await db.select({ total: count() }).from(studentAdmissionRequests).where(and(
+      eq(studentAdmissionRequests.organizationId, data.organizationId),
+      eq(studentAdmissionRequests.classId, data.classId),
+      ne(studentAdmissionRequests.status, 'REJECTED'),
+      ne(studentAdmissionRequests.status, 'CANCELLED'),
+      ne(studentAdmissionRequests.status, 'FINALIZED'),
+    ));
+    if (Number(enrolled?.total || 0) + Number(reserved?.total || 0) >= schoolClass.capacity) {
       return res.status(409).json({ error: 'Cette classe ne dispose plus de place disponible.' });
     }
 
