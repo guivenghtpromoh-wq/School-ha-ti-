@@ -1325,7 +1325,7 @@ export const personnelPermissionRequests = pgTable('personnel_permission_request
   decisionReason: text('decision_reason').default('').notNull(),
   requestedAt: timestamp('requested_at').defaultNow().notNull(),
   decidedAt: timestamp('decided_at'),
-  grantId: text('grant_id'),
+  grantId: text('grant_id').references(() => personnelPermissions.id),
   expiresAt: timestamp('expires_at'),
   revokedByUserId: text('revoked_by_user_id').references(() => users.id),
   revokedAt: timestamp('revoked_at'),
