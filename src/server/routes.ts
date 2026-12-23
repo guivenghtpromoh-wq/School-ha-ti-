@@ -9602,10 +9602,12 @@ apiRouter.post('/documents', requireAuth, requireRole(['DIRECTION', 'ADMINISTRAT
     if ((needsHealthUploadGrant || needsDisciplineUploadGrant) && user.role === 'ADMINISTRATION') {
       return res.status(403).json({ error: 'L’Administration ne peut pas téléverser des documents médicaux ou disciplinaires.' });
     }
-    if (user.role === 'DIRECTION' &&
-        ((needsHealthUploadGrant && !(await getActiveDirectionDocumentGrants(user.id, orgId)).has('student.health.manage')) ||
-         (needsDisciplineUploadGrant && !(await getActiveDirectionDocumentGrants(user.id, orgId)).has('student.discipline.manage')))) {
-      return res.status(403).json({ error: 'Une habilitation de gestion explicite est requise pour téléverser cette catégorie de document.' });
+    if (user.role === 'DIRECTION' && (needsHealthUploadGrant || needsDisciplineUploadGrant)) {
+      const grants = await getActiveDirectionDocumentGrants(user.id, orgId);
+      if ((needsHealthUploadGrant && !grants.has('student.health.manage')) ||
+          (needsDisciplineUploadGrant && !grants.has('student.discipline.manage'))) {
+        return res.status(403).json({ error: 'Une habilitation de gestion explicite est requise pour téléverser cette catégorie de document.' });
+      }
     }
 
     // Student authorization check
