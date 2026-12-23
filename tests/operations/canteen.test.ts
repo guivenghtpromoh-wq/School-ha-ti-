@@ -3,8 +3,9 @@ import request from 'supertest';
 import { eq } from 'drizzle-orm';
 import { createExpressApp } from '../../server.ts';
 import { db, initDatabase } from '../../src/db/index.ts';
-import { organizations, users, students, sessions, auditLogs, canteenMenus, canteenSubscriptions } from '../../src/db/schema.ts';
+import { organizations, users, personnel, personnelPermissions, students, sessions, auditLogs, canteenMenus, canteenSubscriptions } from '../../src/db/schema.ts';
 import { createSession } from '../../src/server/auth.ts';
+import { seedDirectionPersonnelPermissions } from '../helpers/seedDirectionPersonnelPermissions.ts';
 
 describe('School canteen lifecycle (Phase 5 N02)', () => {
   let app: any;
@@ -37,6 +38,7 @@ describe('School canteen lifecycle (Phase 5 N02)', () => {
       email: 'direction.canteen.p5@test.ht', passwordHash: 'test', role: 'DIRECTION',
       fullName: 'Direction cantine A', isActive: true,
     }).onConflictDoNothing();
+    await seedDirectionPersonnelPermissions(orgA, directionId, ['canteen.read', 'canteen.manage']);
     await db.insert(students).values([
       { id: studentA1, organizationId: orgA, matricule: 'CANTA-001', firstName: 'Élève', lastName: 'Un', gender: 'M', birthDate: '2012-01-01', status: 'ENROLLED' },
       { id: studentA2, organizationId: orgA, matricule: 'CANTA-002', firstName: 'Élève', lastName: 'Deux', gender: 'F', birthDate: '2012-02-01', status: 'ENROLLED' },
@@ -57,6 +59,8 @@ describe('School canteen lifecycle (Phase 5 N02)', () => {
     await db.delete(canteenMenus).where(eq(canteenMenus.organizationId, orgA));
     await db.delete(students).where(eq(students.organizationId, orgA));
     await db.delete(students).where(eq(students.organizationId, orgB));
+    await db.delete(personnelPermissions).where(eq(personnelPermissions.organizationId, orgA));
+    await db.delete(personnel).where(eq(personnel.organizationId, orgA));
     await db.delete(users).where(eq(users.organizationId, orgA));
     await db.delete(organizations).where(eq(organizations.id, orgA));
     await db.delete(organizations).where(eq(organizations.id, orgB));
