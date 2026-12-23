@@ -173,8 +173,8 @@ export const AuthScreen: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#F7F8F7] flex flex-col justify-between p-4 md:p-6">
-      <header className="max-w-5xl mx-auto w-full flex items-center justify-between pb-4">
+    <div className="min-h-screen bg-white text-[#10251B] flex flex-col">
+      <header className="relative z-20 mx-auto flex w-full max-w-[1440px] items-center justify-between px-5 py-5 sm:px-8 lg:px-12">
         <div className="flex items-center gap-3">
           <img src="/school-haiti.svg" alt="School Haïti" className="h-10 w-10 shrink-0 object-contain" />
           <div>
@@ -200,8 +200,24 @@ export const AuthScreen: React.FC = () => {
         </div>
       </header>
 
-      <main className="flex-1 flex items-center justify-center py-6">
-        <div className="bg-white rounded-2xl border border-[#E8ECEA] p-6 sm:p-8 max-w-md w-full shadow-2xl space-y-6">
+      <main className="mx-auto grid w-full max-w-[1440px] flex-1 items-stretch gap-8 px-5 pb-8 sm:px-8 lg:grid-cols-[1.02fr_.98fr] lg:gap-16 lg:px-12">
+        <section className="relative hidden min-h-[680px] overflow-hidden rounded-[2rem] bg-[#082F24] p-10 text-white lg:flex lg:flex-col lg:justify-between xl:p-14">
+          <img src="https://images.unsplash.com/photo-1509062522246-3755977927d7?auto=format&fit=crop&w=1800&q=85" alt="Élèves dans une salle de classe" className="absolute inset-0 h-full w-full object-cover opacity-35" />
+          <div className="absolute inset-0 bg-gradient-to-br from-[#06281E]/95 via-[#073B2B]/75 to-[#08251D]/85" />
+          <div className="relative z-10 flex items-center gap-3">
+            <img src="/school-haiti.svg" alt="" className="h-12 w-12 rounded-xl bg-white p-1.5" />
+            <div><p className="text-sm font-black tracking-[.18em]">SCHOOL HAÏTI</p><p className="mt-0.5 text-xs text-white/65">Plateforme de gestion scolaire</p></div>
+          </div>
+          <div className="relative z-10 max-w-xl py-12">
+            <p className="mb-5 text-xs font-bold uppercase tracking-[.22em] text-[#9CE0B8]">Un espace de travail unifié</p>
+            <h2 className="text-5xl font-black leading-[1.04] tracking-tight xl:text-6xl">Toute votre école, mieux organisée.</h2>
+            <p className="mt-6 max-w-md text-base leading-8 text-white/75">Retrouvez les informations, les outils et les services de votre établissement dans un environnement sécurisé.</p>
+            <div className="mt-9 flex flex-wrap gap-2 text-xs font-semibold text-white/80"><span className="rounded-full border border-white/20 bg-white/10 px-4 py-2">Gestion scolaire</span><span className="rounded-full border border-white/20 bg-white/10 px-4 py-2">Suivi pédagogique</span><span className="rounded-full border border-white/20 bg-white/10 px-4 py-2">Communication</span></div>
+          </div>
+          <p className="relative z-10 text-xs text-white/45">SCHOOL HAÏTI · Tout l’établissement. Un seul système.</p>
+        </section>
+        <section className="flex min-h-[620px] items-center justify-center py-8 lg:py-12">
+        <div className="w-full max-w-[460px] space-y-7 px-1 sm:px-3">
           {authMode === 'LOGIN' && (
             <>
               {/* Space Selector Tabs */}
@@ -508,10 +524,11 @@ export const AuthScreen: React.FC = () => {
             </div>
           )}
         </div>
+        </section>
       </main>
 
-      <footer className="text-center py-3 text-xs text-[#69736D]">
-        SCHOOL HAÏT — Plateforme Nationale de Gestion Scolaire Sécurisée
+      <footer className="mx-auto w-full max-w-[1440px] px-5 py-4 text-center text-[11px] text-[#849087] sm:px-8 lg:px-12">
+        SCHOOL HAÏTI — Plateforme nationale de gestion scolaire sécurisée
       </footer>
 
     </div>
