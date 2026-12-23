@@ -826,6 +826,10 @@ personnelRouter.post('/direction/permission-requests', requireAuth, requireRole(
     await logAudit({ organizationId: orgId, userId: req.user!.id, action: 'DIRECTION_PERMISSION_REQUESTED', entity: 'PERSONNEL_PERMISSION_REQUEST', entityId: requestId, details: `Demande d’habilitation ${permission}.` });
     return res.status(201).json({ success: true, requestId, status: 'PENDING' });
   } catch (error) {
+    const databaseCode = (error as any)?.code ?? (error as any)?.cause?.code;
+    if (databaseCode === '23505') {
+      return res.status(409).json({ error: 'Une demande identique est déjà en attente.' });
+    }
     console.error('[DIRECTION_PERMISSION_REQUEST] Failed:', error);
     return res.status(500).json({ error: 'Impossible d’enregistrer la demande d’habilitation.' });
   }
