@@ -122,6 +122,35 @@ Le catalogue contient notamment :
 
 **Conséquence :** des activités pédagogiques, communautaires, de services et de ressources humaines sont regroupées sous un seul rôle. Elles doivent être attribuées aux fonctions responsables, avec des droits distincts de lecture, création, modification, validation et archivage.
 
+### P1 — Les permissions opérationnelles accordent un passe-droit général à la Direction
+
+**Backend :** `src/server/auth.ts` et `src/server/schoolOperationsRoutes.ts`.
+
+Le helper `requireOperationalPermission(permission)` autorise directement tout compte `DIRECTION` sans vérifier la permission individuelle. Les autres membres du personnel doivent disposer d’une autorisation active dans leur fiche.
+
+Ce contournement concerne notamment les opérations Admissions, Bibliothèque, Transport, Cantine, Inventaire, Maintenance et Internat. Les tableaux de middleware de ces routes incluent la Direction, puis le helper lui donne l’accès automatiquement.
+
+**Frontend :** `SchoolOperations.tsx` applique la même logique :
+- la Direction voit automatiquement tous les modules qui ne sont pas classés sensibles ;
+- la Direction peut gérer automatiquement ces modules ;
+- les autres rôles doivent disposer de permissions explicites.
+
+**Conséquence :** le contrôle par permission existe, mais la Direction le contourne par défaut. Cela explique pourquoi elle possède des accès opérationnels qui devraient être confiés à Administration, Comptabilité, RH ou Services scolaires. Il faut remplacer cette exception globale par des droits de supervision précis et des habilitations par module/action.
+
+**Exceptions sensibles à examiner séparément :**
+- RH et paie : Direction/RH passent par des permissions explicites ;
+- santé : la route est actuellement limitée au rôle Direction et à une permission personnelle ;
+- discipline : Direction et Services scolaires avec permissions explicites ;
+- annonces envoyées : routes réservées à Direction.
+
+Ces exceptions ne doivent pas être élargies sans définir le besoin métier et la confidentialité des données.
+
+### P2 — La matrice d’autorisation existante ne représente plus la branche examinée
+
+Le document `docs/audit/API_AUTHORIZATION_MATRIX.md` annonce une analyse de `main`, commit `01f528d989d665c3429987006b14a6e7e42cd032`, datée du 7 décembre 2026, et 166 déclarations. Le scan statique de la branche examinée le 23 décembre retrouve déjà 190 déclarations dans `src/server/routes.ts`, 36 dans `platformRoutes.ts`, 19 dans `personnelRoutes.ts`, 79 dans `schoolOperationsRoutes.ts` et 5 dans `schoolFeatureRoutes.ts`.
+
+Ces nombres sont des déclarations de routes, pas des vulnérabilités. Les routes opérationnelles utilisent des tableaux de middleware nommés, et plusieurs routes protégées par `requireAuth` appliquent des vérifications métier dans leur handler. La matrice doit donc être régénérée et complétée par l’analyse de chaque handler ; l’ancien inventaire ne peut pas servir de preuve de conformité actuelle.
+
 ### P2 — Les catalogues de modules ne sont pas alignés
 
 Les couches examinées ne décrivent pas le même inventaire :
