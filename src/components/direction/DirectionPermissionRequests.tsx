@@ -78,6 +78,64 @@ const permissionOptions = [
   ]},
 ] as const;
 
+const kreyolPermissionLabels: Record<string, string> = {
+  'personnel.documents.read': 'Konsilte dokiman RH yo',
+  'personnel.documents.manage': 'Jere dokiman RH yo',
+  'personnel.history.read': 'Konsilte istwa administratif pèsonèl la',
+  'students.manage': 'Kreye ak modifye dosye elèv yo',
+  'guardians.manage': 'Jere dosye paran ak responsab yo',
+  'student.support.read': 'Konsilte plan sipò endividyèl yo',
+  'student.support.manage': 'Jere plan sipò endividyèl yo',
+  'student.health.read': 'Konsilte dosye sante lekòl yo',
+  'student.health.manage': 'Jere dosye sante lekòl yo',
+  'student.discipline.read': 'Konsilte dosye disiplinè yo',
+  'student.discipline.manage': 'Jere dosye disiplinè yo',
+  'academic.structure.manage': 'Jere klas ak matyè yo',
+  'academic.competencies.manage': 'Jere referans konpetans yo',
+  'academic.competencies.evaluate': 'Fè evalyasyon konpetans yo',
+  'academic.attendance.take': 'Anrejistre prezans yo',
+  'academic.timetables.manage': 'Jere orè yo',
+  'academic.assessments.manage': 'Kreye ak jere evalyasyon yo',
+  'academic.grades.manage': 'Antre ak jere nòt yo',
+  'academic.courses.manage': 'Jere kou ak sesyon vityèl yo',
+  'academic.assignments.manage': 'Kreye ak jere devwa yo',
+  'academic.report_cards.manage': 'Jenere kanè yo',
+  'finance.cash.read': 'Konsilte kès ak peman yo',
+  'finance.cash.manage': 'Jere kès lekòl la',
+  'finance.invoices.read': 'Konsilte fakti yo',
+  'finance.invoices.manage': 'Jere fakti yo',
+  'finance.payments.manage': 'Jere peman ak ranbousman yo',
+  'notifications.manage': 'Voye ak jere anons lekòl yo',
+  'admissions.read': 'Konsilte admisyon yo',
+  'admissions.manage': 'Jere admisyon yo',
+  'documents.manage': 'Telechaje ak jere dokiman lekòl yo',
+  'library.read': 'Konsilte bibliyotèk la',
+  'library.manage': 'Jere bibliyotèk la',
+  'transport.read': 'Konsilte transpò lekòl la',
+  'transport.manage': 'Jere transpò lekòl la',
+  'canteen.read': 'Konsilte kantin lekòl la',
+  'canteen.manage': 'Jere kantin lekòl la',
+  'inventory.read': 'Konsilte stok ak materyèl yo',
+  'inventory.manage': 'Jere stok ak materyèl yo',
+  'maintenance.read': 'Konsilte antretyen an',
+  'maintenance.manage': 'Jere antretyen an',
+  'boarding.read': 'Konsilte sèvis entènat la',
+  'boarding.manage': 'Jere sèvis entènat la',
+  'hr.records.read': 'Konsilte dosye RH konfidansyèl yo',
+  'hr.records.manage': 'Jere dosye RH konfidansyèl yo',
+  'hr.payroll.read': 'Konsilte pewòl la',
+  'hr.payroll.manage': 'Jere pewòl la',
+};
+
+const kreyolGroupLabels: Record<string, string> = {
+  Personnel: 'Pèsonèl',
+  'Élèves et familles': 'Elèv ak fanmi',
+  Pédagogie: 'Pedagoji',
+  Finances: 'Finans',
+  'Services scolaires': 'Sèvis lekòl',
+  'Ressources humaines': 'Resous imèn',
+};
+
 const statusLabel = (status: string, isKreyol: boolean) => {
   const labels: Record<string, [string, string]> = {
     PENDING: ['En attente', 'An atant'],
@@ -196,7 +254,7 @@ const DirectionPermissionRequests: React.FC<{ mode: Mode }> = ({ mode }) => {
   const permissionLabel = (value: string) => {
     for (const group of permissionOptions) {
       const found = group.items.find(item => item[0] === value);
-      if (found) return found[1];
+      if (found) return isKreyol ? (kreyolPermissionLabels[value] || found[1]) : found[1];
     }
     return value;
   };
@@ -228,8 +286,8 @@ const DirectionPermissionRequests: React.FC<{ mode: Mode }> = ({ mode }) => {
             <span>{isKreyol ? 'Otorizasyon ou bezwen an' : 'Habilitation demandée'}</span>
             <select className="w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-3 text-sm" value={permission} onChange={event => setPermission(event.target.value)}>
               {permissionOptions.map(group => (
-                <optgroup key={group.group} label={group.group}>
-                  {group.items.map(item => <option key={item[0]} value={item[0]}>{item[1]}</option>)}
+                <optgroup key={group.group} label={isKreyol ? (kreyolGroupLabels[group.group] || group.group) : group.group}>
+                  {group.items.map(item => <option key={item[0]} value={item[0]}>{isKreyol ? (kreyolPermissionLabels[item[0]] || item[1]) : item[1]}</option>)}
                 </optgroup>
               ))}
             </select>
