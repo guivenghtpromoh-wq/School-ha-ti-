@@ -101,7 +101,16 @@ export const DashboardLayout: React.FC = () => {
   const getMenuItems = () => {
     switch (role) {
       case 'DIRECTION': {
-        const has = (...permissions: string[]) => permissions.some((permission) => directionPermissions.includes(permission));
+        const defaultReadPermissions = new Set([
+          'academic.courses.read',
+          'academic.assignments.read',
+          'academic.assessments.read',
+          'academic.grades.read',
+          'academic.report_cards.read',
+        ]);
+        const has = (...permissions: string[]) => permissions.some((permission) =>
+          directionPermissions.includes(permission) || defaultReadPermissions.has(permission)
+        );
         const items: { id: string; label: string; icon: any }[] = [
           { id: 'OVERVIEW', label: t('dashboard'), icon: LayoutDashboard },
           { id: 'PROFILE', label: 'Mon profil', icon: UserRound },
@@ -117,13 +126,13 @@ export const DashboardLayout: React.FC = () => {
         ];
 
         if (has('academic.structure.manage')) items.push({ id: 'CLASSES_SUBJECTS', label: language === 'ht' ? 'Klas ak matyè' : 'Classes et matières', icon: Layers });
-        if (has('academic.timetables.manage')) items.push({ id: 'TIMETABLE', label: t('timetable'), icon: Calendar });
-        if (has('academic.attendance.take')) items.push({ id: 'ATTENDANCE', label: t('attendance'), icon: UserCheck });
-        if (has('academic.grades.manage', 'academic.assessments.manage')) items.push({ id: 'GRADES', label: t('grades_exams'), icon: Award });
-        if (has('academic.competencies.manage', 'academic.competencies.evaluate')) items.push({ id: 'COMPETENCIES', label: language === 'ht' ? 'Konpetans' : 'Compétences', icon: Award });
-        if (has('academic.report_cards.manage')) items.push({ id: 'BULLETINS', label: t('report_cards'), icon: FileText });
-        if (has('academic.courses.manage')) items.push({ id: 'COURSES', label: t('courses_homework'), icon: BookOpen });
-        if (has('academic.assignments.manage')) items.push({ id: 'ASSIGNMENTS', label: language === 'ht' ? 'Devwa' : 'Devoirs et travaux', icon: FileText });
+        if (role === 'DIRECTION' || has('academic.timetables.manage')) items.push({ id: 'TIMETABLE', label: t('timetable'), icon: Calendar });
+        if (has('academic.attendance.read', 'academic.attendance.take')) items.push({ id: 'ATTENDANCE', label: t('attendance'), icon: UserCheck });
+        if (has('academic.grades.read', 'academic.grades.manage', 'academic.assessments.read', 'academic.assessments.manage')) items.push({ id: 'GRADES', label: t('grades_exams'), icon: Award });
+        if (has('academic.competencies.read', 'academic.competencies.manage', 'academic.competencies.evaluate')) items.push({ id: 'COMPETENCIES', label: language === 'ht' ? 'Konpetans' : 'Compétences', icon: Award });
+        if (has('academic.report_cards.read', 'academic.report_cards.manage')) items.push({ id: 'BULLETINS', label: t('report_cards'), icon: FileText });
+        if (has('academic.courses.read', 'academic.courses.manage')) items.push({ id: 'COURSES', label: t('courses_homework'), icon: BookOpen });
+        if (has('academic.assignments.read', 'academic.assignments.manage')) items.push({ id: 'ASSIGNMENTS', label: language === 'ht' ? 'Devwa' : 'Devoirs et travaux', icon: FileText });
         if (has('finance.cash.read', 'finance.invoices.read')) {
           items.push({ id: 'FINANCE', label: language === 'ht' ? 'Finans' : 'Finances', icon: Banknote });
         }
