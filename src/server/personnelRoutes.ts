@@ -67,6 +67,23 @@ const personnelUpdateSchema = z.object({
   notes: z.string().optional(),
 });
 
+async function hasActivePersonnelPermission(organizationId: string, userId: string, permission: string): Promise<boolean> {
+  const [profile] = await db.select({ id: personnel.id }).from(personnel).where(and(
+    eq(personnel.organizationId, organizationId),
+    eq(personnel.userId, userId),
+    eq(personnel.status, 'ACTIVE'),
+  )).limit(1);
+  if (!profile) return false;
+  const [grant] = await db.select({ id: personnelPermissions.id }).from(personnelPermissions).where(and(
+    eq(personnelPermissions.organizationId, organizationId),
+    eq(personnelPermissions.personnelId, profile.id),
+    eq(personnelPermissions.permission, permission),
+    isNull(personnelPermissions.revokedAt),
+    or(isNull(personnelPermissions.expiresAt), gt(personnelPermissions.expiresAt, new Date())),
+  )).limit(1);
+  return Boolean(grant);
+}
+
 // ============================================================
 // 1. PERSONNEL LIST & DETAIL (Direction only)
 // ============================================================
@@ -252,6 +269,11 @@ personnelRouter.post(['/direction/personnel', '/personnel'], requireAuth, requir
   try {
     const orgId = req.user!.organizationId;
     const data = personnelCreateSchema.parse(req.body);
+    const hasHrRecordsManage = await hasActivePersonnelPermission(orgId, req.user!.id, 'hr.records.manage');
+    const sensitiveCreateFields = [data.nationalId, data.address, data.contractStartDate, data.contractEndDate, data.notes];
+    if (!hasHrRecordsManage && sensitiveCreateFields.some((value) => String(value || '').trim().length > 0)) {
+      return res.status(403).json({ error: 'L’habilitation RH est requise pour les données contractuelles et personnelles sensibles.' });
+    }
     const cleanMatricule = data.matricule.trim().toUpperCase();
 
     // Check matricule uniqueness within tenant
@@ -371,6 +393,11 @@ personnelRouter.put('/direction/personnel/:id', requireAuth, requireRole(['DIREC
     const orgId = req.user!.organizationId;
     const id = req.params.id;
     const data = personnelUpdateSchema.parse(req.body);
+    const sensitiveUpdateFields = ['nationalId', 'address', 'contractType', 'contractStartDate', 'contractEndDate', 'notes'] as const;
+    if (sensitiveUpdateFields.some((field) => data[field] !== undefined)
+      && !(await hasActivePersonnelPermission(orgId, req.user!.id, 'hr.records.manage'))) {
+      return res.status(403).json({ error: 'L’habilitation RH est requise pour modifier les données contractuelles et personnelles sensibles.' });
+    }
 
     const existing = await db
       .select()
@@ -1388,7 +1415,7 @@ personnelRouter.post('/direction/personnel/departments', requireAuth, requireRol
  * Bulk personnel and teacher onboarding. The role is explicit per batch;
  * invitation tokens are stored hashed and returned only in this response.
  */
-personnelRouter.post('/personnel/bulk-import', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+personnelRouter.post('/personnel/bulk-import', requireAuth, requireRole(['DIRECTION']), requirePersonnelPermission('hr.records.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const allowedRoles = ['PROFESSEUR', 'ADMINISTRATION', 'COMPTABILITE', 'RH', 'SERVICES_SCOLAIRES'] as const;
     const rowSchema = z.object({
