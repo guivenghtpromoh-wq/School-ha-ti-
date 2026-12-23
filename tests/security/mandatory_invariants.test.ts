@@ -871,7 +871,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     expect([403, 404]).toContain(foreignDownload.status);
 
     const medicalUpload = await uploadFile({
-      fileName: 'tenant-medical-report.pdf',
+      fileName: 'tenant-medical-report-' + crypto.randomUUID() + '.pdf',
       buffer: fileContent,
       contentType: 'application/pdf',
       organizationId: schoolAId,
@@ -884,7 +884,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
         organizationId: schoolAId,
         title: 'Dossier médical confidentiel',
         category: 'MEDICAL',
-        fileUrl: medicalUpload.fileUrl,
+        fileUrl: '/api/documents/local/' + encodeURIComponent(medicalFilename),
         studentId: null,
         uploadedByUserId: dirUserA.id,
       });
