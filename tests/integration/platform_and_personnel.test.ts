@@ -443,6 +443,25 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
       .send({});
     expect(deniedStudentMutation.status).toBe(403);
 
+    // Director cannot perform teaching workflows without a separate grant.
+    const deniedHomework = await request(app)
+      .post('/api/assignments')
+      .set('Authorization', `Bearer ${directionSessionToken}`)
+      .send({});
+    expect(deniedHomework.status).toBe(403);
+
+    const deniedAttendanceWrite = await request(app)
+      .post('/api/attendance')
+      .set('Authorization', `Bearer ${directionSessionToken}`)
+      .send({});
+    expect(deniedAttendanceWrite.status).toBe(403);
+
+    const deniedCourseCreation = await request(app)
+      .post('/api/courses')
+      .set('Authorization', `Bearer ${directionSessionToken}`)
+      .send({});
+    expect(deniedCourseCreation.status).toBe(403);
+
     // Individual student-support plans are not part of the default oversight grant.
     const deniedSupportPlanDirectory = await request(app)
       .get('/api/students/support-responsibles')
