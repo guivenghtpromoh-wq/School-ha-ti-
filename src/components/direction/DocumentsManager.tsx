@@ -72,7 +72,7 @@ export const DocumentsManager: React.FC = () => {
   const [file, setFile] = useState<File | null>(null);
 
   const canRead = user?.role === 'DIRECTION' || permissions.includes('documents.read');
-  const canManage = user?.role === 'DIRECTION' || permissions.includes('documents.manage');
+  const canManage = permissions.includes('documents.manage');
 
   const loadDocuments = useCallback(async () => {
     if (!canRead) {
