@@ -197,7 +197,7 @@ export const AttendanceManager: React.FC = () => {
                 </tr>
               ) : (
                 filteredStudents.map((st) => {
-                  const currentStatus = records[st.id] || 'PRESENT';
+                  const currentStatus = records[st.id] || (canTakeAttendance ? 'PRESENT' : 'UNRECORDED');
                   return (
                     <tr key={st.id} className="hover:bg-[#F7F8F7]/50">
                       <td className="p-3.5 font-bold text-[#0A0A0A]">{st.name || `${st.firstName || ''} ${st.lastName || ''}`.trim()}</td>
@@ -261,7 +261,7 @@ export const AttendanceManager: React.FC = () => {
 
         <div className="divide-y divide-[#E8EDE9] md:hidden">
           {filteredStudents.length === 0 ? <p className="px-4 py-10 text-center text-sm text-[#69736D]">{loading ? 'Chargement...' : 'Aucun élève dans cette classe.'}</p> : filteredStudents.map((st) => {
-            const currentStatus = records[st.id] || 'PRESENT';
+            const currentStatus = records[st.id] || (canTakeAttendance ? 'PRESENT' : 'UNRECORDED');
             const options = [
               { value: 'PRESENT', label: 'Présent', active: 'bg-[#00A85F] text-[#062016]' },
               { value: 'ABSENT', label: 'Absent', active: 'bg-[#B42318] text-white' },
