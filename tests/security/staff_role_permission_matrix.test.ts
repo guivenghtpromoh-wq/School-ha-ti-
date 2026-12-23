@@ -178,7 +178,7 @@ describe('School role permission matrix — all eight school spaces', () => {
   });
 
   it('allows Direction operational and document actions only after an explicit active grant', async () => {
-    const director = userByRole.get('DIRECTION');
+    const director = userByRole.get('DIRECTION')!;
     const personnelId = `per_direction_${suffix}`;
     for (const permission of ['transport.read', 'documents.manage']) {
       const permissionId = `perm_direction_${permission.replace(/[^a-z0-9]/gi, '_')}_${suffix}`;
