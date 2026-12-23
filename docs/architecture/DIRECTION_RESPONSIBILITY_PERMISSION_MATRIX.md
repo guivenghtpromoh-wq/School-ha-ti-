@@ -108,3 +108,18 @@ Les permissions `*.manage` sont trop larges si une route regroupe plusieurs acti
 - Ne pas élargir les accès des autres rôles par effet de bord.
 - Ne pas supprimer les contrôles tenant, session, propriété d'objet et permissions existants.
 - Ne pas considérer cette matrice comme une validation métier finale : elle sert de base d'implémentation et les droits standards exacts devront être confirmés avec les responsabilités réelles de l'établissement.
+
+## 9. État de mise en œuvre — 23 décembre 2026
+
+La branche de travail isolée `feat/direction-permissions-governance` contient maintenant les premiers changements :
+
+- Le menu par défaut de la Direction est limité au tableau de bord, au profil, à la sécurité du compte, aux alertes précoces, à l'assistance et au journal d'audit.
+- Les actions opérationnelles contrôlées par `requireOperationalPermission` ne bénéficient plus d'un contournement général du rôle `DIRECTION`.
+- La consultation standard des élèves et des parents est conservée pour les permissions de lecture dédiées.
+- Les plans de soutien individuel utilisent désormais des permissions distinctes `student.support.read` et `student.support.manage`.
+- Les routes financières exigent une habilitation explicite pour la Direction.
+- Des tests d'intégration ont été ajoutés pour vérifier la séparation entre lecture de supervision et opérations.
+
+**Non terminé :** le workflow complet de demande, décision par un administrateur distinct, attribution avec échéance, révocation et historique reste à implémenter. L'écran d'administration des habilitations n'est pas encore livré.
+
+**Validation :** les tests et le typecheck n'ont pas encore été exécutés sur cette branche. Aucun merge ni déploiement n'a été effectué dans le cadre de cette branche de travail.
