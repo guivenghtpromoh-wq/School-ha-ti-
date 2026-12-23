@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import crypto from 'crypto';
-import { and, asc, eq, gte, lte, or, isNull } from 'drizzle-orm';
+import { and, asc, eq, or } from 'drizzle-orm';
 import { db } from '../db/index.ts';
 import { academicCalendarEvents, notifications, users } from '../db/schema.ts';
 import { type AuthenticatedRequest, requireAuth, requireRole } from './auth.ts';
@@ -8,7 +8,6 @@ import { type AuthenticatedRequest, requireAuth, requireRole } from './auth.ts';
 export const academicCalendarRouter = Router();
 const readAccess = [requireAuth] as const;
 const manageAccess = [requireAuth, requireRole(['DIRECTION'])] as const;
-const MENFP_SOURCE = 'MENFP_CALENDAR_2026_2027';
 const validDate = (value: unknown) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value));
 
 academicCalendarRouter.get('/academic-calendar/events', ...readAccess, async (req: AuthenticatedRequest, res) => {
