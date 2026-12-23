@@ -127,7 +127,6 @@ import {
   requireFinanceStaffPermission,
   requireOperationalPermission,
   requireDirectionOrTeacherPermission,
-  requirePersonnelPermission,
   requireStudentDirectoryPermission,
   requireGuardianDirectoryPermission,
   requireDocumentDirectoryPermission,
@@ -246,38 +245,50 @@ const DIRECTION_DEFAULT_READ_PERMISSIONS = new Set([
   'academic.report_cards.read',
 ]);
 
-function requireDirectionPersonnelPermission(permission: string) {
-  const check = requirePersonnelPermission(permission);
-  return (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
-    if (req.user?.role !== 'DIRECTION') return next();
-    if (DIRECTION_DEFAULT_READ_PERMISSIONS.has(permission)) return next();
-    return check(req, res, next);
-  };
-}
-
-async function getActiveDirectionDocumentGrants(userId: string, organizationId: string): Promise<Set<string>> {
+async function getActiveDirectionPermissionSet(userId: string, organizationId: string): Promise<Set<string>> {
   const profiles = await db.select({ id: personnel.id }).from(personnel).where(and(
     eq(personnel.organizationId, organizationId),
     eq(personnel.userId, userId),
     eq(personnel.status, 'ACTIVE'),
   ));
   // Fail closed if legacy data links multiple active personnel profiles to one
-  // Director account. Otherwise a grant on an unrelated duplicate profile
-  // could silently elevate access.
+  // Director account. A grant on an unrelated duplicate profile must not elevate access.
   if (profiles.length !== 1) return new Set();
   const grants = await db.select({ permission: personnelPermissions.permission }).from(personnelPermissions).where(and(
     eq(personnelPermissions.organizationId, organizationId),
     eq(personnelPermissions.personnelId, profiles[0].id),
-    inArray(personnelPermissions.permission, [
-      'student.health.read',
-      'student.health.manage',
-      'student.discipline.read',
-      'student.discipline.manage',
-    ]),
     isNull(personnelPermissions.revokedAt),
     or(isNull(personnelPermissions.expiresAt), gt(personnelPermissions.expiresAt, new Date())),
   ));
   return new Set(grants.map((grant) => grant.permission));
+}
+
+const DIRECTION_IMPLIED_READ_PERMISSIONS: Record<string, string[]> = {
+  'academic.attendance.read': ['academic.attendance.take'],
+  'academic.competencies.read': ['academic.competencies.manage', 'academic.competencies.evaluate'],
+};
+
+function requireDirectionPersonnelPermission(permission: string) {
+  return async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    if (req.user?.role !== 'DIRECTION') return next();
+    if (DIRECTION_DEFAULT_READ_PERMISSIONS.has(permission)) return next();
+    try {
+      const grants = await getActiveDirectionPermissionSet(req.user.id, req.user.organizationId!);
+      const implied = DIRECTION_IMPLIED_READ_PERMISSIONS[permission] || [];
+      if (grants.has(permission) || implied.some((value) => grants.has(value))) return next();
+      return res.status(403).json({ error: 'Une habilitation explicite est requise pour consulter cette ressource.' });
+    } catch (error) {
+      return next(error);
+    }
+  };
+}
+
+async function getActiveDirectionDocumentGrants(userId: string, organizationId: string): Promise<Set<string>> {
+  const grants = await getActiveDirectionPermissionSet(userId, organizationId);
+  return new Set([...grants].filter((permission) => [
+    'student.health.read', 'student.health.manage',
+    'student.discipline.read', 'student.discipline.manage',
+  ].includes(permission)));
 }
 
 function normalizedDocumentCategorySql() {
