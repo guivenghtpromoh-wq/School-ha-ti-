@@ -192,6 +192,18 @@ Les menus sont filtrés par rôle, mais le composant principal ne vérifie pas t
 
 **Conséquence :** les formulaires générés manquent de cohérence visuelle et certains types de champs ne correspondent pas à leur définition. Un composant de formulaire commun doit rendre correctement texte, nombre, date, sélection, cases à cocher et texte multiligne, avec fond, états focus/erreur, aide et validation.
 
+### P2 — Plusieurs champs représentant des personnes ou des entités réelles sont de simples champs texte
+
+Dans `src/server/schoolFeatureRoutes.ts`, le catalogue définit par exemple :
+- `className`, `subject` et `teacherName` comme texte libre pour la planification pédagogique ;
+- `studentMatricule` comme texte libre dans le portfolio et l’orientation ;
+- `supervisor` comme texte libre pour les clubs ;
+- `targetRoles` et `participants` comme texte libre pour la formation du personnel.
+
+Le serveur ne vérifie que certains matricules d’élèves. Il ne relie pas la classe, la matière, l’enseignant, le responsable ou les participants à leurs véritables enregistrements dans l’établissement.
+
+**Conséquence :** un utilisateur peut saisir un nom ou une classe qui n’existe pas, faire une faute de frappe ou utiliser une personne d’un autre périmètre. Ces champs doivent devenir des sélecteurs alimentés par les données réelles, avec validation côté serveur de l’identifiant choisi et de son appartenance à l’établissement. Les listes multi-valeurs doivent avoir un vrai contrôle de sélection plutôt qu’un texte libre.
+
 ## 3. Cartographie fonctionnelle cible à examiner
 
 Cette cartographie est une proposition de séparation des responsabilités, pas une modification déjà appliquée.
