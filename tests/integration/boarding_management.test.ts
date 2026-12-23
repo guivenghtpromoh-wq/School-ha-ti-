@@ -8,6 +8,7 @@ import {
   boardingRooms, boardingAssignments,
 } from '../../src/db/schema.ts';
 import { createSession } from '../../src/server/auth.ts';
+import { seedDirectionPersonnelPermissions } from '../helpers/seedDirectionPersonnelPermissions.ts';
 import type { User } from '../../src/types/index.ts';
 import { eq } from 'drizzle-orm';
 
@@ -44,6 +45,7 @@ describe('Boarding management — tenant isolation, capacity and permissions', (
       { id: servicesId, organizationId: orgA, institutionalId: servicesId, email: servicesId + '@test.ht', passwordHash: 'test-hash', role: 'SERVICES_SCOLAIRES', fullName: 'Services Test', isActive: true },
     ]);
 
+    await seedDirectionPersonnelPermissions(orgA, directionId, ['boarding.read', 'boarding.manage']);
     await db.insert(students).values([
       { id: studentAId, organizationId: orgA, matricule: 'MAT-A-' + suffix, firstName: 'Jean', lastName: 'Pierre', gender: 'M', birthDate: '2010-01-10', status: 'ENROLLED' },
       { id: studentA2Id, organizationId: orgA, matricule: 'MAT-A2-' + suffix, firstName: 'Paul', lastName: 'Louis', gender: 'M', birthDate: '2010-03-10', status: 'ENROLLED' },
