@@ -137,7 +137,7 @@ La branche contient maintenant une première implémentation serveur du cycle de
 - Les contrôles serveur ignorent désormais les permissions révoquées ou expirées.
 - Le téléversement de documents par la Direction exige une habilitation explicite ; la lecture des répertoires scolaires de base reste distincte des opérations d’écriture.
 
-La migration additive `0040_direction_permission_requests.sql` ajoute les demandes, les métadonnées de validation, la durée et la révocation des attributions. Elle ne supprime pas les permissions déjà existantes.
+Les migrations additives `0040_direction_permission_requests.sql`, `0041_backfill_direction_personnel_profiles.sql` et `0042_revoke_unapproved_director_grants.sql` ajoutent le workflow, garantissent une fiche liée aux comptes Direction actifs et révoquent les anciens droits directs non approuvés.
 
 ### Tests ajoutés
 
@@ -175,7 +175,9 @@ Le répertoire du personnel est disponible en lecture de supervision. Les relati
 
 Les routes de consultation, téléchargement et téléversement correspondantes vérifient ces permissions côté serveur. Le Directeur peut demander les habilitations concernées, mais elles ne sont pas incluses dans son accès initial.
 
-Les annonces scolaires suivent aussi cette séparation : consulter les annonces envoyées et en publier exige désormais `notifications.manage`. La Direction conserve la consultation des données scolaires de supervision, sans obtenir automatiquement le droit d’envoyer des annonces.
+Les documents scolaires suivent également cette séparation : les listes et téléchargements masquent les documents médicaux et disciplinaires sans l’habilitation correspondante ; le téléversement de ces catégories exige le droit de gestion correspondant. L’Administration ne reçoit pas d’accès global à ces catégories sensibles. Les annonces scolaires exigent `notifications.manage` pour leur publication.
+
+La participation d’un Directeur à une classe virtuelle (entrée/sortie de séance) exige désormais `academic.courses.manage` ; les élèves et professeurs conservent leur flux habituel.
 
 ## 13. Interface et navigation selon les habilitations
 
@@ -195,6 +197,9 @@ L’Administration dispose de l’écran de revue des demandes ; la Direction di
 La demande d’habilitations supplémentaires dépend d’une fiche de personnel active liée au compte Direction.
 
 - Lors de l’activation, le système rattache une fiche existante correspondant au matricule ou en crée une minimale dans la même transaction.
+- Toute attribution directe préexistante sur cette fiche est révoquée lors de l’activation ; un Directeur doit soumettre une nouvelle demande et obtenir l’approbation de l’Administration.
+- La migration `0042_revoke_unapproved_director_grants.sql` révoque aussi les anciens droits directs non approuvés des comptes Direction déjà actifs.
+- Le lien d’un compte Direction ne peut pas être effectué par l’endpoint générique de liaison de personnel : il passe par son invitation d’activation.
 - Une fiche suspendue ou archivée n’est pas remplacée par une nouvelle fiche active.
 - La migration `0041_backfill_direction_personnel_profiles.sql` rattache les fiches existantes lorsque possible et crée les profils manquants pour les comptes Direction actifs.
 - Aucun droit supplémentaire n’est attribué par cette création ; seuls les accès standards du rôle Direction s’appliquent.
