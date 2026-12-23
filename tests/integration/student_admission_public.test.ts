@@ -58,7 +58,7 @@ describe('Public student admission portal', () => {
     });
 
     expect(submitted.status).toBe(201);
-    expect(submitted.body.trackingCode).toMatch(/^SH-[A-F0-9]{10}$/);
+    expect(submitted.body.trackingCode).toMatch(/^SH-[A-F0-9]{24}$/);
 
     const hash = crypto.createHash('sha256').update(submitted.body.trackingCode).digest('hex');
     const stored = await db.select().from(studentAdmissionRequests)
