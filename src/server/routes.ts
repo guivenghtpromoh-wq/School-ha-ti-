@@ -9625,6 +9625,20 @@ apiRouter.get('/documents/local/:filename', requireAuth, async (req: Authenticat
       await logAudit({ organizationId: orgId, userId: user.id, action: 'DOWNLOAD_DOCUMENT', entity: 'DOCUMENT', entityId: schoolDoc.id, details: 'Téléchargement d’un document scolaire.' });
     } else {
         if (user.role !== 'DIRECTION') return res.status(404).json({ error: 'Fichier introuvable.' });
+        const [requesterProfile] = await db.select({ id: personnel.id }).from(personnel).where(and(
+          eq(personnel.organizationId, orgId),
+          eq(personnel.userId, user.id),
+          eq(personnel.status, 'ACTIVE'),
+        )).limit(1);
+        if (!requesterProfile) return res.status(403).json({ error: 'Accès refusé aux documents RH.' });
+        const [documentGrant] = await db.select({ id: personnelPermissions.id }).from(personnelPermissions).where(and(
+          eq(personnelPermissions.organizationId, orgId),
+          eq(personnelPermissions.personnelId, requesterProfile.id),
+          eq(personnelPermissions.permission, 'personnel.documents.read'),
+          isNull(personnelPermissions.revokedAt),
+          or(isNull(personnelPermissions.expiresAt), gt(personnelPermissions.expiresAt, new Date())),
+        )).limit(1);
+        if (!documentGrant) return res.status(403).json({ error: 'Une habilitation RH explicite est requise.' });
         const [staffDoc] = await db.select({ id: personnelDocuments.id }).from(personnelDocuments)
           .innerJoin(personnel, eq(personnel.id, personnelDocuments.personnelId))
           .where(and(eq(personnelDocuments.organizationId, orgId), eq(personnel.organizationId, orgId), eq(personnelDocuments.fileUrl, fileUrl))).limit(1);
