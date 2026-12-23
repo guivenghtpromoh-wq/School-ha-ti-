@@ -1667,6 +1667,29 @@ apiRouter.get('/classes/:id', requireAuth, async (req: AuthenticatedRequest, res
       return res.status(403).json({ error: 'Accès interdit aux classes d’un autre établissement.' });
     }
 
+    // Enforce class membership at object level, not only in the class list.
+    if (req.user!.role === 'ELEVE') {
+      const student = await getStudentForUser(req.user!.id, orgId);
+      if (!student?.classId || student.classId !== classId) {
+        return res.status(403).json({ error: 'Vous ne pouvez consulter que votre propre classe.' });
+      }
+    } else if (req.user!.role === 'PROFESSEUR') {
+      const assignedClassIds = await getTeacherAssignedClassIds(req.user!.id, orgId);
+      if (!assignedClassIds.includes(classId)) {
+        return res.status(403).json({ error: 'Cette classe ne vous est pas attribuée.' });
+      }
+    } else if (req.user!.role === 'PARENT') {
+      const childIds = await getGuardianChildrenIds(req.user!.id, orgId);
+      if (!childIds.length) return res.status(403).json({ error: 'Aucun élève associé à ce compte.' });
+      const childClasses = await db.select({ classId: students.classId }).from(students)
+        .where(and(eq(students.organizationId, orgId), inArray(students.id, childIds)));
+      if (!childClasses.some((row: any) => row.classId === classId)) {
+        return res.status(403).json({ error: 'Cette classe n’est pas associée à votre compte parent.' });
+      }
+    } else if (req.user!.role !== 'DIRECTION') {
+      return res.status(403).json({ error: 'Accès non autorisé à cette classe.' });
+    }
+
     const cls = await db
       .select()
       .from(classes)
@@ -1727,6 +1750,32 @@ apiRouter.get('/subjects', requireAuth, async (req: AuthenticatedRequest, res: R
       const assignedSubjectIds = [...new Set(assignedRows.map((row: any) => row.subjectId).filter(Boolean))] as string[];
       if (!assignedSubjectIds.length) return res.json([]);
       conditions.push(inArray(subjects.id, assignedSubjectIds));
+    } else if (req.user!.role === 'ELEVE') {
+      const student = await getStudentForUser(req.user!.id, orgId);
+      if (!student?.classId) return res.json([]);
+      const assignedRows = await db.select({ subjectId: teacherAssignments.subjectId })
+        .from(teacherAssignments)
+        .where(and(
+          eq(teacherAssignments.organizationId, orgId),
+          eq(teacherAssignments.classId, student.classId),
+        ));
+      const subjectIds = [...new Set(assignedRows.map((row: any) => row.subjectId).filter(Boolean))] as string[];
+      if (!subjectIds.length) return res.json([]);
+      conditions.push(inArray(subjects.id, subjectIds));
+    } else if (req.user!.role === 'PARENT') {
+      const childIds = await getGuardianChildrenIds(req.user!.id, orgId);
+      if (!childIds.length) return res.json([]);
+      const childRows = await db.select({ classId: students.classId }).from(students)
+        .where(and(eq(students.organizationId, orgId), inArray(students.id, childIds)));
+      const classIds = [...new Set(childRows.map((row: any) => row.classId).filter(Boolean))] as string[];
+      if (!classIds.length) return res.json([]);
+      const assignedRows = await db.select({ subjectId: teacherAssignments.subjectId }).from(teacherAssignments)
+        .where(and(eq(teacherAssignments.organizationId, orgId), inArray(teacherAssignments.classId, classIds)));
+      const subjectIds = [...new Set(assignedRows.map((row: any) => row.subjectId).filter(Boolean))] as string[];
+      if (!subjectIds.length) return res.json([]);
+      conditions.push(inArray(subjects.id, subjectIds));
+    } else if (req.user!.role !== 'DIRECTION') {
+      return res.status(403).json({ error: 'Accès non autorisé aux matières.' });
     }
     const subjectList = await db
       .select()
