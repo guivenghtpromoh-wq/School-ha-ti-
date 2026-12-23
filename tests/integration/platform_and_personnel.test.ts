@@ -541,6 +541,23 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     const [adminDbUser] = await db.select().from(users).where(eq(users.id, adminId)).limit(1);
     const adminSessionToken = await createSession({ ...adminDbUser, scope: 'SCHOOL', platformIdentityId: null } as any);
 
+    // A reviewer cannot approve a request submitted by their own account.
+    const selfApprovalRequestId = 'ppr_' + crypto.randomUUID();
+    await db.insert(personnelPermissionRequests).values({
+      id: selfApprovalRequestId,
+      organizationId: approvedOrgId,
+      personnelId,
+      permission: 'student.support.manage',
+      requestedByUserId: adminId,
+      reason: 'Demande artificielle pour vérifier le blocage de l’auto-approbation.',
+      status: 'PENDING',
+    });
+    const selfApprovalAttempt = await request(app)
+      .post(`/api/administration/direction-permission-requests/${selfApprovalRequestId}/decision`)
+      .set('Authorization', `Bearer ${adminSessionToken}`)
+      .send({ decision: 'APPROVED', expiresInDays: 30 });
+    expect(selfApprovalAttempt.status).toBe(403);
+
     const permissionRequest = await request(app)
       .post('/api/direction/permission-requests')
       .set('Authorization', `Bearer ${directionSessionToken}`)
