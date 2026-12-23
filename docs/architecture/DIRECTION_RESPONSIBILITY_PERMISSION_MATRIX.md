@@ -123,3 +123,24 @@ La branche de travail isolée `feat/direction-permissions-governance` contient m
 **Non terminé :** le workflow complet de demande, décision par un administrateur distinct, attribution avec échéance, révocation et historique reste à implémenter. L'écran d'administration des habilitations n'est pas encore livré.
 
 **Validation :** les tests et le typecheck n'ont pas encore été exécutés sur cette branche. Aucun merge ni déploiement n'a été effectué dans le cadre de cette branche de travail.
+
+## 10. Workflow d’habilitation supplémentaire — implémentation
+
+La branche contient maintenant une première implémentation serveur du cycle de vie :
+
+- `POST /api/direction/permission-requests` : le Directeur connecté demande une permission pour sa propre fiche de personnel active, avec un motif obligatoire.
+- `GET /api/direction/permission-requests` : le Directeur consulte uniquement ses propres demandes.
+- `GET /api/administration/direction-permission-requests` : le rôle Administration consulte les demandes de son établissement.
+- `POST /api/administration/direction-permission-requests/:requestId/decision` : un compte Administration distinct approuve ou refuse. L’approbation crée une attribution datée, par défaut pour 90 jours, avec une limite de 365 jours.
+- `POST /api/administration/direction-permission-requests/:requestId/revoke` : l’Administration révoque l’attribution exacte créée par la demande.
+- L’attribution directe historique reste disponible pour les autres fiches de personnel, mais elle refuse toute modification des habilitations du compte Direction lui-même.
+- Les contrôles serveur ignorent désormais les permissions révoquées ou expirées.
+- Le téléversement de documents par la Direction exige une habilitation explicite ; la lecture des répertoires scolaires de base reste distincte des opérations d’écriture.
+
+La migration additive `0037_direction_permission_requests.sql` ajoute les demandes, les métadonnées de validation, la durée et la révocation des attributions. Elle ne supprime pas les permissions déjà existantes.
+
+### Tests ajoutés
+
+Le test d’intégration couvre la demande par le Directeur, le refus de l’auto-attribution, l’approbation par un autre compte Administration, l’accès après approbation et le refus après révocation.
+
+**À valider avant toute intégration :** exécution réelle de la migration sur la base de test isolée, typecheck complet, tests d’intégration et audit des routes encore protégées uniquement par rôle. Aucun merge ni déploiement de production n’est autorisé par ces changements.
