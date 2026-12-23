@@ -86,7 +86,7 @@ export const PublicPortal: React.FC = () => {
               Se connecter
             </Link>
             <button onClick={() => navigate('/adhesion-etablissement')} className="rounded-xl bg-[#0B3D2E] px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#087C4B]">
-              Inscrire une école
+              Demander l’adhésion d’une école
             </button>
             <Link to="/inscription-eleve" className="rounded-xl border border-[#C9D8CE] px-4 py-2.5 text-sm font-bold text-[#0B3D2E] transition hover:bg-[#EAF7EF]">Inscrire un élève</Link>
           </div>
@@ -143,6 +143,9 @@ export const PublicPortal: React.FC = () => {
                 <button onClick={() => navigate('/adhesion-etablissement')} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-[#C9D8CE] bg-white px-6 py-3 text-sm font-bold text-[#0B3D2E] transition hover:bg-[#EAF7EF]">
                   Présenter mon établissement <Building2 className="h-4 w-4" />
                 </button>
+                <Link to="/inscription-eleve" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-[#C9D8CE] bg-white px-6 py-3 text-sm font-bold text-[#0B3D2E] transition hover:bg-[#EAF7EF]">
+                  Demander l’inscription d’un élève <GraduationCap className="h-4 w-4" />
+                </Link>
               </motion.div>
               <motion.div variants={staggerContainer} initial="hidden" animate="visible" className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs font-medium text-[#69766F]">
                 <span className="inline-flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-[#087C4B]" /> Accès par espace</span>
