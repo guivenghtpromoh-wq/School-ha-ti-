@@ -685,6 +685,7 @@ export const ALLOWED_PERSONNEL_PERMISSIONS = new Set([
   'student.health.manage',
   'student.discipline.read',
   'student.discipline.manage',
+  'notifications.manage',
 ]);
 
 // Only permissions with a corresponding server-side enforcement point may be
