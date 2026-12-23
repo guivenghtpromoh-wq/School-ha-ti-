@@ -107,14 +107,14 @@ export const DashboardLayout: React.FC = () => {
           { id: 'PROFILE', label: 'Mon profil', icon: UserRound },
           { id: 'SECURITY', label: language === 'ht' ? 'Sekirite kont lan' : 'Sécurité du compte', icon: LockKeyhole },
           { id: 'PERMISSIONS', label: language === 'ht' ? 'Lòt otorizasyon' : 'Habilitations supplémentaires', icon: ShieldAlert },
+          { id: 'STUDENTS', label: language === 'ht' ? 'Dosye elèv yo' : 'Dossiers des élèves', icon: GraduationCap },
+          { id: 'GUARDIANS', label: language === 'ht' ? 'Paran & Titè' : 'Parents & Tuteurs', icon: Users },
+          { id: 'DOCUMENTS', label: language === 'ht' ? 'Dokiman lekòl' : 'Documents scolaires', icon: FileText },
           { id: 'EARLY_WARNING', label: language === 'ht' ? 'Siyal avètisman bonè' : 'Alerte précoce', icon: ShieldAlert },
           { id: 'SUPPORT', label: language === 'ht' ? 'Sipò teknik' : 'Assistance', icon: MessageSquare },
           { id: 'AUDIT', label: t('audit_log'), icon: ShieldAlert },
         ];
 
-        if (has('personnel.create', 'personnel.documents.read', 'personnel.documents.manage', 'personnel.history.read')) {
-          items.push({ id: 'PERSONNEL', label: language === 'ht' ? 'Pèsonèl' : 'Personnel', icon: Users });
-        }
         if (has('academic.structure.manage')) items.push({ id: 'CLASSES_SUBJECTS', label: language === 'ht' ? 'Klas ak matyè' : 'Classes et matières', icon: Layers });
         if (has('academic.timetables.manage')) items.push({ id: 'TIMETABLE', label: t('timetable'), icon: Calendar });
         if (has('academic.attendance.take')) items.push({ id: 'ATTENDANCE', label: t('attendance'), icon: UserCheck });
