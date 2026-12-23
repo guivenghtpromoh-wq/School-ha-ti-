@@ -222,7 +222,19 @@ Pour chaque module, distinguer les actions `read`, `create`, `update`, `delete/a
 
 Les corrections ne doivent pas supprimer ces contrôles ni remplacer les permissions serveur par de simples masquages de boutons.
 
-## 5. Audit restant à exécuter
+## 5. Ce que les tests actuels confirment — et ce qu’ils ne vérifient pas
+
+Les tests ne sont pas absents ; certains valident même explicitement les règles trop larges qui doivent maintenant être revues :
+
+- `tests/security/staff_role_permission_matrix.test.ts` affirme que Direction passe sans grant explicite pour les opérations et les finances. Ces assertions reflètent les helpers actuels ; elles devront être modifiées si la Direction devient un rôle de supervision sans gestion quotidienne.
+- `tests/integration/academic-roles.test.ts` vérifie le scénario où le professeur soumet les notes et où la Direction publie les résultats. Cette séparation est à conserver, mais le test ne prouve pas que la Direction est empêchée de créer des devoirs, des évaluations ou de saisir elle-même les notes.
+- `tests/integration/administration_permissions.test.ts` vérifie que Direction peut consulter des dossiers sensibles santé/discipline lorsqu’une permission explicite lui est accordée.
+- Les tests de demande d’adhésion vérifient les routes backend `/api/school-requests` et `/api/platform-admin/school-requests`, mais ne testent pas les chemins réellement appelés par `SchoolRequestModal` et `PlatformAdminLayout`.
+- Aucun test relevé dans les fichiers examinés ne vérifie que Direction reçoit un refus pour `POST /assignments`, `POST /homework`, la création de plans de suivi pédagogique ou la saisie de notes.
+
+Il faudra donc mettre à jour les tests en même temps que la matrice métier. Un test qui confirme l’ancienne règle n’est pas une preuve que cette règle correspond au besoin actuel.
+
+## 6. Audit restant à exécuter
 
 Cet audit est initial et statique ; il ne constitue pas encore une validation complète des huit rôles. Les travaux suivants restent nécessaires :
 
@@ -237,6 +249,6 @@ Cet audit est initial et statique ; il ne constitue pas encore une validation co
 9. Vérifier les parcours sur petit écran et les traductions français/créole.
 10. Régénérer la matrice d’autorisation API : la matrice existante indique une analyse de `main` datée du 7 décembre 2026 et ne suffit pas à certifier l’état actuel.
 
-## 6. Règle de changement
+## 7. Règle de changement
 
 Aucune modification globale de permissions ne doit être appliquée avant que l’inventaire et la matrice cible soient vérifiés. Les corrections confirmées de raccordement API et de rendu des formulaires pourront ensuite être isolées, testées et soumises en PR brouillon. Aucun merge, déploiement ou changement de production n’est inclus dans cet audit.
