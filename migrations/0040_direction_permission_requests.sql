@@ -33,3 +33,6 @@ CREATE INDEX "personnel_permission_requests_tenant_status_idx"
   ON "personnel_permission_requests" ("organization_id", "status", "requested_at");
 CREATE INDEX "personnel_permission_requests_personnel_idx"
   ON "personnel_permission_requests" ("organization_id", "personnel_id", "requested_at");
+CREATE UNIQUE INDEX "personnel_permission_requests_pending_uq"
+  ON "personnel_permission_requests" ("organization_id", "personnel_id", "permission")
+  WHERE "status" = 'PENDING';
