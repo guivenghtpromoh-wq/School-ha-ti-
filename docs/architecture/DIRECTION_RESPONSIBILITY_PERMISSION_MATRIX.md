@@ -1,0 +1,110 @@
+# Matrice cible — Espace Direction
+
+**Statut :** document de cadrage, avant modification des autorisations  
+**Branche de référence :** `feat/school-haiti-complete-platform`  
+**Périmètre :** rôle scolaire `DIRECTION` uniquement.  
+**Règle :** aucun droit supplémentaire n'est activé automatiquement. Les droits effectifs doivent être contrôlés par l'API et reflétés dans l'interface.
+
+## 1. Principes non négociables
+
+1. La Direction pilote l'établissement, suit les indicateurs et prend les décisions qui relèvent de sa fonction.
+2. Les opérations quotidiennes restent chez leur service métier : enseignement, administration, comptabilité, RH ou services scolaires.
+3. Un droit de consultation ne donne jamais un droit de création, modification, suppression, approbation ou publication.
+4. Un droit supplémentaire est attribué explicitement à un compte lié à une fiche du personnel, pour un établissement précis, avec auteur, date et motif d'attribution.
+5. Les habilitations supplémentaires sont révocables et ne sont jamais héritées implicitement du rôle `DIRECTION`.
+6. Les contrôles s'appliquent côté serveur, objet par objet et établissement par établissement. Masquer un bouton ne constitue pas une autorisation.
+7. Les informations médicales, disciplinaires, RH, salariales et les dossiers de soutien restent protégés par des permissions dédiées.
+
+## 2. Accès standards proposés au Directeur
+
+Ces accès décrivent le socle de pilotage. Ils ne constituent pas une permission universelle de gestion.
+
+| Domaine | Accès standard | Limites |
+|---|---|---|
+| Tableau de bord Direction | Lire les indicateurs de l'établissement et les alertes agrégées | Données réelles de l'établissement ; pas de données fictives |
+| Profil et sécurité | Lire/modifier son profil et ses paramètres de sécurité | Uniquement son propre compte |
+| Personnel | Consulter l'annuaire et les fonctions nécessaires au pilotage | Pas d'accès automatique aux pièces RH, contrats confidentiels ou paie |
+| Élèves et familles | Consulter les informations scolaires générales nécessaires aux décisions | Pas d'accès automatique aux dossiers médicaux, disciplinaires ou pièces privées |
+| Organisation scolaire | Consulter classes, matières, calendrier et emploi du temps | La configuration et les modifications sont attribuées au responsable autorisé |
+| Présences | Consulter les synthèses et tendances | La saisie quotidienne revient aux enseignants ou au personnel habilité |
+| Résultats et bulletins | Consulter les résultats préparés ; contrôler/valider ou publier uniquement via une permission explicite dédiée | Ne pas créer les évaluations ni saisir les notes à la place des enseignants |
+| Devoirs et cours | Consulter l'activité pédagogique et les éléments publiés | Aucun droit standard de création de devoir, de cours ou de leçon |
+| Finances | Consulter des synthèses et états financiers non sensibles au niveau de détail autorisé | Pas d'encaissement, remboursement, caisse, facture ou versement par défaut |
+| Opérations scolaires | Consulter des états de suivi non sensibles | Pas de gestion opérationnelle par défaut |
+| Audit | Consulter les événements d'audit autorisés de son établissement | Journal en lecture seule ; aucune altération |
+| Assistance | Créer et suivre une demande d'assistance pour son établissement | Pas d'accès à l'administration plateforme |
+
+**Point de prudence :** les droits de lecture ci-dessus devront être traduits en permissions explicites et filtrés selon la sensibilité des champs. Ils ne doivent pas être implémentés comme un contournement global du rôle.
+
+## 3. Opérations qui ne sont pas accordées par défaut
+
+| Domaine | Responsable métier principal | Direction sans habilitation supplémentaire |
+|---|---|---|
+| Devoirs, cours, leçons, évaluations, saisie des notes | Professeur | Consultation/supervision uniquement |
+| Présence quotidienne en classe | Professeur | Consultation des synthèses |
+| Dossiers d'inscription et traitement administratif | Administration | Suivi global ; décision seulement si le workflow le prévoit |
+| Factures, paiements, encaissements, remboursements, caisse, versements | Comptabilité | Synthèses et contrôle autorisé |
+| Contrats, congés, dossiers RH, paie | RH | Indicateurs agrégés ; accès nominatif seulement avec habilitation |
+| Bibliothèque, transport, cantine, inventaire, maintenance, internat | Services scolaires | Suivi et consultation autorisés, sans exécution opérationnelle |
+| Dossiers médicaux | Personnel expressément habilité | Aucun accès automatique |
+| Incidents disciplinaires détaillés | Personnel expressément habilité | Aucun accès automatique aux détails |
+| Plans et comptes-rendus de soutien individuel | Responsable désigné et professionnels habilités | Supervision limitée au périmètre autorisé ; pas de rédaction à la place du responsable |
+
+## 4. Catalogue des habilitations supplémentaires
+
+Les permissions existantes constituent un point de départ, mais leur utilisation réelle par les routes doit être vérifiée avant activation.
+
+| Famille | Permissions existantes à raccorder ou revoir |
+|---|---|
+| Personnel | `personnel.read`, `personnel.create`, `personnel.update`, `personnel.archive`, `personnel.permissions.read`, `personnel.permissions.manage`, `personnel.documents.read`, `personnel.documents.manage`, `personnel.history.read`, `personnel.invitations.manage` |
+| Élèves/familles | `students.read`, `students.manage`, `guardians.read`, `guardians.manage`, `admissions.read`, `admissions.manage`, `documents.read`, `documents.manage` |
+| Pédagogie | `academic.grades.manage`, `academic.attendance.take`, `academic.courses.manage`, `academic.timetables.manage`, `academic.report_cards.manage` |
+| Finances | `finance.cash.read`, `finance.cash.manage`, `finance.invoices.read`, `finance.invoices.manage`, `finance.payments.manage`, `finance.accounting.read` |
+| Services | `library.read/manage`, `transport.read/manage`, `canteen.read/manage`, `inventory.read/manage`, `maintenance.read/manage`, `boarding.read/manage` |
+| RH | `hr.records.read/manage`, `hr.payroll.read/manage` |
+| Données sensibles | `student.health.read/manage`, `student.discipline.read/manage` |
+
+Les permissions `*.manage` sont trop larges si une route regroupe plusieurs actions. Les opérations sensibles devront être subdivisées si nécessaire : lire, créer, modifier, archiver/supprimer, approuver, publier, rembourser, ouvrir/fermer une caisse, etc. Une permission inconnue ou non raccordée à une route ne doit pas être présentée comme fonctionnelle.
+
+## 5. Processus d'habilitation supplémentaire
+
+1. Le Directeur consulte le catalogue des droits disponibles dans son profil.
+2. Il soumet une demande avec le module, les actions demandées, la justification et, si pertinent, une durée.
+3. Un administrateur autorisé de l'établissement examine la demande.
+4. L'administrateur accorde ou refuse chaque droit demandé ; l'attribution enregistre l'identité du décideur, la date, le motif et l'éventuelle échéance.
+5. Le serveur vérifie l'état actif, l'établissement, le compte lié, la permission et son éventuelle expiration à chaque action.
+6. L'administrateur peut révoquer le droit ; la révocation prend effet immédiatement.
+7. Le Directeur peut consulter l'historique des demandes, décisions, attributions et révocations.
+
+**Séparation de fonctions :** le Directeur ne peut pas s'accorder lui-même une habilitation supplémentaire. Le compte qui accorde les droits doit être un administrateur distinct et explicitement autorisé à gérer les habilitations. Si un établissement ne dispose pas de cet administrateur, un mécanisme de délégation contrôlé devra être défini ; aucun auto-octroi implicite ne sera ajouté.
+
+## 6. Constats techniques confirmés dans la branche examinée
+
+- `personnelPermissions` stocke l'établissement, la fiche du personnel, la permission et l'auteur de l'attribution, mais ne stocke actuellement ni état de demande, ni approbateur distinct, ni motif structuré, ni expiration/révocation.
+- `POST /direction/personnel/:id/permissions` remplace directement toute la liste des permissions d'une fiche de personnel ; il ne représente pas un workflow de demande/approbation.
+- Le middleware `requireOperationalPermission` doit être revu : les routes opérationnelles acceptent le rôle Direction et le helper lui accorde actuellement un passage automatique.
+- Le menu Direction expose actuellement des modules opérationnels, pédagogiques et financiers qui ne correspondent pas à une fonction de supervision seule.
+- Les routes de création des devoirs acceptent encore `DIRECTION` et `PROFESSEUR`.
+- Les composants de cours et d'évaluations doivent être examinés action par action ; la présence d'un rôle dans un écran ne prouve pas à elle seule l'autorisation serveur.
+- Les permissions pédagogiques déclarées dans `personnelRoutes.ts` ne sont pas encore raccordées de manière cohérente aux routes pédagogiques relevées par l'audit.
+- Les routes de personnel et plusieurs écrans de gestion utilisent `requireRole(['DIRECTION'])` ; elles nécessitent une analyse distincte pour séparer supervision, administration du personnel et accès aux documents sensibles.
+
+## 7. Plan d'implémentation après validation de la matrice
+
+1. Définir le catalogue canonique des permissions avec description, actions, sensibilité et propriétaire métier.
+2. Définir le socle Direction et le fournir à la création du compte sans lui attribuer de droits opérationnels supplémentaires.
+3. Créer un modèle de demandes et décisions d'habilitation, ou faire évoluer le modèle existant avec migration réversible et contraintes tenant.
+4. Ajouter l'écran Administration du profil du Directeur pour les demandes, décisions, attributions actives et révocations.
+5. Remplacer les exceptions automatiques Direction par des vérifications de permissions serveur.
+6. Raccorder chaque permission à la bonne route et à la bonne action ; refuser par défaut les droits absents, expirés ou révoqués.
+7. Filtrer le menu et protéger aussi le dispatch des écrans.
+8. Ajouter les tests positifs et négatifs : Directeur sans droit, Directeur avec droit accordé, droit révoqué/expiré, compte non lié, administrateur non autorisé, et isolation entre deux établissements.
+9. Vérifier les journaux d'audit, les données sensibles et les régressions pour les autres rôles.
+
+## 8. Garde-fous de livraison
+
+- Ne pas fusionner la branche du portail public.
+- Ne pas modifier la production ni déclencher de déploiement.
+- Ne pas élargir les accès des autres rôles par effet de bord.
+- Ne pas supprimer les contrôles tenant, session, propriété d'objet et permissions existants.
+- Ne pas considérer cette matrice comme une validation métier finale : elle sert de base d'implémentation et les droits standards exacts devront être confirmés avec les responsabilités réelles de l'établissement.
