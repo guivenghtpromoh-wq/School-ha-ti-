@@ -1607,3 +1607,31 @@ export const messagingAttachmentDeletionJobs = pgTable('messaging_attachment_del
   index('messaging_attachment_deletion_jobs_created_idx').on(table.createdAt),
   index('messaging_attachment_deletion_jobs_lock_idx').on(table.lockedAt, table.createdAt),
 ]);
+
+
+// 80. PUBLIC STUDENT ADMISSION REQUESTS (pre-enrollment; never creates a student account)
+export const studentAdmissionRequests = pgTable('student_admission_requests', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  classId: text('class_id').references(() => classes.id).notNull(),
+  studentFirstName: text('student_first_name').notNull(),
+  studentLastName: text('student_last_name').notNull(),
+  birthDate: text('birth_date').notNull(),
+  gender: text('gender').notNull(),
+  guardianName: text('guardian_name').notNull(),
+  guardianPhone: text('guardian_phone').notNull(),
+  guardianEmail: text('guardian_email').default('').notNull(),
+  address: text('address').notNull(),
+  notes: text('notes').default('').notNull(),
+  trackingCodeHash: text('tracking_code_hash').notNull().unique(),
+  status: text('status').default('PENDING').notNull(),
+  reviewNotes: text('review_notes').default('').notNull(),
+  reviewedByUserId: text('reviewed_by_user_id').references(() => users.id),
+  reviewedAt: timestamp('reviewed_at'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => [
+  index('student_admission_requests_org_status_idx').on(table.organizationId, table.status, table.createdAt),
+  index('student_admission_requests_org_class_idx').on(table.organizationId, table.classId, table.status),
+  check('student_admission_requests_status_check', sql`${table.status} IN ('PENDING', 'UNDER_REVIEW', 'CONTACTED', 'NEEDS_INFORMATION', 'APPROVED', 'REJECTED', 'CANCELLED', 'FINALIZED')`),
+]);

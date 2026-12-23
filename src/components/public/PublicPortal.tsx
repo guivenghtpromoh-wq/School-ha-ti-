@@ -1,12 +1,11 @@
 import React, { useState } from 'react';
 import { AnimatePresence, MotionConfig, motion, useReducedMotion, useScroll, useTransform } from 'motion/react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowRight, BookOpen, Building2, CalendarDays, ClipboardList, GraduationCap,
   HeartPulse, Library, MessageCircle, ShieldCheck, Users, Wallet, Bus,
   Utensils, Home, Video, BriefcaseBusiness, Globe2, Menu, X, Mail, Phone
 } from 'lucide-react';
-import SchoolRequestModal from './SchoolRequestModal';
 
 const Reveal: React.FC<{ children: React.ReactNode; className?: string; delay?: number }> = ({ children, className, delay = 0 }) => {
   const reduceMotion = useReducedMotion();
@@ -54,7 +53,7 @@ const modules = [
 ];
 
 export const PublicPortal: React.FC = () => {
-  const [requestOpen, setRequestOpen] = useState(false);
+  const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
   const reduceMotion = useReducedMotion();
   const { scrollYProgress } = useScroll();
@@ -86,9 +85,10 @@ export const PublicPortal: React.FC = () => {
             <Link to="/auth/personnel" className="rounded-xl px-4 py-2.5 text-sm font-bold text-[#0B3D2E] transition hover:bg-[#EAF7EF]">
               Se connecter
             </Link>
-            <button onClick={() => setRequestOpen(true)} className="rounded-xl bg-[#0B3D2E] px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#087C4B]">
-              Inscrire une école
+            <button onClick={() => navigate('/adhesion-etablissement')} className="rounded-xl bg-[#0B3D2E] px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#087C4B]">
+              Demander l’adhésion d’une école
             </button>
+            <Link to="/inscription-eleve" className="rounded-xl border border-[#C9D8CE] px-4 py-2.5 text-sm font-bold text-[#0B3D2E] transition hover:bg-[#EAF7EF]">Inscrire un élève</Link>
           </div>
 
           <button onClick={() => setMenuOpen(!menuOpen)} className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#E3EAE5] text-[#0B3D2E] md:hidden" aria-label={menuOpen ? 'Fermer le menu' : 'Ouvrir le menu'} aria-expanded={menuOpen}>
@@ -105,7 +105,8 @@ export const PublicPortal: React.FC = () => {
               <a href="#fondateur" onClick={() => setMenuOpen(false)}>Le fondateur</a>
               <a href="#contact" onClick={() => setMenuOpen(false)}>Contact</a>
               <Link to="/auth/personnel" className="pt-2 text-[#087C4B]">Se connecter</Link>
-              <button onClick={() => { setMenuOpen(false); setRequestOpen(true); }} className="rounded-xl bg-[#0B3D2E] px-4 py-3 text-left text-white">Inscrire une école</button>
+              <Link to="/adhesion-etablissement" onClick={() => setMenuOpen(false)} className="rounded-xl bg-[#0B3D2E] px-4 py-3 text-left text-white">Demander l’adhésion d’une école</Link>
+              <Link to="/inscription-eleve" onClick={() => setMenuOpen(false)} className="rounded-xl border border-[#C9D8CE] px-4 py-3 text-left text-[#0B3D2E]">Demander l’inscription d’un élève</Link>
             </nav>
           </motion.div>
         )}
@@ -139,9 +140,12 @@ export const PublicPortal: React.FC = () => {
                 <Link to="/auth/personnel" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#0B3D2E] px-6 py-3 text-sm font-bold text-white shadow-lg shadow-[#0B3D2E]/15 transition hover:-translate-y-0.5 hover:bg-[#087C4B]">
                   Accéder à mon espace <ArrowRight className="h-4 w-4" />
                 </Link>
-                <button onClick={() => setRequestOpen(true)} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-[#C9D8CE] bg-white px-6 py-3 text-sm font-bold text-[#0B3D2E] transition hover:bg-[#EAF7EF]">
+                <button onClick={() => navigate('/adhesion-etablissement')} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-[#C9D8CE] bg-white px-6 py-3 text-sm font-bold text-[#0B3D2E] transition hover:bg-[#EAF7EF]">
                   Présenter mon établissement <Building2 className="h-4 w-4" />
                 </button>
+                <Link to="/inscription-eleve" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-[#C9D8CE] bg-white px-6 py-3 text-sm font-bold text-[#0B3D2E] transition hover:bg-[#EAF7EF]">
+                  Demander l’inscription d’un élève <GraduationCap className="h-4 w-4" />
+                </Link>
               </motion.div>
               <motion.div variants={staggerContainer} initial="hidden" animate="visible" className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs font-medium text-[#69766F]">
                 <span className="inline-flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-[#087C4B]" /> Accès par espace</span>
@@ -269,7 +273,7 @@ export const PublicPortal: React.FC = () => {
               <h2 className="mt-3 text-2xl font-black tracking-tight sm:text-3xl">Votre établissement souhaite rejoindre la plateforme ?</h2>
               <p className="mt-3 text-sm leading-7 text-[#C1D0C6]">Transmettez les informations de votre école pour soumettre une demande d’adhésion.</p>
             </div>
-            <button onClick={() => setRequestOpen(true)} className="inline-flex min-h-12 shrink-0 items-center gap-2 rounded-xl bg-[#00B96B] px-6 py-3 text-sm font-extrabold text-[#062719] transition hover:bg-[#70DDA6]">
+            <button onClick={() => navigate('/adhesion-etablissement')} className="inline-flex min-h-12 shrink-0 items-center gap-2 rounded-xl bg-[#00B96B] px-6 py-3 text-sm font-extrabold text-[#062719] transition hover:bg-[#70DDA6]">
               Inscrire une école <ArrowRight className="h-4 w-4" />
             </button>
           </div>
@@ -284,7 +288,6 @@ export const PublicPortal: React.FC = () => {
           <Link to="/auth/personnel" className="font-bold text-[#087C4B] hover:underline">Accès à la plateforme</Link>
         </div>
       </footer></Reveal>
-      <SchoolRequestModal isOpen={requestOpen} onClose={() => setRequestOpen(false)} />
     </div>
     </MotionConfig>
   );
