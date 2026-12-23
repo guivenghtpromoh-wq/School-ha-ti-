@@ -19,7 +19,6 @@ type PermissionRequest = {
 
 const permissionOptions = [
   { group: 'Personnel', items: [
-    ['personnel.read', 'Consulter les dossiers du personnel'],
     ['personnel.documents.read', 'Consulter les documents RH'],
     ['personnel.documents.manage', 'Gérer les documents RH'],
     ['personnel.history.read', 'Consulter l’historique du personnel'],
