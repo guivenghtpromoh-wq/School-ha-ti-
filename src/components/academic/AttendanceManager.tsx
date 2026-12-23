@@ -9,6 +9,9 @@ const getLocalDateString = () => { const now = new Date(); return `${now.getFull
 export const AttendanceManager: React.FC = () => {
   const { showToast } = useToast();
   const { user } = useAuth();
+  const [permissions, setPermissions] = useState<string[]>([]);
+  const canTakeAttendance = user?.role === 'PROFESSEUR' || (user?.role === 'DIRECTION' && permissions.includes('academic.attendance.take'));
+  const canReadAttendance = user?.role === 'PROFESSEUR' || (user?.role === 'DIRECTION' && (permissions.includes('academic.attendance.read') || canTakeAttendance));
   const [classes, setClasses] = useState<any[]>([]);
   const [teachers, setTeachers] = useState<any[]>([]);
   const [selectedTeacherId, setSelectedTeacherId] = useState('');
@@ -19,6 +22,15 @@ export const AttendanceManager: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [studentSearch, setStudentSearch] = useState('');
+
+  useEffect(() => {
+    if (user?.role !== 'DIRECTION') return;
+    let cancelled = false;
+    apiFetch<{ permissions: string[] }>('/auth/permissions')
+      .then(data => { if (!cancelled) setPermissions(Array.isArray(data.permissions) ? data.permissions : []); })
+      .catch(() => { if (!cancelled) setPermissions([]); });
+    return () => { cancelled = true; };
+  }, [user?.role]);
 
   useEffect(() => {
     async function loadClasses() {
@@ -70,7 +82,7 @@ export const AttendanceManager: React.FC = () => {
       }
     }
     loadStudentsAndAttendance();
-  }, [selectedClassId, attendanceDate]);
+  }, [selectedClassId, attendanceDate, canReadAttendance]);
 
   const filteredStudents = useMemo(() => { const term=studentSearch.trim().toLocaleLowerCase('fr'); return students.filter((student) => !term || [student.name, student.firstName, student.lastName, student.matricule].some((value) => String(value || '').toLocaleLowerCase('fr').includes(term))); }, [students, studentSearch]);
   const attendanceCounts = useMemo(() => ({ present:students.filter(student=>(records[student.id]||'PRESENT')==='PRESENT').length, absent:students.filter(student=>records[student.id]==='ABSENT').length, late:students.filter(student=>records[student.id]==='LATE').length, excused:students.filter(student=>records[student.id]==='EXCUSED').length }), [students, records]);
@@ -120,14 +132,14 @@ export const AttendanceManager: React.FC = () => {
         </div>
       )}
       <header className="flex flex-col gap-4 rounded-2xl border border-[#DDE7E0] bg-gradient-to-br from-[#0B3D2E] to-[#145A43] p-5 text-white sm:flex-row sm:items-center sm:justify-between sm:p-6">
-        <div><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/65">Suivi pédagogique</p><h2 className="mt-1 text-xl font-bold sm:text-2xl">Appel et contrôle des présences</h2><p className="mt-2 text-sm leading-6 text-white/75">Enregistrez le statut de chaque élève pour la classe et la date sélectionnées.</p></div>
-        <button
+        <div><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/65">Suivi pédagogique</p><h2 className="mt-1 text-xl font-bold sm:text-2xl">Appel et contrôle des présences</h2><p className="mt-2 text-sm leading-6 text-white/75">{canTakeAttendance ? 'Enregistrez le statut de chaque élève pour la classe et la date sélectionnées.' : 'Consultez les présences de la classe et de la date sélectionnées.'}</p></div>
+        {canTakeAttendance && <button
           onClick={handleSave}
           disabled={saving || students.length === 0}
           className="min-h-11 self-start rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-[#0B3D2E] transition hover:bg-[#F0F5F1] disabled:opacity-50"
         >
           {saving ? 'Enregistrement...' : 'Enregistrer la présence'}
-        </button>
+        </button>}
       </header>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -189,6 +201,7 @@ export const AttendanceManager: React.FC = () => {
                       <td className="p-3.5 font-bold text-[#0A0A0A]">{st.name || `${st.firstName || ''} ${st.lastName || ''}`.trim()}</td>
                       <td className="p-3.5">
                         <div className="flex items-center gap-1.5">
+                          {canTakeAttendance ? <>
                           <button
                             type="button"
                             onClick={() => handleStatusChange(st.id, 'PRESENT')}
@@ -233,6 +246,7 @@ export const AttendanceManager: React.FC = () => {
                           >
                             <AlertCircle className="w-3.5 h-3.5" /> Justifié
                           </button>
+                          </> : <span className="rounded-lg bg-[#F7F8F7] px-3 py-1.5 text-xs font-semibold text-[#46534B]">{currentStatus === 'LATE' ? 'En retard' : currentStatus === 'EXCUSED' ? 'Justifié' : currentStatus === 'ABSENT' ? 'Absent' : 'Présent'}</span>}
                         </div>
                       </td>
                     </tr>
@@ -255,7 +269,7 @@ export const AttendanceManager: React.FC = () => {
             return <article key={st.id} className="space-y-3 border-b border-[#E8EDE9] p-4">
               <p className="text-sm font-semibold text-[#17251D]">{st.name || `${st.firstName || ''} ${st.lastName || ''}`.trim()}</p>
               <div className="grid grid-cols-2 gap-2">
-                {options.map((option) => <button key={option.value} type="button" aria-pressed={currentStatus === option.value} onClick={() => handleStatusChange(st.id, option.value)} className={'min-h-11 rounded-xl px-3 py-2 text-xs font-semibold ' + (currentStatus === option.value ? option.active : 'border border-[#E3EAE5] bg-white text-[#69766F]')}>{option.label}</button>)}
+                {canTakeAttendance ? options.map((option) => <button key={option.value} type="button" aria-pressed={currentStatus === option.value} onClick={() => handleStatusChange(st.id, option.value)} className={'min-h-11 rounded-xl px-3 py-2 text-xs font-semibold ' + (currentStatus === option.value ? option.active : 'border border-[#E3EAE5] bg-white text-[#69766F]')}>{option.label}</button>) : <span className="col-span-2 rounded-xl bg-[#F7F8F7] px-3 py-3 text-center text-xs font-semibold text-[#46534B]">{currentStatus === 'LATE' ? 'En retard' : currentStatus === 'EXCUSED' ? 'Justifié' : currentStatus === 'ABSENT' ? 'Absent' : 'Présent'}</span>}
               </div>
             </article>;
           })}
