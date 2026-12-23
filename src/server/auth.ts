@@ -559,8 +559,8 @@ export function requirePersonnelPermission(permission: string) {
   };
 }
 
-// Direction retains the operational authority it already had. Other staff members
-// must hold an explicit capability on their active personnel record.
+// Operational actions require an explicit, active grant for every staff role,
+// including DIRECTION. The role alone is not an operational permission.
 export function requireOperationalPermission(permission: string) {
   const staffPermission = requirePersonnelPermission(permission);
   return (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
@@ -568,7 +568,6 @@ export function requireOperationalPermission(permission: string) {
     if (req.user.scope !== 'SCHOOL' || !req.user.organizationId) {
       return res.status(403).json({ error: 'Accès réservé aux utilisateurs scolaires.' });
     }
-    if (req.user.role === 'DIRECTION') return next();
     return staffPermission(req, res, next);
   };
 }
@@ -637,8 +636,8 @@ export function requireFinanceStaffPermission(permission: string) {
     if (req.user.scope !== 'SCHOOL' || !req.user.organizationId) {
       return res.status(403).json({ error: 'Accès réservé aux utilisateurs scolaires.' });
     }
-    if (req.user.role === 'COMPTABILITE') return staffPermission(req, res, next);
-    if (req.user.role === 'DIRECTION' || req.user.role === 'ELEVE' || req.user.role === 'PARENT') return next();
+    if (req.user.role === 'COMPTABILITE' || req.user.role === 'DIRECTION') return staffPermission(req, res, next);
+    if (req.user.role === 'ELEVE' || req.user.role === 'PARENT') return next();
     return res.status(403).json({ error: 'Accès financier non autorisé.' });
   };
 }
