@@ -231,6 +231,8 @@ export const PersonnelManager: React.FC = () => {
             'info',
           );
         }
+      } else {
+        showToast('Fiche créée. La création du compte et l’invitation nécessitent une habilitation distincte.', 'info');
       }
     } catch (err: any) {
       showToast(err.message || 'Erreur lors de la création de la fiche.', 'error');
