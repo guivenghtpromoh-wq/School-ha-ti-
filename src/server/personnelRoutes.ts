@@ -36,7 +36,7 @@ const personnelCreateSchema = z.object({
   matricule: z.string().min(2, 'Le matricule est requis.'),
   firstName: z.string().min(2, 'Le prénom est requis.'),
   lastName: z.string().min(2, 'Le nom de famille est requis.'),
-  gender: z.enum(['M', 'F']),
+  gender: z.enum(['M', 'F', 'N']),
   email: z.string().email('Email invalide.').optional().or(z.literal('')),
   phone: z.string().optional().default(''),
   nationalId: z.string().optional().default(''), // CIN ou NIF
@@ -54,7 +54,7 @@ const personnelCreateSchema = z.object({
 const personnelUpdateSchema = z.object({
   firstName: z.string().min(2).optional(),
   lastName: z.string().min(2).optional(),
-  gender: z.enum(['M', 'F']).optional(),
+  gender: z.enum(['M', 'F', 'N']).optional(),
   email: z.string().email().optional().or(z.literal('')),
   phone: z.string().optional(),
   nationalId: z.string().optional(),
@@ -1395,7 +1395,7 @@ personnelRouter.post('/personnel/bulk-import', requireAuth, requireRole(['DIRECT
       matricule: z.string().trim().min(2).max(80).optional(),
       firstName: z.string().trim().min(2).max(100),
       lastName: z.string().trim().min(2).max(100),
-      gender: z.enum(['M', 'F']),
+      gender: z.enum(['M', 'F', 'N']),
       email: z.string().trim().email().max(254),
       phone: z.string().trim().max(40).optional().default(''),
       functionTitle: z.string().trim().min(2).max(120),
