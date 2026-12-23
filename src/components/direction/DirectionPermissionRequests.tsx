@@ -318,7 +318,7 @@ const DirectionPermissionRequests: React.FC<{ mode: Mode }> = ({ mode }) => {
                   {mode === 'review' && item.requesterName && <p className="text-sm text-[var(--text-secondary)]">{item.requesterName}</p>}
                   <p className="text-xs text-[var(--text-secondary)]">{new Date(item.requestedAt).toLocaleString(isKreyol ? 'ht-HT' : 'fr-FR')}</p>
                 </div>
-                <span className="rounded-full border border-[var(--border)] px-3 py-1 text-xs font-medium text-[var(--text-secondary)]">{statusLabel(item.status, isKreyol)}</span>
+                <span className="rounded-full border border-[var(--border)] px-3 py-1 text-xs font-medium text-[var(--text-secondary)]">{statusLabel(item.status === 'APPROVED' && item.expiresAt && new Date(item.expiresAt).getTime() <= Date.now() ? 'EXPIRED' : item.status, isKreyol)}</span>
               </div>
               <p className="whitespace-pre-wrap text-sm leading-6 text-[var(--text-primary)]">{item.reason}</p>
               {item.expiresAt && <p className="text-xs text-[var(--text-secondary)]">{isKreyol ? 'Dat limit' : 'Expire le'} : {new Date(item.expiresAt).toLocaleDateString(isKreyol ? 'ht-HT' : 'fr-FR')}</p>}
