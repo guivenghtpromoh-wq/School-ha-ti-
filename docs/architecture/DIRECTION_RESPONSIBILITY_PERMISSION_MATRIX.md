@@ -174,3 +174,5 @@ Le répertoire du personnel est disponible en lecture de supervision. Les relati
 - Habilitations attribuées : `personnel.permissions.read`.
 
 Les routes de consultation, téléchargement et téléversement correspondantes vérifient ces permissions côté serveur. Le Directeur peut demander les habilitations concernées, mais elles ne sont pas incluses dans son accès initial.
+
+Les annonces scolaires suivent aussi cette séparation : consulter les annonces envoyées et en publier exige désormais `notifications.manage`. La Direction conserve la consultation des données scolaires de supervision, sans obtenir automatiquement le droit d’envoyer des annonces.
