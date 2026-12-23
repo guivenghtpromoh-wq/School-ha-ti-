@@ -568,6 +568,11 @@ export function requireOperationalPermission(permission: string) {
     if (req.user.scope !== 'SCHOOL' || !req.user.organizationId) {
       return res.status(403).json({ error: 'Accès réservé aux utilisateurs scolaires.' });
     }
+    // Director's baseline includes read-only student/guardian oversight.
+    // Mutations and specialized support-plan records still require explicit grants.
+    if (req.user.role === 'DIRECTION' && ['students.read', 'guardians.read'].includes(permission)) {
+      return next();
+    }
     return staffPermission(req, res, next);
   };
 }
