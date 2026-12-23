@@ -160,7 +160,7 @@ describe('School role permission matrix — all eight school spaces', () => {
     }
   });
 
-  it('limits operational access to Direction or staff with the exact operational grant', async () => {
+  it('requires the exact operational grant for Direction and staff roles', async () => {
     for (const role of roles) {
       const result = await evaluate(requireOperationalPermission('transport.read'), userByRole.get(role));
       expect(result.nextCalled, role).toBe(role === 'SERVICES_SCOLAIRES');
@@ -168,7 +168,7 @@ describe('School role permission matrix — all eight school spaces', () => {
     }
   });
 
-  it('keeps finance access with Direction, accounting staff grants, and object-scoped family roles', async () => {
+  it('keeps finance access with explicit accounting grants and object-scoped family roles', async () => {
     for (const role of roles) {
       const result = await evaluate(requireFinanceStaffPermission('finance.cash.read'), userByRole.get(role));
       const expected = ['COMPTABILITE', 'ELEVE', 'PARENT'].includes(role);
