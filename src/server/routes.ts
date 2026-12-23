@@ -1690,7 +1690,7 @@ apiRouter.get('/classes/:id', requireAuth, async (req: AuthenticatedRequest, res
       if (!childClasses.some((row: any) => row.classId === classId)) {
         return res.status(403).json({ error: 'Cette classe n’est pas associée à votre compte parent.' });
       }
-    } else if (req.user!.role !== 'DIRECTION') {
+    } else if (!['DIRECTION', 'ADMINISTRATION', 'COMPTABILITE', 'RH', 'SERVICES_SCOLAIRES'].includes(req.user!.role)) {
       return res.status(403).json({ error: 'Accès non autorisé à cette classe.' });
     }
 
