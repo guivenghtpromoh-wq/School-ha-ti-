@@ -821,6 +821,7 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
       'students.manage',
       'guardians.manage',
       'personnel.create',
+      'hr.records.manage',
       'personnel.documents.read',
       'personnel.documents.manage',
     ].map((permission) => ({
