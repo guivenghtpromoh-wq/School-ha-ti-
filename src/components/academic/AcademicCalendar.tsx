@@ -1,0 +1,115 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { CalendarDays, Plus, Pencil, Trash2, Bell, LockKeyhole, Landmark, School, X } from 'lucide-react';
+import { apiFetch } from '../../api/client';
+import { useAuth } from '../../context/AuthContext';
+
+type CalendarEvent = {
+  id: string; scope: 'MENFP' | 'SCHOOL'; academicYear: string; title: string; description: string;
+  category: string; startDate: string; endDate: string; sourceReference?: string;
+};
+const categories = [
+  ['OPENING', 'Ouverture / reprise'], ['CLOSURE', 'Fermeture'], ['HOLIDAY', 'Congé / vacances'],
+  ['EXAM', 'Examens'], ['ASSESSMENT', 'Contrôles'], ['MEETING', 'Réunion'], ['ADMINISTRATIVE', 'Échéance administrative'], ['OTHER', 'Autre'],
+] as const;
+const categoryLabel = (value: string) => categories.find(([key]) => key === value)?.[1] || value;
+const dateLabel = (value: string) => new Date(value + 'T12:00:00').toLocaleDateString('fr-HT', { day: 'numeric', month: 'long', year: 'numeric' });
+
+export default function AcademicCalendar() {
+  const { user } = useAuth();
+  const canManage = user?.role === 'DIRECTION';
+  const [events, setEvents] = useState<CalendarEvent[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [showForm, setShowForm] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [notifyMembers, setNotifyMembers] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [form, setForm] = useState({ title: '', description: '', category: 'OTHER', startDate: '', endDate: '', academicYear: '2026-2027' });
+
+  const load = useCallback(async () => {
+    setLoading(true); setError('');
+    try {
+      const data = await apiFetch('/academic-calendar/events?year=2026-2027');
+      setEvents(Array.isArray(data?.events) ? data.events : []);
+    } catch (e: any) { setError(e?.message || 'Impossible de charger le calendrier.'); }
+    finally { setLoading(false); }
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+
+  const resetForm = () => {
+    setForm({ title: '', description: '', category: 'OTHER', startDate: '', endDate: '', academicYear: '2026-2027' });
+    setEditingId(null); setShowForm(false); setNotifyMembers(true);
+  };
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault(); setSaving(true); setError('');
+    try {
+      const payload = { ...form, notifyMembers: !editingId && notifyMembers };
+      await apiFetch(editingId ? '/academic-calendar/events/' + editingId : '/academic-calendar/events', {
+        method: editingId ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+      });
+      resetForm(); await load();
+    } catch (e: any) { setError(e?.message || 'Enregistrement impossible.'); }
+    finally { setSaving(false); }
+  };
+  const edit = (event: CalendarEvent) => {
+    setEditingId(event.id);
+    setForm({ title: event.title, description: event.description || '', category: event.category, startDate: event.startDate, endDate: event.endDate, academicYear: event.academicYear });
+    setShowForm(true);
+  };
+  const remove = async (event: CalendarEvent) => {
+    if (!window.confirm('Supprimer cette date du calendrier de l’établissement ?')) return;
+    try { await apiFetch('/academic-calendar/events/' + event.id, { method: 'DELETE' }); await load(); }
+    catch (e: any) { setError(e?.message || 'Suppression impossible.'); }
+  };
+
+  const ministry = events.filter(event => event.scope === 'MENFP');
+  const school = events.filter(event => event.scope === 'SCHOOL');
+  const renderEvent = (event: CalendarEvent) => (
+    <article key={event.id} className="rounded-xl border border-[#E3EAE5] bg-white p-4 shadow-sm">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="mb-2 flex flex-wrap items-center gap-2">
+            <span className={'rounded-full px-2.5 py-1 text-[10px] font-bold ' + (event.scope === 'MENFP' ? 'bg-[#EAF0FF] text-[#294A83]' : 'bg-[#EAF7EF] text-[#087C4B]')}>{event.scope === 'MENFP' ? 'MENFP · OFFICIEL' : 'ÉTABLISSEMENT'}</span>
+            <span className="text-xs text-[#78857E]">{categoryLabel(event.category)}</span>
+          </div>
+          <h3 className="font-semibold text-[#183B30]">{event.title}</h3>
+          <p className="mt-1 text-sm font-medium text-[#31564A]">{dateLabel(event.startDate)}{event.endDate !== event.startDate ? ' — ' + dateLabel(event.endDate) : ''}</p>
+          {event.description && <p className="mt-2 whitespace-pre-line text-sm text-[#69736D]">{event.description}</p>}
+        </div>
+        {event.scope === 'SCHOOL' && canManage && <div className="flex shrink-0 gap-1">
+          <button type="button" onClick={() => edit(event)} aria-label="Modifier" className="rounded-lg p-2 text-[#31564A] hover:bg-[#F1F6F2]"><Pencil size={17}/></button>
+          <button type="button" onClick={() => void remove(event)} aria-label="Supprimer" className="rounded-lg p-2 text-[#A33D3D] hover:bg-[#FFF1F1]"><Trash2 size={17}/></button>
+        </div>}
+      </div>
+    </article>
+  );
+
+  return <section className="mx-auto w-full max-w-6xl space-y-6">
+    <header className="flex flex-wrap items-center justify-between gap-4">
+      <div><p className="text-xs font-bold uppercase tracking-[0.14em] text-[#78857E]">Organisation scolaire</p><h1 className="mt-1 text-2xl font-bold text-[#183B30]">Calendrier académique</h1><p className="mt-1 text-sm text-[#69736D]">Année scolaire 2026–2027 · Référence ministérielle et dates de votre établissement</p></div>
+      {canManage && <button type="button" onClick={() => { resetForm(); setShowForm(true); }} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#087C4B] px-4 text-sm font-semibold text-white hover:bg-[#06683F]"><Plus size={18}/> Ajouter une date</button>}
+    </header>
+    {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
+    {showForm && canManage && <form onSubmit={save} className="space-y-4 rounded-xl border border-[#DDE7E0] bg-[#F8FBF9] p-4 sm:p-5">
+      <div className="flex items-center justify-between"><h2 className="font-semibold text-[#183B30]">{editingId ? 'Modifier une date locale' : 'Nouvelle date de l’établissement'}</h2><button type="button" onClick={resetForm} aria-label="Fermer" className="rounded-lg p-2 hover:bg-white"><X size={18}/></button></div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="text-sm font-medium text-[#31564A] sm:col-span-2">Titre<input required maxLength={160} value={form.title} onChange={e => setForm({...form,title:e.target.value})} className="mt-1 min-h-11 w-full rounded-lg border border-[#D6E1DA] bg-white px-3 text-[#183B30]"/></label>
+        <label className="text-sm font-medium text-[#31564A]">Catégorie<select value={form.category} onChange={e => setForm({...form,category:e.target.value})} className="mt-1 min-h-11 w-full rounded-lg border border-[#D6E1DA] bg-white px-3">{categories.map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
+        <label className="text-sm font-medium text-[#31564A]">Début<input required type="date" value={form.startDate} onChange={e => setForm({...form,startDate:e.target.value,endDate:form.endDate && form.endDate < e.target.value ? e.target.value : form.endDate})} className="mt-1 min-h-11 w-full rounded-lg border border-[#D6E1DA] bg-white px-3"/></label>
+        <label className="text-sm font-medium text-[#31564A]">Fin<input required type="date" min={form.startDate || undefined} value={form.endDate} onChange={e => setForm({...form,endDate:e.target.value})} className="mt-1 min-h-11 w-full rounded-lg border border-[#D6E1DA] bg-white px-3"/></label>
+        <label className="text-sm font-medium text-[#31564A] sm:col-span-2">Description<textarea rows={3} maxLength={2000} value={form.description} onChange={e => setForm({...form,description:e.target.value})} className="mt-1 w-full rounded-lg border border-[#D6E1DA] bg-white p-3"/></label>
+      </div>
+      {!editingId && <label className="flex items-start gap-2 text-sm text-[#31564A]"><input type="checkbox" checked={notifyMembers} onChange={e=>setNotifyMembers(e.target.checked)} className="mt-1"/> Envoyer une notification aux membres de l’établissement après publication.</label>}
+      <p className="text-xs text-[#78857E]">Cette date sera publiée uniquement dans le calendrier de votre établissement. Elle ne modifie pas le calendrier du MENFP.</p>
+      <div className="flex justify-end gap-2"><button type="button" onClick={resetForm} className="min-h-10 rounded-lg border border-[#D6E1DA] px-4 text-sm">Annuler</button><button disabled={saving} className="min-h-10 rounded-lg bg-[#087C4B] px-4 text-sm font-semibold text-white disabled:opacity-60">{saving ? 'Enregistrement…' : 'Enregistrer'}</button></div>
+    </form>}
+    {loading ? <p className="py-10 text-center text-sm text-[#69736D]">Chargement du calendrier…</p> : <>
+      <section className="space-y-3"><div className="flex items-center gap-2"><Landmark size={19} className="text-[#294A83]"/><div><h2 className="font-semibold text-[#183B30]">Calendrier officiel du MENFP</h2><p className="text-xs text-[#78857E]">Référence nationale · Lecture seule pour tous les établissements</p></div><LockKeyhole size={15} className="ml-auto text-[#78857E]"/></div>
+        {ministry.length ? ministry.map(renderEvent) : <p className="rounded-xl border border-dashed border-[#D6E1DA] p-5 text-sm text-[#69736D]">Les dates officielles du MENFP ne sont pas encore chargées dans cette version.</p>}
+      </section>
+      <section className="space-y-3"><div className="flex items-center gap-2"><School size={19} className="text-[#087C4B]"/><div><h2 className="font-semibold text-[#183B30]">Calendrier de l’établissement</h2><p className="text-xs text-[#78857E]">Dates et décisions propres à votre établissement</p></div>{canManage && <span className="ml-auto text-xs font-semibold text-[#087C4B]">Direction : gestion autorisée</span>}</div>
+        {school.length ? school.map(renderEvent) : <p className="rounded-xl border border-dashed border-[#D6E1DA] p-5 text-sm text-[#69736D]">Aucune date locale publiée pour le moment.</p>}
+      </section>
+    </>}
+  </section>;
+}
