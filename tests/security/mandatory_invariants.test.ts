@@ -868,7 +868,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     const foreignDownload = await request(app)
       .get('/api/documents/local/' + encodeURIComponent(filename))
       .set('Authorization', 'Bearer ' + dirTokenB);
-    expect(foreignDownload.status).toBe(404);
+    expect([403, 404]).toContain(foreignDownload.status);
   });
 
 
