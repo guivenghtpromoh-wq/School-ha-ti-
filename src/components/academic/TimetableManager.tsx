@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { apiFetch } from '../../api/client';
+import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { Calendar, Clock, Plus, BookOpen } from 'lucide-react';
 
@@ -15,6 +16,10 @@ const PERIODS = [
 
 export const TimetableManager: React.FC = () => {
   const { showToast } = useToast();
+  const { user } = useAuth();
+  const [permissions, setPermissions] = useState<string[]>([]);
+  const isDirection = user?.role === 'DIRECTION';
+  const canManage = !isDirection || permissions.includes('academic.timetables.manage');
   const [classes, setClasses] = useState<any[]>([]);
   const [selectedClassId, setSelectedClassId] = useState('');
   const [schedule, setSchedule] = useState<any[]>([]);
@@ -29,24 +34,42 @@ export const TimetableManager: React.FC = () => {
   ])).sort((a, b) => a.localeCompare(b));
 
   useEffect(() => {
+    if (!isDirection) return;
+    let cancelled = false;
+    apiFetch<{ permissions: string[] }>('/auth/permissions')
+      .then(data => { if (!cancelled) setPermissions(Array.isArray(data.permissions) ? data.permissions : []); })
+      .catch(() => { if (!cancelled) setPermissions([]); });
+    return () => { cancelled = true; };
+  }, [isDirection]);
+
+  useEffect(() => {
+    let cancelled = false;
     async function loadClasses() {
       try {
+        if (!canManage) {
+          const data = await apiFetch<any[]>('/timetable');
+          if (!cancelled) setSchedule(data || []);
+          return;
+        }
         const data = await apiFetch<any[]>('/classes');
+        if (cancelled) return;
         setClasses(data || []);
         if (data && data.length > 0) setSelectedClassId(data[0].id);
         const [subjectList, teacherList] = await Promise.all([apiFetch<any[]>('/subjects'), apiFetch<any[]>('/teachers').catch(() => [])]);
+        if (cancelled) return;
         setSubjects(subjectList || []);
         setTeachers(teacherList || []);
         if (subjectList?.length) setForm(current => ({ ...current, subjectId: current.subjectId || subjectList[0].id }));
       } catch (err: any) {
-        showToast(err.message || 'Erreur lors du chargement des classes.', 'error');
+        if (!cancelled) showToast(err.message || 'Erreur lors du chargement des classes.', 'error');
       }
     }
     loadClasses();
-  }, []);
+    return () => { cancelled = true; };
+  }, [canManage, showToast]);
 
   useEffect(() => {
-    if (!selectedClassId) return;
+    if (!canManage || !selectedClassId) return;
     async function loadSchedule() {
       setLoading(true);
       try {
@@ -59,7 +82,7 @@ export const TimetableManager: React.FC = () => {
       }
     }
     loadSchedule();
-  }, [selectedClassId]);
+  }, [selectedClassId, canManage]);
 
   const createSlot = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -81,22 +104,23 @@ export const TimetableManager: React.FC = () => {
     <div className="space-y-6">
       <header className="flex flex-col gap-4 rounded-2xl border border-[#DDE7E0] bg-gradient-to-br from-[#0B3D2E] to-[#145A43] p-5 text-white sm:flex-row sm:items-center sm:justify-between sm:p-6">
         <div><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/65">Organisation pédagogique</p><h2 className="mt-1 text-xl font-bold sm:text-2xl">Emploi du temps hebdomadaire</h2><p className="mt-2 text-sm leading-6 text-white/75">Consultez le planning des cours par classe et par journée.</p></div>
-        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center sm:gap-3">
-          <label className="text-xs font-semibold text-white/80">Classe :</label>
-          <select
-            value={selectedClassId}
-            onChange={(e) => setSelectedClassId(e.target.value)}
-            className="min-h-11 w-full rounded-lg border border-white/25 bg-white px-3 py-2 text-sm font-semibold text-[#14251C] sm:min-w-48"
-          >
-            {classes.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </div>
+        {canManage ? (
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center sm:gap-3">
+            <label className="text-xs font-semibold text-white/80">Classe :</label>
+            <select
+              value={selectedClassId}
+              onChange={(e) => setSelectedClassId(e.target.value)}
+              className="min-h-11 w-full rounded-lg border border-white/25 bg-white px-3 py-2 text-sm font-semibold text-[#14251C] sm:min-w-48"
+            >
+              {classes.map((c) => (
+                <option key={c.id} value={c.id}>{c.name}</option>
+              ))}
+            </select>
+          </div>
+        ) : <p className="text-sm font-semibold text-white/85">Vue d’ensemble · toutes les classes</p>}
       </header>
 
+      {canManage && (
       <section className="rounded-xl border border-[#E3EAE5] bg-white p-4 sm:p-5">
         <h3 className="text-sm font-bold text-[#0B3D2E]">Créer un cours pour cette classe</h3>
         <form onSubmit={createSlot} className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -121,10 +145,11 @@ export const TimetableManager: React.FC = () => {
           <div className="sm:col-span-2 lg:col-span-3 flex justify-end"><button disabled={saving || !selectedClassId || !subjects.length || !teachers.length || !form.teacherId} className="min-h-11 rounded-lg bg-[#0B3D2E] px-5 text-sm font-bold text-white disabled:opacity-50">{saving ? 'Enregistrement…' : 'Ajouter au planning'}</button></div>
         </form>
       </section>
+      )}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-[11px] font-semibold text-[#69736D]">Cours planifiés</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#0B3D2E]">{schedule.length}</p></div>
         <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-[11px] font-semibold text-[#69736D]">Jours avec cours</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#0B3D2E]">{new Set(schedule.map(entry=>entry.dayOfWeek)).size}</p></div>
-        <div className="col-span-2 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:col-span-1"><p className="text-[11px] font-semibold text-[#69736D]">Classe sélectionnée</p><p className="mt-2 truncate text-sm font-bold text-[#14251C]">{classes.find(item=>item.id===selectedClassId)?.name||'—'}</p></div>
+        <div className="col-span-2 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:col-span-1"><p className="text-[11px] font-semibold text-[#69736D]">Classe sélectionnée</p><p className="mt-2 truncate text-sm font-bold text-[#14251C]">{canManage ? (classes.find(item=>item.id===selectedClassId)?.name||'—') : 'Toutes les classes'}</p></div>
       </div>
       <div className="hidden overflow-x-auto rounded-xl border border-[#E3EAE5] bg-white p-4 md:block">
         <div className="min-w-[700px]">
