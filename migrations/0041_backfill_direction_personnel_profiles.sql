@@ -13,7 +13,6 @@ WHERE u.role = 'DIRECTION'
   AND p.organization_id = u.organization_id
   AND p.matricule = u.institutional_id
   AND p.user_id IS NULL
-  AND p.status = 'ACTIVE'
   AND NOT EXISTS (
     SELECT 1
     FROM personnel linked
