@@ -51,7 +51,6 @@ const permissionOptions = [
     ['finance.invoices.read', 'Consulter les factures'],
     ['finance.invoices.manage', 'Gérer les factures'],
     ['finance.payments.manage', 'Gérer les paiements et remboursements'],
-    ['finance.accounting.read', 'Consulter la comptabilité'],
   ]},
   { group: 'Services scolaires', items: [
     ['notifications.manage', 'Envoyer et gérer les annonces scolaires'],
