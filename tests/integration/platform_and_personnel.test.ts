@@ -431,6 +431,23 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     expect(personnelDetail.body.personnel).not.toHaveProperty('contractType');
     expect(personnelDirectory.body.find((item: any) => item.id === directionPersonnelId)).not.toHaveProperty('contractType');
 
+    const academicReadEndpoints = [
+      '/api/competency-frameworks',
+      '/api/attendance/records?classId=class_missing&date=2026-12-23',
+      '/api/academic/eligible-teachers?classId=class_missing&subjectId=subject_missing',
+      '/api/assessments',
+      '/api/assessments/assessment_missing/grades',
+      '/api/report-cards',
+      '/api/assignments',
+      '/api/courses',
+    ];
+    for (const endpoint of academicReadEndpoints) {
+      const deniedAcademicRead = await request(app)
+        .get(endpoint)
+        .set('Authorization', `Bearer ${directionSessionToken}`);
+      expect(deniedAcademicRead.status, endpoint).toBe(403);
+    }
+
     await db.insert(personnelPermissions).values({
       id: 'ppm_hr_read_' + crypto.randomUUID().slice(0, 8),
       organizationId: approvedOrgId,
