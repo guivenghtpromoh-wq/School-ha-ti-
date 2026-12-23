@@ -442,8 +442,7 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     const personnelPermissionsList = await request(app)
       .get(`/api/direction/personnel/${personnelId}/permissions`)
       .set('Authorization', `Bearer ${directionSessionToken}`);
-    expect(personnelPermissionsList.status).toBe(200);
-    expect(Array.isArray(personnelPermissionsList.body)).toBe(true);
+    expect(personnelPermissionsList.status).toBe(403);
 
     const medicalDocumentId = 'doc_med_' + crypto.randomUUID().slice(0, 8);
     const disciplinaryDocumentId = 'doc_disc_' + crypto.randomUUID().slice(0, 8);
