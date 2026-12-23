@@ -296,7 +296,7 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
       personnelId: bootstrapPersonnelId,
       permission: 'students.manage',
       grantedByUserId: platformAdminUser.id,
-    });
+    }).onConflictDoNothing();
   });
 
   it('5. Direction activates their account using the generated invitation code and sets their own password', async () => {
