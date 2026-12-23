@@ -572,7 +572,7 @@ export function requireOperationalPermission(permission: string) {
     }
     // Director's baseline includes read-only student/guardian oversight.
     // Mutations and specialized support-plan records still require explicit grants.
-    if (req.user.role === 'DIRECTION' && ['students.read', 'guardians.read'].includes(permission)) {
+    if (req.user.role === 'DIRECTION' && ['students.read', 'guardians.read', 'personnel.read'].includes(permission)) {
       return next();
     }
     return staffPermission(req, res, next);
