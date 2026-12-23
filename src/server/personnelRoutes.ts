@@ -942,7 +942,6 @@ personnelRouter.post('/administration/direction-permission-requests/:requestId/d
         decidedByUserId: req.user!.id,
         decisionReason,
         decidedAt: now,
-        grantId,
         expiresAt,
         updatedAt: now,
       }).where(and(
@@ -963,6 +962,12 @@ personnelRouter.post('/administration/direction-permission-requests/:requestId/d
           grantReason: permissionRequest.reason,
           expiresAt,
         });
+        await tx.update(personnelPermissionRequests).set({ grantId })
+          .where(and(
+            eq(personnelPermissionRequests.id, permissionRequest.id),
+            eq(personnelPermissionRequests.organizationId, orgId),
+            eq(personnelPermissionRequests.status, 'APPROVED'),
+          ));
       }
 
       await tx.insert(personnelHistory).values({
