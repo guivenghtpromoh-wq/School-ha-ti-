@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import request from 'supertest';
 import { createExpressApp } from '../../server.ts';
 import { initDatabase, db } from '../../src/db/index.ts';
-import { organizations, users, platformIdentities, platformPermissions, schoolRequests, personnel, personnelPermissions, activationCodes, students, teachers, guardians } from '../../src/db/schema.ts';
+import { organizations, users, platformIdentities, platformPermissions, schoolRequests, personnel, personnelPermissions, personnelPermissionRequests, activationCodes, students, teachers, guardians } from '../../src/db/schema.ts';
 import { hashPassword, createSession, createReauthToken } from '../../src/server/auth.ts';
 import { and, eq } from 'drizzle-orm';
 import crypto from 'crypto';
@@ -463,6 +463,68 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
       .get('/api/finance/registers')
       .set('Authorization', `Bearer ${directionSessionToken}`);
     expect(allowedFinance.status).toBe(200);
+
+    // The Director cannot directly replace their own permission set.
+    const selfGrantAttempt = await request(app)
+      .post(`/api/direction/personnel/${personnelId}/permissions`)
+      .set('Authorization', `Bearer ${directionSessionToken}`)
+      .send({ permissions: ['student.support.read'] });
+    expect(selfGrantAttempt.status).toBe(403);
+
+    // Provision a distinct school administrator to review the Director's request.
+    const adminId = 'usr_admin_' + crypto.randomUUID().slice(0, 12);
+    const adminPasswordHash = await hashPassword('AdminReview2026!Secure');
+    await db.insert(users).values({
+      id: adminId,
+      organizationId: approvedOrgId,
+      institutionalId: 'ADM-' + crypto.randomUUID().slice(0, 6),
+      email: `admin.${adminId}@sainterose.edu.ht`,
+      passwordHash: adminPasswordHash,
+      role: 'ADMINISTRATION',
+      fullName: 'Administrateur de test',
+      phone: '',
+      isActive: true,
+    });
+    const [adminDbUser] = await db.select().from(users).where(eq(users.id, adminId)).limit(1);
+    const adminSessionToken = await createSession({ ...adminDbUser, scope: 'SCHOOL', platformIdentityId: null } as any);
+
+    const permissionRequest = await request(app)
+      .post('/api/direction/permission-requests')
+      .set('Authorization', `Bearer ${directionSessionToken}`)
+      .send({
+        permission: 'student.support.read',
+        reason: 'Effectuer le suivi institutionnel des dossiers de soutien lorsque le personnel dédié est absent.',
+      });
+    expect(permissionRequest.status).toBe(201);
+    expect(permissionRequest.body.status).toBe('PENDING');
+
+    const pendingRequests = await db.select().from(personnelPermissionRequests)
+      .where(eq(personnelPermissionRequests.id, permissionRequest.body.requestId));
+    expect(pendingRequests[0].status).toBe('PENDING');
+
+    const approvedRequest = await request(app)
+      .post(`/api/administration/direction-permission-requests/${permissionRequest.body.requestId}/decision`)
+      .set('Authorization', `Bearer ${adminSessionToken}`)
+      .send({ decision: 'APPROVED', decisionReason: 'Accord temporaire lié à l’absence de personnel.', expiresInDays: 30 });
+    expect(approvedRequest.status).toBe(200);
+    expect(approvedRequest.body.status).toBe('APPROVED');
+
+    const allowedSupportPlanDirectory = await request(app)
+      .get('/api/students/support-responsibles')
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(allowedSupportPlanDirectory.status).toBe(200);
+
+    const revokeRequest = await request(app)
+      .post(`/api/administration/direction-permission-requests/${permissionRequest.body.requestId}/revoke`)
+      .set('Authorization', `Bearer ${adminSessionToken}`)
+      .send({});
+    expect(revokeRequest.status).toBe(200);
+    expect(revokeRequest.body.status).toBe('REVOKED');
+
+    const deniedAfterRevoke = await request(app)
+      .get('/api/students/support-responsibles')
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(deniedAfterRevoke.status).toBe(403);
   });
 
   it('9. School and Platform Admin exchange support ticket replies and manage its lifecycle', async () => {
