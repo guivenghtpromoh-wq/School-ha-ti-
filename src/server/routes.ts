@@ -4865,13 +4865,17 @@ const handleGetReportCards = async (req: AuthenticatedRequest, res: Response) =>
       if (classId && classId !== student.classId) {
         return res.status(403).json({ error: 'Vous ne pouvez consulter que les bulletins de votre classe.' });
       }
-      rpcConditions.push(eq(reportCards.studentId, student.id), eq(reportCards.classId, student.classId));
+      rpcConditions.push(
+        eq(reportCards.studentId, student.id),
+        eq(reportCards.classId, student.classId),
+        eq(reportCards.status, 'PUBLISHED'),
+      );
       paymentGateStudentIds = [student.id];
     } else if (userRole === 'PARENT') {
       const childrenIds = await getGuardianChildrenIds(req.user!.id, orgId);
       if (childrenIds.length === 0) return res.json([]);
       paymentGateStudentIds = childrenIds;
-      rpcConditions.push(inArray(reportCards.studentId, childrenIds));
+      rpcConditions.push(inArray(reportCards.studentId, childrenIds), eq(reportCards.status, 'PUBLISHED'));
     } else {
       return res.status(403).json({ error: 'Accès non autorisé.' });
     }
