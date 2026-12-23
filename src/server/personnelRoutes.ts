@@ -722,6 +722,15 @@ export const ALLOWED_PERSONNEL_PERMISSIONS = new Set([
 // Only permissions with a corresponding server-side enforcement point may be
 // requested for the Director. Role defaults and unimplemented capabilities stay out.
 export const DIRECTOR_REQUESTABLE_PERMISSIONS = new Set([
+  'personnel.create',
+  'personnel.update',
+  'personnel.archive',
+  'personnel.permissions.read',
+  'personnel.permissions.manage',
+  'personnel.history.read',
+  'personnel.documents.read',
+  'personnel.documents.manage',
+  'personnel.invitations.manage',
   'students.manage',
   'guardians.manage',
   'student.support.read',
