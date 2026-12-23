@@ -612,7 +612,7 @@ personnelRouter.post('/direction/personnel/:id/link-account', requireAuth, requi
 // ============================================================
 // 2. PERMISSIONS MANAGEMENT
 // ============================================================
-personnelRouter.get('/direction/personnel/:id/permissions', requireAuth, requireRole(['DIRECTION']), requirePersonnelPermission('personnel.permissions.read'), async (req: AuthenticatedRequest, res: Response) => {
+personnelRouter.get('/direction/personnel/:id/permissions', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const id = req.params.id;
@@ -696,6 +696,7 @@ export const DIRECTOR_REQUESTABLE_PERMISSIONS = new Set(
     'personnel.update',
     'personnel.archive',
     'personnel.permissions.manage',
+    'personnel.permissions.read',
     'personnel.invitations.manage',
     'documents.read',
   ].includes(permission)),
