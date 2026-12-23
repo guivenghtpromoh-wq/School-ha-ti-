@@ -4820,7 +4820,7 @@ apiRouter.get('/report-cards', requireAuth, handleGetReportCards);
 apiRouter.get('/bulletins', requireAuth, handleGetReportCards);
 
 
-apiRouter.get('/finance/installment-context', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.get('/finance/installment-context', requireAuth, requireRole(['DIRECTION']), requireFinanceStaffPermission('finance.invoices.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const rows = await db.select({ id: academicYears.id, name: academicYears.name, isCurrent: academicYears.isCurrent })
       .from(academicYears).where(eq(academicYears.organizationId, req.user!.organizationId));
