@@ -417,6 +417,21 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     expect(personnelDetail.body.history).toEqual([]);
     expect(personnelDetail.body.permissions).toEqual([]);
 
+    const deniedPersonnelDocuments = await request(app)
+      .get(`/api/direction/personnel/${personnelId}/documents`)
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(deniedPersonnelDocuments.status).toBe(403);
+
+    const deniedPersonnelHistory = await request(app)
+      .get(`/api/direction/personnel/${personnelId}/history`)
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(deniedPersonnelHistory.status).toBe(403);
+
+    const deniedPersonnelPermissions = await request(app)
+      .get(`/api/direction/personnel/${personnelId}/permissions`)
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(deniedPersonnelPermissions.status).toBe(403);
+
     const deniedHealth = await request(app)
       .get('/api/operations/health')
       .set('Authorization', `Bearer ${directionSessionToken}`);
