@@ -8,12 +8,20 @@ import { eq } from 'drizzle-orm';
 
 describe('Public student admission portal', () => {
   let app: any;
+  let agent: any;
+  let csrfToken = '';
   const organizationId = 'org_admission_' + crypto.randomUUID();
   const classId = 'class_admission_' + crypto.randomUUID();
 
   beforeAll(async () => {
     await initDatabase();
     app = await createExpressApp();
+    agent = request.agent(app);
+    const csrfResponse = await agent.get('/health/live');
+    const csrfCookies = (csrfResponse.headers['set-cookie'] || []) as string[];
+    const csrfCookie = csrfCookies.find((cookie) => cookie.startsWith('sh_csrf='));
+    if (!csrfCookie) throw new Error('CSRF cookie was not issued by the test server.');
+    csrfToken = decodeURIComponent(csrfCookie.split(';')[0].slice('sh_csrf='.length));
     await db.insert(organizations).values({
       id: organizationId,
       name: 'Établissement admission test',
@@ -31,11 +39,11 @@ describe('Public student admission portal', () => {
   });
 
   it('lists only active schools and returns classes scoped to the selected school', async () => {
-    const schools = await request(app).get('/api/public/enrollment-schools');
+    const schools = await agent.get('/api/public/enrollment-schools');
     expect(schools.status).toBe(200);
     expect(schools.body.some((school: any) => school.id === organizationId)).toBe(true);
 
-    const classList = await request(app).get(`/api/public/enrollment-schools/${organizationId}/classes`);
+    const classList = await agent.get(`/api/public/enrollment-schools/${organizationId}/classes`);
     expect(classList.status).toBe(200);
     expect(classList.body).toEqual(expect.arrayContaining([
       expect.objectContaining({ id: classId, name: '7e année fondamentale', availablePlaces: 25 }),
@@ -43,7 +51,7 @@ describe('Public student admission portal', () => {
   });
 
   it('stores a pre-enrollment request, returns a tracking code and does not create a student account', async () => {
-    const submitted = await request(app).post('/api/public/student-admission-requests').send({
+    const submitted = await agent.post('/api/public/student-admission-requests').set('X-CSRF-Token', csrfToken).send({
       organizationId,
       classId,
       studentFirstName: 'Marie',
@@ -66,7 +74,7 @@ describe('Public student admission portal', () => {
     expect(stored).toHaveLength(1);
     expect(stored[0].status).toBe('PENDING');
 
-    const refreshedClasses = await request(app).get(`/api/public/enrollment-schools/${organizationId}/classes`);
+    const refreshedClasses = await agent.get(`/api/public/enrollment-schools/${organizationId}/classes`);
     expect(refreshedClasses.body).toEqual(expect.arrayContaining([
       expect.objectContaining({ id: classId, availablePlaces: 24 }),
     ]));
@@ -92,7 +100,7 @@ describe('Public student admission portal', () => {
       currency: 'HTG',
     });
 
-    const wrongSchoolClass = await request(app).post('/api/public/student-admission-requests').send({
+    const wrongSchoolClass = await agent.post('/api/public/student-admission-requests').set('X-CSRF-Token', csrfToken).send({
       organizationId: otherOrgId,
       classId,
       studentFirstName: 'Paul',
@@ -107,7 +115,7 @@ describe('Public student admission portal', () => {
     });
     expect(wrongSchoolClass.status).toBe(400);
 
-    const invalidDate = await request(app).post('/api/public/student-admission-requests').send({
+    const invalidDate = await agent.post('/api/public/student-admission-requests').set('X-CSRF-Token', csrfToken).send({
       organizationId,
       classId,
       studentFirstName: 'Paul',
