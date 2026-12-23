@@ -2335,7 +2335,7 @@ apiRouter.get('/students/at-risk', requireAuth, requireRole(['DIRECTION']), requ
 const supportPlanText = z.string().trim().min(1).max(3000);
 const supportPlanDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional();
 
-apiRouter.get('/students/support-responsibles', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('students.read'), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.get('/students/support-responsibles', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('student.support.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     res.setHeader('Cache-Control', 'private, no-store, max-age=0');
@@ -2346,7 +2346,7 @@ apiRouter.get('/students/support-responsibles', requireAuth, requireRole(['DIREC
   } catch (err: any) { return sendError(res, err, req, 'GET_STUDENT_SUPPORT_RESPONSIBLES'); }
 });
 
-apiRouter.get('/students/:studentId/support-plans', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('students.read'), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.get('/students/:studentId/support-plans', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('student.support.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const studentId = req.params.studentId;
@@ -2369,7 +2369,7 @@ apiRouter.get('/students/:studentId/support-plans', requireAuth, requireRole(['D
   } catch (err: any) { return sendError(res, err, req, 'GET_STUDENT_SUPPORT_PLANS'); }
 });
 
-apiRouter.post('/students/:studentId/support-plans', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('students.manage'), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/students/:studentId/support-plans', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('student.support.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const parsed = z.object({
@@ -2401,7 +2401,7 @@ apiRouter.post('/students/:studentId/support-plans', requireAuth, requireRole(['
   } catch (err: any) { return sendError(res, err, req, 'CREATE_STUDENT_SUPPORT_PLAN'); }
 });
 
-apiRouter.get('/students/support-plans/:planId', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('students.read'), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.get('/students/support-plans/:planId', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('student.support.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const [plan] = await db.select({
@@ -2427,7 +2427,7 @@ apiRouter.get('/students/support-plans/:planId', requireAuth, requireRole(['DIRE
   } catch (err: any) { return sendError(res, err, req, 'GET_STUDENT_SUPPORT_PLAN'); }
 });
 
-apiRouter.patch('/students/support-plans/:planId', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('students.manage'), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.patch('/students/support-plans/:planId', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('student.support.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const parsed = z.object({
@@ -2462,7 +2462,7 @@ apiRouter.patch('/students/support-plans/:planId', requireAuth, requireRole(['DI
   } catch (err: any) { return sendError(res, err, req, 'UPDATE_STUDENT_SUPPORT_PLAN'); }
 });
 
-apiRouter.post('/students/support-plans/:planId/goals', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('students.manage'), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/students/support-plans/:planId/goals', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('student.support.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const parsed = z.object({ title: supportPlanText, description: z.string().max(3000).optional().default(''), successCriteria: z.string().max(3000).optional().default(''), targetDate: supportPlanDate }).strict().safeParse(req.body);
@@ -2476,7 +2476,7 @@ apiRouter.post('/students/support-plans/:planId/goals', requireAuth, requireRole
   } catch (err: any) { return sendError(res, err, req, 'CREATE_STUDENT_SUPPORT_GOAL'); }
 });
 
-apiRouter.post('/students/support-plans/:planId/actions', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('students.manage'), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/students/support-plans/:planId/actions', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('student.support.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const parsed = z.object({ title: supportPlanText, description: z.string().max(3000).optional().default(''), goalId: z.string().min(1).max(128).nullable().optional(), responsibleUserId: z.string().min(1).max(128), dueDate: supportPlanDate }).strict().safeParse(req.body);
@@ -2496,7 +2496,7 @@ apiRouter.post('/students/support-plans/:planId/actions', requireAuth, requireRo
   } catch (err: any) { return sendError(res, err, req, 'CREATE_STUDENT_SUPPORT_ACTION'); }
 });
 
-apiRouter.patch('/students/support-plans/:planId/goals/:goalId', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('students.manage'), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.patch('/students/support-plans/:planId/goals/:goalId', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('student.support.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const parsed = z.object({ title: supportPlanText.optional(), description: z.string().max(3000).optional(), successCriteria: z.string().max(3000).optional(), targetDate: supportPlanDate, status: z.enum(['OPEN', 'IN_PROGRESS', 'ACHIEVED', 'CANCELLED']).optional() }).strict().safeParse(req.body);
@@ -2508,7 +2508,7 @@ apiRouter.patch('/students/support-plans/:planId/goals/:goalId', requireAuth, re
   } catch (err: any) { return sendError(res, err, req, 'UPDATE_STUDENT_SUPPORT_GOAL'); }
 });
 
-apiRouter.patch('/students/support-plans/:planId/actions/:actionId', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('students.manage'), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.patch('/students/support-plans/:planId/actions/:actionId', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('student.support.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const parsed = z.object({ title: supportPlanText.optional(), description: z.string().max(3000).optional(), responsibleUserId: z.string().min(1).max(128).optional(), dueDate: supportPlanDate, status: z.enum(['TODO', 'IN_PROGRESS', 'DONE', 'CANCELLED']).optional() }).strict().safeParse(req.body);
@@ -2524,7 +2524,7 @@ apiRouter.patch('/students/support-plans/:planId/actions/:actionId', requireAuth
   } catch (err: any) { return sendError(res, err, req, 'UPDATE_STUDENT_SUPPORT_ACTION'); }
 });
 
-apiRouter.post('/students/support-plans/:planId/reviews', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('students.manage'), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/students/support-plans/:planId/reviews', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('student.support.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const parsed = z.object({ progressSummary: supportPlanText, nextSteps: z.string().max(5000).optional().default('') }).strict().safeParse(req.body);
