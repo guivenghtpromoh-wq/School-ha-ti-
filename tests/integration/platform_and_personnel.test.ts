@@ -443,6 +443,20 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
       expect(deniedAcademicRead.status, endpoint).toBe(403);
     }
 
+    for (const endpoint of ['/api/courses', '/api/assignments', '/api/assessments', '/api/report-cards', '/api/timetable']) {
+      const allowedAcademicRead = await request(app)
+        .get(endpoint)
+        .set('Authorization', `Bearer ${directionSessionToken}`);
+      expect(allowedAcademicRead.status, endpoint).toBe(200);
+    }
+    for (const endpoint of ['/api/courses', '/api/assignments', '/api/assessments', '/api/timetable']) {
+      const deniedAcademicWrite = await request(app)
+        .post(endpoint)
+        .set('Authorization', `Bearer ${directionSessionToken}`)
+        .send({});
+      expect(deniedAcademicWrite.status, endpoint).toBe(403);
+    }
+
     await db.insert(personnelPermissions).values({
       id: 'ppm_hr_read_' + crypto.randomUUID().slice(0, 8),
       organizationId: approvedOrgId,
