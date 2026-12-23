@@ -43,7 +43,7 @@ export default function AcademicCalendar() {
   const save = async (e: React.FormEvent) => {
     e.preventDefault(); setSaving(true); setError('');
     try {
-      const payload = { ...form, notifyMembers: !editingId && notifyMembers };
+      const payload = { ...form, notifyMembers };
       await apiFetch(editingId ? '/academic-calendar/events/' + editingId : '/academic-calendar/events', {
         method: editingId ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
       });
@@ -99,7 +99,7 @@ export default function AcademicCalendar() {
         <label className="text-sm font-medium text-[#31564A]">Fin<input required type="date" min={form.startDate || undefined} value={form.endDate} onChange={e => setForm({...form,endDate:e.target.value})} className="mt-1 min-h-11 w-full rounded-lg border border-[#D6E1DA] bg-white px-3"/></label>
         <label className="text-sm font-medium text-[#31564A] sm:col-span-2">Description<textarea rows={3} maxLength={2000} value={form.description} onChange={e => setForm({...form,description:e.target.value})} className="mt-1 w-full rounded-lg border border-[#D6E1DA] bg-white p-3"/></label>
       </div>
-      {!editingId && <label className="flex items-start gap-2 text-sm text-[#31564A]"><input type="checkbox" checked={notifyMembers} onChange={e=>setNotifyMembers(e.target.checked)} className="mt-1"/> Envoyer une notification aux membres de l’établissement après publication.</label>}
+      <label className="flex items-start gap-2 text-sm text-[#31564A]"><input type="checkbox" checked={notifyMembers} onChange={e=>setNotifyMembers(e.target.checked)} className="mt-1"/> Envoyer une notification aux membres après publication ou modification.</label>
       <p className="text-xs text-[#78857E]">Cette date sera publiée uniquement dans le calendrier de votre établissement. Elle ne modifie pas le calendrier du MENFP.</p>
       <div className="flex justify-end gap-2"><button type="button" onClick={resetForm} className="min-h-10 rounded-lg border border-[#D6E1DA] px-4 text-sm">Annuler</button><button disabled={saving} className="min-h-10 rounded-lg bg-[#087C4B] px-4 text-sm font-semibold text-white disabled:opacity-60">{saving ? 'Enregistrement…' : 'Enregistrer'}</button></div>
     </form>}
