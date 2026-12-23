@@ -164,3 +164,13 @@ Les contrôles d’écriture pédagogiques ont été raccordés à des habilitat
 Les professeurs conservent leur flux pédagogique actuel. La Direction ne reçoit aucune de ces habilitations par défaut. Le contexte financier et le téléversement de documents exigent également une permission explicite.
 
 Des tests de refus ont été ajoutés pour la création de devoirs, la saisie des présences, la création de cours et la consultation du contexte financier sans habilitation.
+
+## 12. Données RH confidentielles
+
+Le répertoire du personnel est disponible en lecture de supervision. Les relations confidentielles ne sont plus renvoyées par défaut dans le détail d’un dossier :
+
+- Documents RH : `personnel.documents.read` / `personnel.documents.manage`.
+- Historique administratif : `personnel.history.read`.
+- Habilitations attribuées : `personnel.permissions.read`.
+
+Les routes de consultation, téléchargement et téléversement correspondantes vérifient ces permissions côté serveur. Le Directeur peut demander les habilitations concernées, mais elles ne sont pas incluses dans son accès initial.
