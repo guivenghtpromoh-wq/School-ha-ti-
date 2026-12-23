@@ -5,6 +5,8 @@ import { initDatabase, db } from '../../src/db/index.ts';
 import {
   organizations,
   users,
+  personnel,
+  personnelPermissions,
   students,
   invoices,
   payments,
@@ -21,6 +23,7 @@ import {
   auditLogs,
 } from '../../src/db/schema.ts';
 import { createSession } from '../../src/server/auth.ts';
+import { seedDirectionPersonnelPermissions } from '../helpers/seedDirectionPersonnelPermissions.ts';
 import { eq, inArray } from 'drizzle-orm';
 import crypto from 'crypto';
 
@@ -73,6 +76,15 @@ describe('Payment Idempotency & Concurrency Security', () => {
       phone: '',
       isActive: true,
     }).onConflictDoNothing();
+
+    await seedDirectionPersonnelPermissions(orgA, dirUser.id, [
+      'finance.cash.read',
+      'finance.cash.manage',
+      'finance.invoices.read',
+      'finance.invoices.manage',
+      'finance.payments.manage',
+      'finance.accounting.read',
+    ]);
 
     dirSessionToken = await createSession(dirUser);
 
@@ -297,6 +309,8 @@ describe('Payment Idempotency & Concurrency Security', () => {
         await db.delete(sessions).where(eq(sessions.userId, user.id));
         await db.delete(auditLogs).where(eq(auditLogs.userId, user.id));
       }
+      await db.delete(personnelPermissions).where(eq(personnelPermissions.organizationId, orgId));
+      await db.delete(personnel).where(eq(personnel.organizationId, orgId));
       await db.delete(users).where(eq(users.organizationId, orgId));
       await db.delete(documentSequences).where(eq(documentSequences.organizationId, orgId));
       await db.delete(idempotencyKeys).where(eq(idempotencyKeys.organizationId, orgId));
