@@ -165,11 +165,12 @@ personnelRouter.get('/direction/personnel/:id', requireAuth, requireRole(['DIREC
 
     // Sensitive relations are returned only when the current Director has
     // the corresponding active grant on their own personnel profile.
-    const [requesterProfile] = await db.select({ id: personnel.id }).from(personnel).where(and(
+    const requesterProfiles = await db.select({ id: personnel.id }).from(personnel).where(and(
       eq(personnel.organizationId, orgId),
       eq(personnel.userId, req.user!.id),
       eq(personnel.status, 'ACTIVE'),
-    )).limit(1);
+    ));
+    const requesterProfile = requesterProfiles.length === 1 ? requesterProfiles[0] : null;
     const requesterGrants = requesterProfile
       ? await db.select({ permission: personnelPermissions.permission }).from(personnelPermissions).where(and(
           eq(personnelPermissions.organizationId, orgId),
