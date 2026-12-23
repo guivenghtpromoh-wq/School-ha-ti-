@@ -106,6 +106,8 @@ const EMPTY_FORM: PersonnelForm = {
 export const PersonnelManager: React.FC = () => {
   const { showToast } = useToast();
   const [personnel, setPersonnel] = useState<PersonnelRecord[]>([]);
+  const [directorPermissions, setDirectorPermissions] = useState<string[]>([]);
+  const can = (permission: string) => directorPermissions.includes(permission);
   const [loading, setLoading] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -134,6 +136,9 @@ export const PersonnelManager: React.FC = () => {
 
   useEffect(() => {
     loadPersonnel();
+    apiFetch<{ permissions: string[] }>('/direction/permissions')
+      .then((result) => setDirectorPermissions(Array.isArray(result.permissions) ? result.permissions : []))
+      .catch(() => setDirectorPermissions([]));
   }, []);
 
   const handleLinkAccount = async (person: PersonnelRecord) => {
@@ -201,11 +206,11 @@ export const PersonnelManager: React.FC = () => {
       setFormData(EMPTY_FORM);
       await loadPersonnel();
 
-      // The API creates a teacher profile only when the configured personnel
-      // function is marked as teaching. Non-teaching staff never receive a
-      // Direction account as a fallback.
-      try {
-        const result = await apiFetch<any>('/direction/personnel/' + created.personnelId + '/invitation', {
+      // Account invitations are a separate privilege from creating a personnel
+      // profile. Never attempt to issue an invitation without that grant.
+      if (can('personnel.invitations.manage')) {
+        try {
+          const result = await apiFetch<any>('/direction/personnel/' + created.personnelId + '/invitation', {
           method: 'POST',
           body: JSON.stringify({ role: invitationRole }),
         });
@@ -219,12 +224,13 @@ export const PersonnelManager: React.FC = () => {
         } else {
           showToast('Fiche créée. Aucun code d’activation n’a été retourné.', 'info');
         }
-      } catch (inviteError: any) {
-        showToast(
-          'Fiche créée. Aucun compte n’a été créé pour cette fonction : ' +
-            (inviteError.message || 'profil enseignant non disponible.'),
-          'info',
-        );
+        } catch (inviteError: any) {
+          showToast(
+            'Fiche créée. Aucun compte n’a été créé pour cette fonction : ' +
+              (inviteError.message || 'profil enseignant non disponible.'),
+            'info',
+          );
+        }
       }
     } catch (err: any) {
       showToast(err.message || 'Erreur lors de la création de la fiche.', 'error');
@@ -278,19 +284,21 @@ export const PersonnelManager: React.FC = () => {
     <div className="space-y-6">
       <header className="flex flex-col gap-4 rounded-2xl border border-[#DDE7E0] bg-gradient-to-br from-[#0B3D2E] to-[#145A43] p-5 text-white sm:flex-row sm:items-center sm:justify-between sm:p-6">
         <div><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/65">Ressources humaines</p><h2 className="mt-1 text-xl font-bold sm:text-2xl">Gestion du personnel</h2><p className="mt-2 max-w-xl text-sm leading-6 text-white/75">Gérez les fiches administratives, les accès et les profils professionnels de l’établissement.</p></div>
-        <button
-          onClick={() => {
-            setCreatedInvite(null);
-            setFormData(EMPTY_FORM);
-            setModalOpen(true);
-          }}
-          className="min-h-11 self-start rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-[#0B3D2E] transition hover:bg-[#F0F5F1]"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Ajouter un membre</span>
-        </button>
+        {can('personnel.create') && (
+          <button
+            onClick={() => {
+              setCreatedInvite(null);
+              setFormData(EMPTY_FORM);
+              setModalOpen(true);
+            }}
+            className="min-h-11 self-start rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-[#0B3D2E] transition hover:bg-[#F0F5F1]"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Ajouter un membre</span>
+          </button>
+        )}
       </header>
-      <BulkDirectoryImport kind="personnel" />
+      {can('hr.records.manage') && <BulkDirectoryImport kind="personnel" />}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-[11px] font-semibold text-[#69736D]">Membres enregistrés</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#14251C]">{personnel.length}</p></div>
         <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-[11px] font-semibold text-[#69736D]">Comptes actifs</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#0B3D2E]">{personnel.filter(person=>person.status==='ACTIVE'&&person.userId).length}</p></div>
@@ -359,12 +367,12 @@ export const PersonnelManager: React.FC = () => {
                     </td>
                     <td className="p-3.5 text-[#69736D]">{person.userId ? 'Compte lié' : 'Aucun compte lié'}</td>
                     <td className="p-3.5 text-right whitespace-nowrap">
-                      {person.status === 'ACTIVE' && !person.userId && (
+                      {can('personnel.invitations.manage') && person.status === 'ACTIVE' && !person.userId && (
                         <button onClick={() => handleLinkAccount(person)} className="p-1.5 text-[#0B3D2E] hover:bg-[#18A66A]/10 rounded-lg cursor-pointer" title="Lier un compte scolaire" aria-label="Lier un compte scolaire">
                           <Link2 className="w-4 h-4" />
                         </button>
                       )}
-                      {person.status === 'ACTIVE' && person.userId && (
+                      {can('personnel.permissions.manage') && person.status === 'ACTIVE' && person.userId && (
                         <button onClick={() => openPermissions(person)} className="p-1.5 text-[#0B3D2E] hover:bg-[#18A66A]/10 rounded-lg cursor-pointer" title="Gérer les permissions" aria-label="Gérer les permissions">
                           <ShieldCheck className="w-4 h-4" />
                         </button>
