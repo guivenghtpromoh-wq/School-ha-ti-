@@ -430,6 +430,21 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
       .get('/api/operations/hr/payroll')
       .set('Authorization', `Bearer ${directionSessionToken}`);
     expect(allowedPayroll.status).toBe(200);
+
+    // Direction has no default operational finance access.
+    const deniedFinance = await request(app)
+      .get('/api/finance/registers')
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(deniedFinance.status).toBe(403);
+
+    await db.insert(personnelPermissions).values({
+      id: 'ppm_' + crypto.randomUUID(), organizationId: approvedOrgId,
+      personnelId, permission: 'finance.cash.read', grantedByUserId: directionUser.id,
+    });
+    const allowedFinance = await request(app)
+      .get('/api/finance/registers')
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(allowedFinance.status).toBe(200);
   });
 
   it('9. School and Platform Admin exchange support ticket replies and manage its lifecycle', async () => {
