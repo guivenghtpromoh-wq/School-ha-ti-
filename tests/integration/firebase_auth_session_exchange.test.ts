@@ -10,6 +10,9 @@ import {
   auditLogs,
   organizations,
   platformIdentities,
+  personnel,
+  personnelPermissions,
+  personnelPermissionRequests,
   sessions,
   users,
 } from '../../src/db/schema.ts';
@@ -454,6 +457,13 @@ describe('Firebase session exchange security', () => {
     await db.delete(sessions).where(inArray(sessions.userId, testUserIds));
     await db.delete(auditLogs).where(inArray(auditLogs.userId, testUserIds));
     await db.delete(platformIdentities).where(eq(platformIdentities.userId, platformUserId));
+    const testPersonnel = await db.select({ id: personnel.id }).from(personnel).where(inArray(personnel.userId, testUserIds));
+    const testPersonnelIds = testPersonnel.map((record) => record.id);
+    if (testPersonnelIds.length) {
+      await db.delete(personnelPermissionRequests).where(inArray(personnelPermissionRequests.personnelId, testPersonnelIds));
+      await db.delete(personnelPermissions).where(inArray(personnelPermissions.personnelId, testPersonnelIds));
+      await db.delete(personnel).where(inArray(personnel.id, testPersonnelIds));
+    }
     await db.delete(users).where(inArray(users.id, testUserIds));
     await db.delete(activationCodes).where(eq(activationCodes.organizationId, organizationId));
     await db.delete(organizations).where(eq(organizations.id, organizationId));
