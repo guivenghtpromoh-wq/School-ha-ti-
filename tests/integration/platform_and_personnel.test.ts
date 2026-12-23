@@ -469,6 +469,11 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     expect(deniedSupportPlanDirectory.status).toBe(403);
 
     // Direction has no default operational finance access.
+    const deniedFinanceContext = await request(app)
+      .get('/api/finance/installment-context')
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(deniedFinanceContext.status).toBe(403);
+
     const deniedFinance = await request(app)
       .get('/api/finance/registers')
       .set('Authorization', `Bearer ${directionSessionToken}`);
