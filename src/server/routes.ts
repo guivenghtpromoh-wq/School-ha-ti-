@@ -4798,7 +4798,11 @@ const handleGetReportCards = async (req: AuthenticatedRequest, res: Response) =>
     } else if (userRole === 'ELEVE') {
       const student = await getStudentForUser(req.user!.id, orgId);
       if (!student) return res.json([]);
-      rpcConditions.push(eq(reportCards.studentId, student.id));
+      if (!student.classId) return res.json([]);
+      if (classId && classId !== student.classId) {
+        return res.status(403).json({ error: 'Vous ne pouvez consulter que les bulletins de votre classe.' });
+      }
+      rpcConditions.push(eq(reportCards.studentId, student.id), eq(reportCards.classId, student.classId));
       paymentGateStudentIds = [student.id];
     } else if (userRole === 'PARENT') {
       const childrenIds = await getGuardianChildrenIds(req.user!.id, orgId);
