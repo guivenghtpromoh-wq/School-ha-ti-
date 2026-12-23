@@ -377,12 +377,12 @@ export const PersonnelManager: React.FC = () => {
                           <ShieldCheck className="w-4 h-4" />
                         </button>
                       )}
-                      {person.status === 'ACTIVE' && (
+                      {can('personnel.archive') && person.status === 'ACTIVE' && (
                         <button onClick={() => handleSuspend(person.id)} className="p-1.5 text-red-600 hover:bg-red-50 rounded-lg cursor-pointer" title="Suspendre" aria-label="Suspendre">
                           <UserX className="w-4 h-4" />
                         </button>
                       )}
-                      {person.status === 'SUSPENDED' && (
+                      {can('personnel.archive') && person.status === 'SUSPENDED' && (
                         <button onClick={() => handleReactivate(person.id)} className="p-1.5 text-[#0B3D2E] hover:bg-[#18A66A]/10 rounded-lg cursor-pointer" title="Réactiver" aria-label="Réactiver">
                           <UserCheck className="w-4 h-4" />
                         </button>
