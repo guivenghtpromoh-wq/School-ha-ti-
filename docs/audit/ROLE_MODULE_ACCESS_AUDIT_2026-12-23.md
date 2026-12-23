@@ -277,6 +277,8 @@ Il faudra donc mettre à jour les tests en même temps que la matrice métier. U
 
 Cet audit est initial et statique ; il ne constitue pas encore une validation complète des huit rôles. Les travaux suivants restent nécessaires :
 
+Un travail distinct sur l’accès élève/parent est déjà présent dans la PR brouillon [#119](https://github.com/guivenghtpromoh-wq/School-ha-ti-/pull/119), branche `fix/student-role-academic-access`. Il n’est pas fusionné dans la branche examinée ; ses corrections devront être intégrées à la matrice globale avant toute décision de fusion.
+
 1. Reconstituer l’inventaire unique des modules et écrans, puis attribuer un propriétaire métier à chacun.
 2. Examiner toutes les routes API des routeurs scolaires, RH, plateforme, opérations, finances et pédagogie, y compris les lectures, écritures, transitions et suppressions.
 3. Vérifier pour chaque route : rôle, permission individuelle, organisation, propriété de l’objet, classe/matière/affectation et relation parent-enfant.
