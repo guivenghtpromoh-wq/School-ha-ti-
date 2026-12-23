@@ -1855,14 +1855,6 @@ apiRouter.get('/teachers', requireAuth, async (req: AuthenticatedRequest, res: R
       conditions.push(inArray(teachers.id, teacherIds));
     } else if (userRole === 'PARENT') {
       const childIds = await getGuardianChildrenIds(req.user!.id, orgId);
-      if (!student?.classId) return res.json([]);
-      const assigned = await db.select({ teacherId: teacherAssignments.teacherId }).from(teacherAssignments)
-        .where(and(eq(teacherAssignments.organizationId, orgId), eq(teacherAssignments.classId, student.classId)));
-      const teacherIds = [...new Set(assigned.map((row: any) => row.teacherId).filter(Boolean))] as string[];
-      if (!teacherIds.length) return res.json([]);
-      conditions.push(inArray(teachers.id, teacherIds));
-    } else if (userRole === 'PARENT') {
-      const childIds = await getGuardianChildrenIds(req.user!.id, orgId);
       if (!childIds.length) return res.json([]);
       const childRows = await db.select({ classId: students.classId }).from(students)
         .where(and(eq(students.organizationId, orgId), inArray(students.id, childIds)));
