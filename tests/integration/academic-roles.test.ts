@@ -77,9 +77,7 @@ describe('Academic role access with isolated school records', () => {
     ]).onConflictDoNothing();
 
     await seedDirectionPersonnelPermissions(ids.org, ids.direction, [
-      'academic.assessments.read',
       'academic.assessments.manage',
-      'academic.report_cards.read',
       'academic.report_cards.manage',
     ]);
     const [direction] = await db.select().from(users).where(eq(users.id, ids.direction)).limit(1);
