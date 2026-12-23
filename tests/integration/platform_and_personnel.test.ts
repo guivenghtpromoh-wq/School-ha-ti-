@@ -767,6 +767,34 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
       .set('Authorization', `Bearer ${directionSessionToken}`);
     expect(allowedSupportPlanDirectory.status).toBe(200);
 
+    const personnelCreateRequest = await request(app)
+      .post('/api/direction/permission-requests')
+      .set('Authorization', `Bearer ${directionSessionToken}`)
+      .send({
+        permission: 'personnel.create',
+        reason: 'Créer une fiche pour remplacer temporairement le personnel absent.',
+      });
+    expect(personnelCreateRequest.status).toBe(201);
+    const personnelCreateApproval = await request(app)
+      .post(`/api/administration/direction-permission-requests/${personnelCreateRequest.body.requestId}/decision`)
+      .set('Authorization', `Bearer ${adminSessionToken}`)
+      .send({ decision: 'APPROVED', decisionReason: 'Remplacement temporaire autorisé.', expiresInDays: 30 });
+    expect(personnelCreateApproval.status).toBe(200);
+
+    const allowedPersonnelCreate = await request(app)
+      .post('/api/direction/personnel')
+      .set('Authorization', `Bearer ${directionSessionToken}`)
+      .send({
+        matricule: 'ENS-GRANTED-' + crypto.randomUUID().slice(0, 6),
+        firstName: 'Pierre',
+        lastName: 'Casimir',
+        gender: 'M',
+        functionTitle: 'Assistant pédagogique',
+        departmentName: 'Pédagogie',
+        contractType: 'CDD',
+      });
+    expect(allowedPersonnelCreate.status).toBe(201);
+
     const revokeRequest = await request(app)
       .post(`/api/administration/direction-permission-requests/${permissionRequest.body.requestId}/revoke`)
       .set('Authorization', `Bearer ${adminSessionToken}`)
