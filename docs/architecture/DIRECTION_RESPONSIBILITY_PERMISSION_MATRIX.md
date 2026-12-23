@@ -189,3 +189,12 @@ L’interface Direction est maintenant raccordée aux droits actifs :
 - Après changement d’habilitation, la navigation recharge les droits lorsque l’utilisateur change d’espace.
 
 L’Administration dispose de l’écran de revue des demandes ; la Direction dispose de l’écran de demande et de suivi.
+
+## 14. Profil de personnel du Directeur
+
+La demande d’habilitations supplémentaires dépend d’une fiche de personnel active liée au compte Direction.
+
+- Lors de l’activation, le système rattache une fiche existante correspondant au matricule ou en crée une minimale dans la même transaction.
+- Une fiche suspendue ou archivée n’est pas remplacée par une nouvelle fiche active.
+- La migration `0041_backfill_direction_personnel_profiles.sql` rattache les fiches existantes lorsque possible et crée les profils manquants pour les comptes Direction actifs.
+- Aucun droit supplémentaire n’est attribué par cette création ; seuls les accès standards du rôle Direction s’appliquent.
