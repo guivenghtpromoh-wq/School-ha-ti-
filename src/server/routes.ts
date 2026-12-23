@@ -235,6 +235,32 @@ async function getNextSequenceNumber(txOrDb: any, orgId: string, sequenceType: '
 
 export const apiRouter = Router();
 
+async function getActiveDirectionDocumentGrants(userId: string, organizationId: string): Promise<Set<string>> {
+  const [profile] = await db.select({ id: personnel.id }).from(personnel).where(and(
+    eq(personnel.organizationId, organizationId),
+    eq(personnel.userId, userId),
+    eq(personnel.status, 'ACTIVE'),
+  )).limit(1);
+  if (!profile) return new Set();
+  const grants = await db.select({ permission: personnelPermissions.permission }).from(personnelPermissions).where(and(
+    eq(personnelPermissions.organizationId, organizationId),
+    eq(personnelPermissions.personnelId, profile.id),
+    inArray(personnelPermissions.permission, [
+      'student.health.read',
+      'student.health.manage',
+      'student.discipline.read',
+      'student.discipline.manage',
+    ]),
+    isNull(personnelPermissions.revokedAt),
+    or(isNull(personnelPermissions.expiresAt), gt(personnelPermissions.expiresAt, new Date())),
+  ));
+  return new Set(grants.map((grant) => grant.permission));
+}
+
+function normalizedDocumentCategorySql() {
+  return sql`translate(upper(coalesce(${documents.category}, '')), 'ÉÈÊËÀÂÄÎÏÔÖÙÛÜÇ', 'EEEEAAAIIOOUUUC')`;
+}
+
 // Firebase ID-token exchange; PostgreSQL remains authoritative for roles and tenant scope.
 apiRouter.use(firebaseAuthRouter);
 
@@ -9422,6 +9448,20 @@ apiRouter.get('/documents', requireAuth, requireDocumentDirectoryPermission('doc
 
     let baseDocConditions: any[] = [eq(documents.organizationId, orgId)];
 
+    // Sensitive document metadata is hidden from the general directory too.
+    // Direction can see each sensitive category only with its matching active grant.
+    if (user.role === 'ADMINISTRATION') {
+      baseDocConditions.push(sql`${normalizedDocumentCategorySql()} !~ '(MEDICAL|HEALTH|SANTE|DISCIPLIN)'`);
+    } else if (user.role === 'DIRECTION') {
+      const grants = await getActiveDirectionDocumentGrants(user.id, orgId);
+      if (!grants.has('student.health.read') && !grants.has('student.health.manage')) {
+        baseDocConditions.push(sql`${normalizedDocumentCategorySql()} !~ '(MEDICAL|HEALTH|SANTE)'`);
+      }
+      if (!grants.has('student.discipline.read') && !grants.has('student.discipline.manage')) {
+        baseDocConditions.push(sql`${normalizedDocumentCategorySql()} !~ 'DISCIPLIN'`);
+      }
+    }
+
     // If ?studentId is supplied, verify access before returning any data
     if (requestedStudentId) {
       if (user.role === 'ADMINISTRATION') {
@@ -9699,6 +9739,25 @@ apiRouter.get('/documents/:id/download', requireAuth, requireDocumentDirectoryPe
     // 3. Administration has school-document access, never blanket access to sensitive records.
     // Medical and disciplinary records require a separate, explicitly authorized workflow.
     const restrictedCategory = isSensitiveDocumentCategory(doc.category);
+    if (user.role === 'DIRECTION' && restrictedCategory) {
+      const grants = await getActiveDirectionDocumentGrants(user.id, orgId);
+      const normalizedCategory = String(doc.category ?? '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toUpperCase();
+      const needsHealthGrant = /(MEDICAL|HEALTH|SANTE)/.test(normalizedCategory);
+      const needsDisciplineGrant = /DISCIPLIN/.test(normalizedCategory);
+      const hasHealthGrant = grants.has('student.health.read') || grants.has('student.health.manage');
+      const hasDisciplineGrant = grants.has('student.discipline.read') || grants.has('student.discipline.manage');
+      if ((needsHealthGrant && !hasHealthGrant) || (needsDisciplineGrant && !hasDisciplineGrant)) {
+        await logAudit({
+          organizationId: orgId,
+          userId: user.id,
+          action: 'DENY_SENSITIVE_DOCUMENT_DOWNLOAD',
+          entity: 'DOCUMENT',
+          entityId: doc.id,
+          details: 'Accès Direction refusé à un document médical ou disciplinaire sans habilitation correspondante.',
+        });
+        return res.status(403).json({ error: 'Une habilitation explicite est requise pour cette catégorie de document.' });
+      }
+    }
     if (user.role === 'ADMINISTRATION' && restrictedCategory) {
       await logAudit({
         organizationId: orgId,
