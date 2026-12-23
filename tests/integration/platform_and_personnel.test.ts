@@ -576,6 +576,12 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
       .send({ permission: 'documents.read', reason: 'La lecture des documents est déjà comprise dans le socle standard.' });
     expect(redundantReadRequest.status).toBe(400);
 
+    const unsupportedAccountingRequest = await request(app)
+      .post('/api/direction/permission-requests')
+      .set('Authorization', `Bearer ${directionSessionToken}`)
+      .send({ permission: 'finance.accounting.read', reason: 'Cette interface comptable n’est pas encore disponible pour la Direction.' });
+    expect(unsupportedAccountingRequest.status).toBe(400);
+
     // A reviewer cannot approve a request submitted by their own account.
     const selfApprovalRequestId = 'ppr_' + crypto.randomUUID();
     await db.insert(personnelPermissionRequests).values({
