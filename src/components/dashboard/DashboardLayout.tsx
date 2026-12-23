@@ -119,7 +119,7 @@ export const DashboardLayout: React.FC = () => {
         if (has('academic.structure.manage')) items.push({ id: 'CLASSES_SUBJECTS', label: language === 'ht' ? 'Klas ak matyè' : 'Classes et matières', icon: Layers });
         if (has('academic.timetables.manage')) items.push({ id: 'TIMETABLE', label: t('timetable'), icon: Calendar });
         if (has('academic.attendance.take')) items.push({ id: 'ATTENDANCE', label: t('attendance'), icon: UserCheck });
-        if (has('academic.grades.manage')) items.push({ id: 'GRADES', label: t('grades_exams'), icon: Award });
+        if (has('academic.grades.manage', 'academic.assessments.manage')) items.push({ id: 'GRADES', label: t('grades_exams'), icon: Award });
         if (has('academic.competencies.manage', 'academic.competencies.evaluate')) items.push({ id: 'COMPETENCIES', label: language === 'ht' ? 'Konpetans' : 'Compétences', icon: Award });
         if (has('academic.report_cards.manage')) items.push({ id: 'BULLETINS', label: t('report_cards'), icon: FileText });
         if (has('academic.courses.manage')) items.push({ id: 'COURSES', label: t('courses_homework'), icon: BookOpen });
