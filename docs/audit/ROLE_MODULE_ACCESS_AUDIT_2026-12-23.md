@@ -149,7 +149,7 @@ Le catalogue contient notamment :
 
 **Backend :** `src/server/routes.ts` réserve les routes de création de plans, d’actions et de suivis au rôle `DIRECTION`, avec `students.manage`.
 
-**Conséquence :** le rôle Direction peut créer et rédiger lui-même le suivi pédagogique, au lieu de laisser ce travail aux enseignants ou aux professionnels effectivement chargés de l’accompagnement. Il faut séparer :
+**Conséquence :** le rôle Direction peut créer et rédiger lui-même le suivi pédagogique. Pourtant, le panneau permet de désigner un responsable, mais les routes de création d’actions et de comptes-rendus restent réservées à Direction : la personne réellement chargée du suivi ne peut donc pas enregistrer elle-même son travail. Il faut séparer :
 - la consultation et la supervision du plan par la Direction ;
 - la création et la mise à jour des objectifs par les professionnels autorisés ;
 - l’exécution des actions par le responsable désigné ;
