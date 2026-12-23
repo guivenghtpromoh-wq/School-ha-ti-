@@ -1,7 +1,7 @@
 # Matrice cible — Espace Direction
 
-**Statut :** document de cadrage, avant modification des autorisations  
-**Branche de référence :** `feat/school-haiti-complete-platform`  
+**Statut :** matrice de référence et suivi de mise en œuvre  
+**Branche de travail :** `feat/direction-permissions-governance`  
 **Périmètre :** rôle scolaire `DIRECTION` uniquement.  
 **Règle :** aucun droit supplémentaire n'est activé automatiquement. Les droits effectifs doivent être contrôlés par l'API et reflétés dans l'interface.
 
@@ -122,7 +122,7 @@ La branche de travail isolée `feat/direction-permissions-governance` contient m
 
 **Workflow :** le processus de demande, décision par un administrateur distinct, attribution limitée dans le temps, révocation et historique est implémenté. Les écrans Direction et Administration sont raccordés aux API correspondantes.
 
-**Validation en cours :** le typecheck et les contrôles de dépendances/licences sont réussis sur le dernier commit ; la suite automatisée et les builds restent en cours dans GitHub Actions. Aucun merge ni déploiement n'a été effectué dans le cadre de cette branche de travail.
+**Validation en cours :** les migrations et contrôles de dépendances/licences ont passé une exécution CI précédente. Le typecheck, les tests et les builds du dernier commit doivent encore être confirmés dans GitHub Actions. Aucun merge ni déploiement n'a été effectué dans le cadre de cette branche de travail.
 
 ## 10. Workflow d’habilitation supplémentaire — implémentation
 
@@ -184,9 +184,10 @@ La participation d’un Directeur à une classe virtuelle (entrée/sortie de sé
 L’interface Direction est maintenant raccordée aux droits actifs :
 
 - Le Directeur voit par défaut les dossiers des élèves, les parents/tuteurs et les documents scolaires en consultation ; les actions d’écriture sont masquées sans permission de gestion.
-- L’espace Personnel reste disponible pour la supervision et la gestion des membres du personnel.
+- L’espace Personnel reste disponible en consultation pour la supervision. La création, la suspension/réactivation, la liaison de comptes, les invitations et la gestion des habilitations exigent chacune un droit explicite ; les actions non autorisées sont masquées dans l’interface et bloquées par l’API.
 - Les modules opérationnels, financiers, RH et pédagogiques apparaissent dans la navigation après attribution de leur permission de lecture.
 - Les contrôles de création, modification, saisie et publication sont conditionnés par les permissions de gestion correspondantes.
+- Dans l’annuaire du personnel, la création (`personnel.create`), la suspension/réactivation (`personnel.archive`), les invitations/liaisons (`personnel.invitations.manage`) et l’édition des habilitations (`personnel.permissions.read` + `personnel.permissions.manage`) sont masquées sans les droits correspondants ; les endpoints appliquent les mêmes contrôles.
 - Les permissions expirées ou révoquées ne sont plus renvoyées par l’API utilisée par les interfaces.
 - Après changement d’habilitation, la navigation recharge les droits lorsque l’utilisateur change d’espace.
 
