@@ -127,6 +127,7 @@ import {
   requireFinanceStaffPermission,
   requireOperationalPermission,
   requireDirectionOrTeacherPermission,
+  requirePersonnelPermission,
   requireStudentDirectoryPermission,
   requireGuardianDirectoryPermission,
   requireDocumentDirectoryPermission,
@@ -234,6 +235,14 @@ async function getNextSequenceNumber(txOrDb: any, orgId: string, sequenceType: '
 
 
 export const apiRouter = Router();
+
+function requireDirectionPersonnelPermission(permission: string) {
+  const check = requirePersonnelPermission(permission);
+  return (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    if (req.user?.role === 'DIRECTION') return check(req, res, next);
+    return next();
+  };
+}
 
 async function getActiveDirectionDocumentGrants(userId: string, organizationId: string): Promise<Set<string>> {
   const profiles = await db.select({ id: personnel.id }).from(personnel).where(and(
@@ -1827,7 +1836,7 @@ apiRouter.post('/subjects', requireAuth, requireRole(['DIRECTION']), requireOper
 });
 
 // Get Teachers (with robust pagination)
-apiRouter.get('/teachers', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.get('/teachers', requireAuth, requireOperationalPermission('personnel.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const userRole = req.user!.role;
     const orgId = req.user!.organizationId;
@@ -1937,7 +1946,7 @@ apiRouter.get('/teachers', requireAuth, async (req: AuthenticatedRequest, res: R
 });
 
 // Get Teacher by ID (Strict Object Access Control)
-apiRouter.get('/teachers/:id', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.get('/teachers/:id', requireAuth, requireOperationalPermission('personnel.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const teacherId = req.params.id;
     const orgId = req.user!.organizationId;
@@ -3245,7 +3254,7 @@ apiRouter.post('/guardians/:id/activation-code', requireAuth, requireRole(['DIRE
 
 // ============================================================
 // N03 — competency frameworks and student mastery history.
-apiRouter.get('/competency-frameworks', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.get('/competency-frameworks', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), requireDirectionPersonnelPermission('academic.competencies.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     res.setHeader('Cache-Control', 'private, no-store');
     const orgId = req.user!.organizationId;
@@ -3284,7 +3293,7 @@ apiRouter.post('/competency-frameworks', requireAuth, requireRole(['DIRECTION'])
   }
 });
 
-apiRouter.get('/competency-frameworks/:frameworkId', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.get('/competency-frameworks/:frameworkId', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), requireDirectionPersonnelPermission('academic.competencies.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const frameworkId = String(req.params.frameworkId);
@@ -3627,7 +3636,7 @@ apiRouter.get('/attendance', requireAuth, async (req: AuthenticatedRequest, res:
 });
 
 // Get individual attendance records for a class and date (used by the daily register UI).
-apiRouter.get('/attendance/records', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.get('/attendance/records', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), requireDirectionPersonnelPermission('academic.attendance.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const classId = typeof req.query.classId === 'string' ? req.query.classId.trim() : '';
@@ -4024,7 +4033,7 @@ apiRouter.get('/terms', requireAuth, async (req: AuthenticatedRequest, res: Resp
 });
 
 // Direction can only assign assessments to teachers actually assigned to the selected class and subject.
-apiRouter.get('/academic/eligible-teachers', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.get('/academic/eligible-teachers', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('academic.assessments.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const classId = typeof req.query.classId === 'string' ? req.query.classId.trim() : '';
@@ -4052,7 +4061,7 @@ apiRouter.get('/academic/eligible-teachers', requireAuth, requireRole(['DIRECTIO
 });
 
 // Get Assessments (Role-scoped access control)
-apiRouter.get('/assessments', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.get('/assessments', requireAuth, requireDirectionPersonnelPermission('academic.assessments.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const userRole = req.user!.role;
     const orgId = req.user!.organizationId;
@@ -4383,7 +4392,7 @@ apiRouter.get('/grades/my-results', requireAuth, requireRole(['ELEVE', 'PARENT']
 });
 
 // Get Grades for an Assessment (Strict role & object access)
-apiRouter.get('/assessments/:id/grades', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.get('/assessments/:id/grades', requireAuth, requireDirectionPersonnelPermission('academic.grades.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const assessmentId = req.params.id;
     const orgId = req.user!.organizationId;
@@ -4878,8 +4887,8 @@ const handleGetReportCards = async (req: AuthenticatedRequest, res: Response) =>
   }
 };
 
-apiRouter.get('/report-cards', requireAuth, handleGetReportCards);
-apiRouter.get('/bulletins', requireAuth, handleGetReportCards);
+apiRouter.get('/report-cards', requireAuth, requireDirectionPersonnelPermission('academic.report_cards.read'), handleGetReportCards);
+apiRouter.get('/bulletins', requireAuth, requireDirectionPersonnelPermission('academic.report_cards.read'), handleGetReportCards);
 
 
 apiRouter.get('/finance/installment-context', requireAuth, requireRole(['DIRECTION']), requireFinanceStaffPermission('finance.invoices.read'), async (req: AuthenticatedRequest, res: Response) => {
@@ -8667,7 +8676,7 @@ apiRouter.get('/messaging/conversations/:id/messages', requireAuth, handleGetMes
 // ============================================================
 
 // Get Courses
-apiRouter.get('/courses', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.get('/courses', requireAuth, requireDirectionPersonnelPermission('academic.courses.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     if (!orgId || req.user!.scope !== 'SCHOOL') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
@@ -8829,7 +8838,7 @@ async function getAuthorizedCourse(req: AuthenticatedRequest, res: Response) {
 }
 
 // Virtual classroom scheduling, attendance and course-scoped access.
-apiRouter.get('/courses/:id/virtual-sessions', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.get('/courses/:id/virtual-sessions', requireAuth, requireDirectionPersonnelPermission('academic.courses.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const course = await getAuthorizedCourse(req, res);
     if (!course) return;
@@ -8881,7 +8890,7 @@ apiRouter.post('/courses/:id/virtual-sessions', requireAuth, requireRole(['DIREC
   }
 });
 
-apiRouter.get('/courses/:id/virtual-sessions/:sessionId/attendance', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.get('/courses/:id/virtual-sessions/:sessionId/attendance', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), requireDirectionPersonnelPermission('academic.attendance.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const course = await getAuthorizedCourse(req, res);
     if (!course) return;
@@ -9028,7 +9037,7 @@ apiRouter.patch('/courses/:id/virtual-sessions/:sessionId/status', requireAuth, 
 });
 
 // Get Lessons for Course — course membership is verified before returning lesson content.
-apiRouter.get('/courses/:id/lessons', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.get('/courses/:id/lessons', requireAuth, requireDirectionPersonnelPermission('academic.courses.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const course = await getAuthorizedCourse(req, res);
     if (!course) return;
@@ -9140,8 +9149,8 @@ const handleGetAssignments = async (req: AuthenticatedRequest, res: Response) =>
   }
 };
 
-apiRouter.get('/assignments', requireAuth, handleGetAssignments);
-apiRouter.get('/homework', requireAuth, handleGetAssignments);
+apiRouter.get('/assignments', requireAuth, requireDirectionPersonnelPermission('academic.assignments.read'), handleGetAssignments);
+apiRouter.get('/homework', requireAuth, requireDirectionPersonnelPermission('academic.assignments.read'), handleGetAssignments);
 
 // Create Assignment / Homework — validate all linked records before writing.
 const handleCreateAssignment = async (req: AuthenticatedRequest, res: Response) => {
