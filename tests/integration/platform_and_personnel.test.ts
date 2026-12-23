@@ -794,6 +794,26 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
       });
     expect(allowedPersonnelCreate.status).toBe(201);
 
+    const personnelUpdateRequest = await request(app)
+      .post('/api/direction/permission-requests')
+      .set('Authorization', `Bearer ${directionSessionToken}`)
+      .send({
+        permission: 'personnel.update',
+        reason: 'Corriger les coordonnées du membre du personnel nouvellement créé.',
+      });
+    expect(personnelUpdateRequest.status).toBe(201);
+    const personnelUpdateApproval = await request(app)
+      .post(`/api/administration/direction-permission-requests/${personnelUpdateRequest.body.requestId}/decision`)
+      .set('Authorization', `Bearer ${adminSessionToken}`)
+      .send({ decision: 'APPROVED', decisionReason: 'Correction administrative autorisée.', expiresInDays: 30 });
+    expect(personnelUpdateApproval.status).toBe(200);
+
+    const allowedPersonnelUpdate = await request(app)
+      .put('/api/direction/personnel/' + allowedPersonnelCreate.body.personnelId)
+      .set('Authorization', `Bearer ${directionSessionToken}`)
+      .send({ firstName: 'Pierre-Jean' });
+    expect(allowedPersonnelUpdate.status).toBe(200);
+
     const revokeRequest = await request(app)
       .post(`/api/administration/direction-permission-requests/${permissionRequest.body.requestId}/revoke`)
       .set('Authorization', `Bearer ${adminSessionToken}`)
