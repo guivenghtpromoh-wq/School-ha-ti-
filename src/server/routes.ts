@@ -236,15 +236,18 @@ async function getNextSequenceNumber(txOrDb: any, orgId: string, sequenceType: '
 export const apiRouter = Router();
 
 async function getActiveDirectionDocumentGrants(userId: string, organizationId: string): Promise<Set<string>> {
-  const [profile] = await db.select({ id: personnel.id }).from(personnel).where(and(
+  const profiles = await db.select({ id: personnel.id }).from(personnel).where(and(
     eq(personnel.organizationId, organizationId),
     eq(personnel.userId, userId),
     eq(personnel.status, 'ACTIVE'),
-  )).limit(1);
-  if (!profile) return new Set();
+  ));
+  // Fail closed if legacy data links multiple active personnel profiles to one
+  // Director account. Otherwise a grant on an unrelated duplicate profile
+  // could silently elevate access.
+  if (profiles.length !== 1) return new Set();
   const grants = await db.select({ permission: personnelPermissions.permission }).from(personnelPermissions).where(and(
     eq(personnelPermissions.organizationId, organizationId),
-    eq(personnelPermissions.personnelId, profile.id),
+    eq(personnelPermissions.personnelId, profiles[0].id),
     inArray(personnelPermissions.permission, [
       'student.health.read',
       'student.health.manage',
