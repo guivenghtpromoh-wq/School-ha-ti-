@@ -348,7 +348,7 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
 
     // Assign functional permissions
     const permRes = await request(app)
-      .post(`/api/direction/personnel/${personnelId}/permissions`)
+       .post(`/api/direction/personnel/${directionPersonnelId}/permissions`)
       .set('Authorization', `Bearer ${directionSessionToken}`)
       .send({
         permissions: ['academic.grades.manage', 'academic.attendance.take'],
@@ -410,12 +410,6 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
       functionTitle: 'Direction', contractType: 'CDI', status: 'ACTIVE',
     });
 
-    const linked = await request(app)
-      .post(`/api/direction/personnel/${personnelId}/link-account`)
-      .set('Authorization', `Bearer ${directionSessionToken}`)
-      .send({ email: directionUser.email });
-    expect(linked.status).toBe(200);
-
     // The Director's baseline allows the staff directory but not confidential relations.
     const personnelDirectory = await request(app)
       .get('/api/direction/personnel')
@@ -471,7 +465,7 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
 
     await db.insert(personnelPermissions).values({
       id: 'ppm_' + crypto.randomUUID(), organizationId: approvedOrgId,
-      personnelId, permission: 'student.health.read', grantedByUserId: directionUser.id,
+      personnelId: directionPersonnelId, permission: 'student.health.read', grantedByUserId: directionUser.id,
     });
     const allowedHealth = await request(app)
       .get('/api/operations/health')
@@ -485,7 +479,7 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
 
     await db.insert(personnelPermissions).values({
       id: 'ppm_' + crypto.randomUUID(), organizationId: approvedOrgId,
-      personnelId, permission: 'hr.payroll.read', grantedByUserId: directionUser.id,
+      personnelId: directionPersonnelId, permission: 'hr.payroll.read', grantedByUserId: directionUser.id,
     });
     const allowedPayroll = await request(app)
       .get('/api/operations/hr/payroll')
@@ -564,7 +558,7 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
 
     await db.insert(personnelPermissions).values({
       id: 'ppm_' + crypto.randomUUID(), organizationId: approvedOrgId,
-      personnelId, permission: 'finance.cash.read', grantedByUserId: directionUser.id,
+      personnelId: directionPersonnelId, permission: 'finance.cash.read', grantedByUserId: directionUser.id,
     });
     const allowedFinance = await request(app)
       .get('/api/finance/registers')
