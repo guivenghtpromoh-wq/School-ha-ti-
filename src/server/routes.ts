@@ -1,5 +1,5 @@
 import { unlink } from 'node:fs/promises';
-import express, { Router, Response } from 'express';
+import express, { Router, Response, NextFunction } from 'express';
 import crypto from 'crypto';
 import { z } from 'zod';
 import { db } from '../db/index.ts';
@@ -8911,7 +8911,7 @@ apiRouter.get('/courses/:id/virtual-sessions/:sessionId/attendance', requireAuth
   }
 });
 
-apiRouter.post('/courses/:id/virtual-sessions/:sessionId/join', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR', 'ELEVE']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/courses/:id/virtual-sessions/:sessionId/join', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR', 'ELEVE']), (req: AuthenticatedRequest, res: Response, next: NextFunction) => req.user?.role === 'DIRECTION' ? requireOperationalPermission('academic.courses.manage')(req, res, next) : next(), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const course = await getAuthorizedCourse(req, res);
     if (!course) return;
@@ -8974,7 +8974,7 @@ apiRouter.patch('/courses/:id/virtual-sessions/:sessionId/attendance/:userId', r
   }
 });
 
-apiRouter.post('/courses/:id/virtual-sessions/:sessionId/leave', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR', 'ELEVE']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/courses/:id/virtual-sessions/:sessionId/leave', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR', 'ELEVE']), (req: AuthenticatedRequest, res: Response, next: NextFunction) => req.user?.role === 'DIRECTION' ? requireOperationalPermission('academic.courses.manage')(req, res, next) : next(), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const course = await getAuthorizedCourse(req, res);
     if (!course) return;
