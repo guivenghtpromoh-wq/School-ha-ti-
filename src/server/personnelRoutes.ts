@@ -594,6 +594,9 @@ personnelRouter.post('/direction/personnel/:id/link-account', requireAuth, requi
       .where(and(eq(users.organizationId, orgId), eq(users.email, email), eq(users.isActive, true)))
       .limit(1);
     if (!targetUser) return res.status(404).json({ error: 'Aucun compte actif correspondant dans cet établissement.' });
+    if (targetUser.role === 'DIRECTION') {
+      return res.status(403).json({ error: 'Les comptes Direction doivent être liés par le processus sécurisé d’activation de leur invitation.' });
+    }
 
     const [teacherProfile] = await db.select({ id: teachers.id, userId: teachers.userId }).from(teachers).where(and(
       eq(teachers.organizationId, orgId), eq(teachers.personnelId, id),
