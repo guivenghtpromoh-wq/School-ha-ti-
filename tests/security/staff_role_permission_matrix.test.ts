@@ -180,9 +180,11 @@ describe('School role permission matrix — all eight school spaces', () => {
   it('allows Direction operational and document actions only after an explicit active grant', async () => {
     const director = userByRole.get('DIRECTION')!;
     const personnelId = `per_direction_${suffix}`;
+    const createdPermissionIds: string[] = [];
     for (const permission of ['transport.read', 'documents.manage']) {
       const permissionId = `perm_direction_${permission.replace(/[^a-z0-9]/gi, '_')}_${suffix}`;
       permissionIds.push(permissionId);
+      createdPermissionIds.push(permissionId);
       await db.insert(personnelPermissions).values({
         id: permissionId,
         organizationId,
@@ -197,6 +199,10 @@ describe('School role permission matrix — all eight school spaces', () => {
 
     const upload = await evaluate(requireDocumentUploadPermission('documents.manage'), director);
     expect(upload.nextCalled).toBe(true);
+
+    for (const permissionId of createdPermissionIds) {
+      await db.delete(personnelPermissions).where(eq(personnelPermissions.id, permissionId));
+    }
   });
 
   it('requires the invoice-read capability before accounting staff can list installment plans', async () => {
