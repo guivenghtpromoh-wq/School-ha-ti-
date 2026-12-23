@@ -643,6 +643,38 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
       .send({ permissions: ['student.support.read'] });
     expect(selfGrantAttempt.status).toBe(403);
 
+    const secondDirectorId = 'usr_second_dir_' + crypto.randomUUID().slice(0, 8);
+    const secondDirectorPersonnelId = 'per_second_dir_' + crypto.randomUUID().slice(0, 8);
+    await db.insert(users).values({
+      id: secondDirectorId,
+      organizationId: approvedOrgId,
+      institutionalId: 'DIR-SECOND-' + crypto.randomUUID().slice(0, 6),
+      email: `${secondDirectorId}@sainterose.edu.ht`,
+      passwordHash: await hashPassword('SecondDirector2026!Pass'),
+      role: 'DIRECTION',
+      fullName: 'Deuxième Directeur',
+      phone: '',
+      isActive: true,
+    });
+    await db.insert(personnel).values({
+      id: secondDirectorPersonnelId,
+      organizationId: approvedOrgId,
+      userId: secondDirectorId,
+      matricule: 'DIR-SECOND-' + crypto.randomUUID().slice(0, 6),
+      firstName: 'Deuxième',
+      lastName: 'Directeur',
+      gender: 'N',
+      functionTitle: 'Directeur',
+      departmentName: 'Direction',
+      contractType: 'CDI',
+      status: 'ACTIVE',
+    });
+    const otherDirectorGrantAttempt = await request(app)
+      .post(`/api/direction/personnel/${secondDirectorPersonnelId}/permissions`)
+      .set('Authorization', `Bearer ${directionSessionToken}`)
+      .send({ permissions: ['student.support.read'] });
+    expect(otherDirectorGrantAttempt.status).toBe(403);
+
     // Provision a distinct school administrator to review the Director's request.
     const adminId = 'usr_admin_' + crypto.randomUUID().slice(0, 12);
     const adminPasswordHash = await hashPassword('AdminReview2026!Secure');
