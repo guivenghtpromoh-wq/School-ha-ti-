@@ -653,7 +653,6 @@ platformRouter.get('/public/enrollment-schools', async (_req, res: Response) => 
       id: organizations.id,
       name: organizations.name,
       address: organizations.address,
-      code: organizations.code,
     }).from(organizations)
       .where(eq(organizations.status, 'ACTIVE'))
       .orderBy(organizations.name)
