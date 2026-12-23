@@ -126,6 +126,7 @@ import {
   requireReauth,
   requireFinanceStaffPermission,
   requireOperationalPermission,
+  requireDirectionOrTeacherPermission,
   requireStudentDirectoryPermission,
   requireGuardianDirectoryPermission,
   requireDocumentDirectoryPermission,
@@ -1680,7 +1681,7 @@ apiRouter.get('/classes/:id', requireAuth, async (req: AuthenticatedRequest, res
 });
 
 // Create Class
-apiRouter.post('/classes', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/classes', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('academic.structure.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { name, level, section, room, capacity } = req.body;
     if (!name || !level) {
@@ -1740,7 +1741,7 @@ apiRouter.get('/subjects', requireAuth, async (req: AuthenticatedRequest, res: R
 });
 
 // Create Subject
-apiRouter.post('/subjects', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/subjects', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('academic.structure.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { name, code, coefficient, color } = req.body;
     if (!name || !code) {
@@ -1947,7 +1948,7 @@ apiRouter.get('/teachers/:id', requireAuth, async (req: AuthenticatedRequest, re
 });
 
 // Create Teacher (Direction only)
-apiRouter.post('/teachers', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/teachers', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('personnel.create'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { fullName, email, phone, specialty, hireDate } = teacherCreateSchema.parse(req.body);
     let { matricule } = req.body;
@@ -3202,7 +3203,7 @@ apiRouter.get('/competency-frameworks', requireAuth, requireRole(['DIRECTION', '
   }
 });
 
-apiRouter.post('/competency-frameworks', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/competency-frameworks', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('academic.competencies.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
@@ -3275,7 +3276,7 @@ apiRouter.get('/competency-frameworks/:frameworkId', requireAuth, requireRole(['
   }
 });
 
-apiRouter.patch('/competency-frameworks/:frameworkId/status', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.patch('/competency-frameworks/:frameworkId/status', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('academic.competencies.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId, frameworkId = String(req.params.frameworkId);
     const status = req.body?.status;
@@ -3287,7 +3288,7 @@ apiRouter.patch('/competency-frameworks/:frameworkId/status', requireAuth, requi
   } catch (err: any) { return sendError(res, err, req, 'UPDATE_COMPETENCY_FRAMEWORK_STATUS'); }
 });
 
-apiRouter.post('/competency-frameworks/:frameworkId/domains', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/competency-frameworks/:frameworkId/domains', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('academic.competencies.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId, frameworkId = String(req.params.frameworkId);
     const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
@@ -3300,7 +3301,7 @@ apiRouter.post('/competency-frameworks/:frameworkId/domains', requireAuth, requi
   } catch (err: any) { return sendError(res, err, req, 'CREATE_COMPETENCY_DOMAIN'); }
 });
 
-apiRouter.post('/competency-frameworks/:frameworkId/mastery-levels', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/competency-frameworks/:frameworkId/mastery-levels', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('academic.competencies.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId, frameworkId = String(req.params.frameworkId);
     const code = typeof req.body?.code === 'string' ? req.body.code.trim().toUpperCase() : '';
@@ -3315,7 +3316,7 @@ apiRouter.post('/competency-frameworks/:frameworkId/mastery-levels', requireAuth
   } catch (err: any) { return sendError(res, err, req, 'CREATE_COMPETENCY_MASTERY_LEVEL'); }
 });
 
-apiRouter.post('/competency-domains/:domainId/competencies', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/competency-domains/:domainId/competencies', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('academic.competencies.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId, domainId = String(req.params.domainId);
     const code = typeof req.body?.code === 'string' ? req.body.code.trim().toUpperCase() : '';
@@ -3329,7 +3330,7 @@ apiRouter.post('/competency-domains/:domainId/competencies', requireAuth, requir
   } catch (err: any) { return sendError(res, err, req, 'CREATE_COMPETENCY'); }
 });
 
-apiRouter.post('/competency-evaluations', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/competency-evaluations', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), requireDirectionOrTeacherPermission('academic.competencies.evaluate'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     res.setHeader('Cache-Control', 'private, no-store');
     const orgId = req.user!.organizationId;
@@ -3382,7 +3383,7 @@ apiRouter.post('/competency-evaluations', requireAuth, requireRole(['DIRECTION',
   } catch (err: any) { return sendError(res, err, req, 'CREATE_COMPETENCY_EVALUATION'); }
 });
 
-apiRouter.post('/competency-evaluations/:evaluationId/evidence', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/competency-evaluations/:evaluationId/evidence', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), requireDirectionOrTeacherPermission('academic.competencies.evaluate'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     res.setHeader('Cache-Control', 'private, no-store');
     const orgId = req.user!.organizationId, evaluationId = String(req.params.evaluationId);
@@ -3603,7 +3604,7 @@ apiRouter.get('/attendance/records', requireAuth, requireRole(['DIRECTION', 'PRO
 });
 
 // Record Attendance Session (Strict authorization, student integrity check, and atomic transaction)
-apiRouter.post('/attendance', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/attendance', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), requireDirectionOrTeacherPermission('academic.attendance.take'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     if (req.user!.role === 'DIRECTION' && !req.body?.teacherId) {
       return res.status(400).json({ error: 'Veuillez sélectionner l’enseignant responsable de cette séance.' });
@@ -3826,7 +3827,7 @@ apiRouter.get('/timetable', requireAuth, async (req: AuthenticatedRequest, res: 
 });
 
 // Create Timetable Slot (Direction or Assigned Professor)
-apiRouter.post('/timetable', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/timetable', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), requireDirectionOrTeacherPermission('academic.timetables.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { classId, subjectId, teacherId, dayOfWeek, startTime, endTime, room } =
       timetableCreateSchema.parse(req.body);
@@ -4060,7 +4061,7 @@ apiRouter.get('/assessments', requireAuth, async (req: AuthenticatedRequest, res
 });
 
 // Create Assessment (Direction or Assigned Professor)
-apiRouter.post('/assessments', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/assessments', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), requireDirectionOrTeacherPermission('academic.assessments.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { classId, subjectId, teacherId: requestedTeacherId, title, maxScore, weight, date, termId } =
       assessmentCreateSchema.parse(req.body);
@@ -4169,7 +4170,7 @@ apiRouter.post('/assessments', requireAuth, requireRole(['DIRECTION', 'PROFESSEU
 });
 
 // Update Assessment Status (Strict State Machine: DRAFT -> SUBMITTED -> APPROVED -> PUBLISHED -> LOCKED)
-apiRouter.patch('/assessments/:id/status', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.patch('/assessments/:id/status', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), requireDirectionOrTeacherPermission('academic.assessments.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const assessmentId = req.params.id;
     const { status: targetStatus } = assessmentStatusSchema.parse(req.body);
@@ -4382,7 +4383,7 @@ apiRouter.get('/assessments/:id/grades', requireAuth, async (req: AuthenticatedR
 });
 
 // Submit Grades for an Assessment (Transactional, locked assessment defense, grade history)
-apiRouter.post('/assessments/:id/grades', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/assessments/:id/grades', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), requireDirectionOrTeacherPermission('academic.grades.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const assessmentId = req.params.id;
     const orgId = req.user!.organizationId;
@@ -4714,8 +4715,8 @@ const handleReportCardsGeneration = async (req: AuthenticatedRequest, res: Respo
   }
 };
 
-apiRouter.post('/report-cards/generate', requireAuth, requireRole(['DIRECTION']), handleReportCardsGeneration);
-apiRouter.post('/bulletins/generate', requireAuth, requireRole(['DIRECTION']), handleReportCardsGeneration);
+apiRouter.post('/report-cards/generate', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('academic.report_cards.manage'), handleReportCardsGeneration);
+apiRouter.post('/bulletins/generate', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('academic.report_cards.manage'), handleReportCardsGeneration);
 
 // Get Student Report Cards (Strict role-scoped access control)
 const handleGetReportCards = async (req: AuthenticatedRequest, res: Response) => {
@@ -8662,7 +8663,7 @@ apiRouter.get('/courses', requireAuth, async (req: AuthenticatedRequest, res: Re
 });
 
 // Create Course — tenant-checked class, subject and teacher relations.
-apiRouter.post('/courses', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/courses', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), requireDirectionOrTeacherPermission('academic.courses.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     if (!orgId || req.user!.scope !== 'SCHOOL') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
@@ -8783,7 +8784,7 @@ apiRouter.get('/courses/:id/virtual-sessions', requireAuth, async (req: Authenti
   }
 });
 
-apiRouter.post('/courses/:id/virtual-sessions', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/courses/:id/virtual-sessions', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), requireDirectionOrTeacherPermission('academic.courses.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const course = await getAuthorizedCourse(req, res);
     if (!course) return;
@@ -8886,7 +8887,7 @@ apiRouter.post('/courses/:id/virtual-sessions/:sessionId/join', requireAuth, req
   }
 });
 
-apiRouter.patch('/courses/:id/virtual-sessions/:sessionId/attendance/:userId', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.patch('/courses/:id/virtual-sessions/:sessionId/attendance/:userId', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), requireDirectionOrTeacherPermission('academic.attendance.take'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const course = await getAuthorizedCourse(req, res);
     if (!course) return;
@@ -8945,7 +8946,7 @@ apiRouter.post('/courses/:id/virtual-sessions/:sessionId/leave', requireAuth, re
   }
 });
 
-apiRouter.patch('/courses/:id/virtual-sessions/:sessionId/status', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.patch('/courses/:id/virtual-sessions/:sessionId/status', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), requireDirectionOrTeacherPermission('academic.courses.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const course = await getAuthorizedCourse(req, res);
     if (!course) return;
@@ -8978,7 +8979,7 @@ apiRouter.get('/courses/:id/lessons', requireAuth, async (req: AuthenticatedRequ
 });
 
 // Create Lesson — only the course owner or Direction can publish lessons.
-apiRouter.post('/courses/:id/lessons', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/courses/:id/lessons', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), requireDirectionOrTeacherPermission('academic.courses.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const course = await getAuthorizedCourse(req, res);
     if (!course) return;
@@ -9135,8 +9136,8 @@ const handleCreateAssignment = async (req: AuthenticatedRequest, res: Response) 
   }
 };
 
-apiRouter.post('/assignments', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), handleCreateAssignment);
-apiRouter.post('/homework', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), handleCreateAssignment);
+apiRouter.post('/assignments', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), requireDirectionOrTeacherPermission('academic.assignments.manage'), handleCreateAssignment);
+apiRouter.post('/homework', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), requireDirectionOrTeacherPermission('academic.assignments.manage'), handleCreateAssignment);
 
 // ============================================================
 // 7. REAL DASHBOARD STATS (Strictly zero mock data)
