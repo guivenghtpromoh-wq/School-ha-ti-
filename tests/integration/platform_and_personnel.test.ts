@@ -431,6 +431,24 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
       .set('Authorization', `Bearer ${directionSessionToken}`);
     expect(allowedPayroll.status).toBe(200);
 
+    // Director keeps read-only school oversight, not student-management writes.
+    const atRiskRead = await request(app)
+      .get('/api/students/at-risk')
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(atRiskRead.status).toBe(200);
+
+    const deniedStudentMutation = await request(app)
+      .post('/api/students')
+      .set('Authorization', `Bearer ${directionSessionToken}`)
+      .send({});
+    expect(deniedStudentMutation.status).toBe(403);
+
+    // Individual student-support plans are not part of the default oversight grant.
+    const deniedSupportPlanDirectory = await request(app)
+      .get('/api/students/support-responsibles')
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(deniedSupportPlanDirectory.status).toBe(403);
+
     // Direction has no default operational finance access.
     const deniedFinance = await request(app)
       .get('/api/finance/registers')
