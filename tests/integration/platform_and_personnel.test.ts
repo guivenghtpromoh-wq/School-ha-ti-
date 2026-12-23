@@ -629,6 +629,14 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     expect(approvedRequest.status).toBe(200);
     expect(approvedRequest.body.status).toBe('APPROVED');
 
+    const [approvedRequestRow] = await db.select().from(personnelPermissionRequests)
+      .where(eq(personnelPermissionRequests.id, permissionRequest.body.requestId));
+    expect(approvedRequestRow.grantId).toBeTruthy();
+    const [approvedGrant] = await db.select().from(personnelPermissions)
+      .where(eq(personnelPermissions.id, approvedRequestRow.grantId!));
+    expect(approvedGrant.permission).toBe('student.support.read');
+    expect(approvedGrant.approvedByUserId).toBe(adminId);
+
     const activeDirectionPermissions = await request(app)
       .get('/api/direction/permissions')
       .set('Authorization', `Bearer ${directionSessionToken}`);
@@ -646,6 +654,11 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
       .send({});
     expect(revokeRequest.status).toBe(200);
     expect(revokeRequest.body.status).toBe('REVOKED');
+
+    const [revokedGrant] = await db.select().from(personnelPermissions)
+      .where(eq(personnelPermissions.id, approvedRequestRow.grantId!));
+    expect(revokedGrant.revokedAt).toBeTruthy();
+    expect(revokedGrant.revokedByUserId).toBe(adminId);
 
     const revokedDirectionPermissions = await request(app)
       .get('/api/direction/permissions')
