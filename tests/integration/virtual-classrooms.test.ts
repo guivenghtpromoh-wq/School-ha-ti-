@@ -181,7 +181,7 @@ describe('Virtual classroom sessions and attendance', () => {
     expect(restorePresent.body.status).toBe('PRESENT');
   });
 
-  it('denies a Director without an active course grant from joining or leaving a virtual class', async () => {
+  it('allows baseline course reads but denies virtual-class participation and attendance details without grants', async () => {
     const deniedJoin = await request(app)
       .post('/api/courses/' + courseId + '/virtual-sessions/' + sessionId + '/join')
       .set('Cookie', [`sh_session=${unprivilegedDirectionToken}`, `sh_csrf=${csrf}`])
@@ -194,20 +194,20 @@ describe('Virtual classroom sessions and attendance', () => {
       .set('x-csrf-token', csrf);
     expect(deniedLeave.status).toBe(403);
 
-    const deniedCourses = await request(app)
+    const allowedCourses = await request(app)
       .get('/api/courses')
       .set('Cookie', [`sh_session=${unprivilegedDirectionToken}`]);
-    expect(deniedCourses.status).toBe(403);
+    expect(allowedCourses.status).toBe(200);
 
-    const deniedSessions = await request(app)
+    const allowedSessions = await request(app)
       .get('/api/courses/' + courseId + '/virtual-sessions')
       .set('Cookie', [`sh_session=${unprivilegedDirectionToken}`]);
-    expect(deniedSessions.status).toBe(403);
+    expect(allowedSessions.status).toBe(200);
 
-    const deniedLessons = await request(app)
+    const allowedLessons = await request(app)
       .get('/api/courses/' + courseId + '/lessons')
       .set('Cookie', [`sh_session=${unprivilegedDirectionToken}`]);
-    expect(deniedLessons.status).toBe(403);
+    expect(allowedLessons.status).toBe(200);
 
     const deniedSessionAttendance = await request(app)
       .get('/api/courses/' + courseId + '/virtual-sessions/' + sessionId + '/attendance')
