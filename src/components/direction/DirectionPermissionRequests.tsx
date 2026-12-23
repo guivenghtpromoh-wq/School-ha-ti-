@@ -100,6 +100,7 @@ const DirectionPermissionRequests: React.FC<{ mode: Mode }> = ({ mode }) => {
   const [expiryDays, setExpiryDays] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState('');
+  const [confirmRevokeId, setConfirmRevokeId] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
@@ -183,6 +184,7 @@ const DirectionPermissionRequests: React.FC<{ mode: Mode }> = ({ mode }) => {
         body: JSON.stringify({}),
       });
       setNotice(isKreyol ? 'Aksè a anile.' : 'Habilitation révoquée.');
+      setConfirmRevokeId('');
       await load();
     } catch (err: any) {
       setError(err?.message || (isKreyol ? 'Aksè a pa ka anile.' : 'Impossible de révoquer l’habilitation.'));
@@ -286,7 +288,15 @@ const DirectionPermissionRequests: React.FC<{ mode: Mode }> = ({ mode }) => {
               )}
               {mode === 'review' && item.status === 'APPROVED' && (
                 <div className="border-t border-[var(--border)] pt-3">
-                  <button type="button" disabled={Boolean(saving)} onClick={() => void revoke(item)} className="rounded-lg border border-red-500/40 px-3 py-2 text-sm font-semibold text-red-700 dark:text-red-300 disabled:opacity-50">{isKreyol ? 'Anile aksè a' : 'Révoquer l’accès'}</button>
+                  {confirmRevokeId === item.id ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="mr-2 text-sm text-[var(--text-secondary)]">{isKreyol ? 'Konfime anilasyon aksè sa a?' : 'Confirmer la révocation de cette habilitation ?'}</span>
+                      <button type="button" disabled={Boolean(saving)} onClick={() => void revoke(item)} className="rounded-lg bg-red-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">{isKreyol ? 'Konfime' : 'Confirmer'}</button>
+                      <button type="button" disabled={Boolean(saving)} onClick={() => setConfirmRevokeId('')} className="rounded-lg border border-[var(--border)] px-3 py-2 text-sm font-medium text-[var(--text-primary)]">{isKreyol ? 'Anile' : 'Annuler'}</button>
+                    </div>
+                  ) : (
+                    <button type="button" disabled={Boolean(saving)} onClick={() => setConfirmRevokeId(item.id)} className="rounded-lg border border-red-500/40 px-3 py-2 text-sm font-semibold text-red-700 dark:text-red-300 disabled:opacity-50">{isKreyol ? 'Anile aksè a' : 'Révoquer l’accès'}</button>
+                  )}
                 </div>
               )}
             </article>
