@@ -173,8 +173,8 @@ export const AuthScreen: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-white text-[#10251B] flex flex-col">
-      <header className="relative z-20 mx-auto flex w-full max-w-[1440px] items-center justify-between px-5 py-5 sm:px-8 lg:px-12">
+    <div className="h-dvh min-h-0 overflow-hidden bg-white text-[#10251B] flex flex-col">
+      <header className="relative z-20 mx-auto flex w-full max-w-[1440px] items-center justify-between px-4 py-2 sm:px-6 sm:py-3 lg:px-10">
         <div className="flex items-center gap-3">
           <img src="/school-haiti.svg" alt="School Haïti" className="h-10 w-10 shrink-0 object-contain" />
           <div>
@@ -185,8 +185,8 @@ export const AuthScreen: React.FC = () => {
 
       </header>
 
-      <main className="mx-auto grid w-full max-w-[1440px] flex-1 items-stretch gap-8 px-5 pb-8 sm:px-8 lg:grid-cols-[1.02fr_.98fr] lg:gap-16 lg:px-12">
-        <section className="relative hidden min-h-[680px] overflow-hidden rounded-[2rem] bg-[#082F24] p-10 text-white lg:flex lg:flex-col lg:justify-between xl:p-14">
+      <main className="mx-auto grid w-full max-w-[1440px] min-h-0 flex-1 items-center gap-6 px-4 py-1 sm:px-6 lg:grid-cols-[1.02fr_.98fr] lg:gap-10 lg:px-10">
+        <section className="relative hidden h-full min-h-0 max-h-full overflow-hidden rounded-[1.5rem] bg-[#082F24] p-8 text-white lg:flex lg:flex-col lg:justify-between xl:p-10">
           <img src="https://images.unsplash.com/photo-1509062522246-3755977927d7?auto=format&fit=crop&w=1800&q=85" alt="Élèves dans une salle de classe" className="absolute inset-0 h-full w-full object-cover opacity-35" />
           <div className="absolute inset-0 bg-gradient-to-br from-[#06281E]/95 via-[#073B2B]/75 to-[#08251D]/85" />
           <div className="relative z-10 flex items-center gap-3">
@@ -201,8 +201,8 @@ export const AuthScreen: React.FC = () => {
           </div>
           <p className="relative z-10 text-xs text-white/45">SCHOOL HAÏTI · Tout l’établissement. Un seul système.</p>
         </section>
-        <section className="flex min-h-[620px] items-center justify-center py-8 lg:py-12">
-        <div className="w-full max-w-[460px] space-y-7 px-1 sm:px-3">
+        <section className="flex min-h-0 items-center justify-center overflow-y-auto py-2 lg:py-4">
+        <div className="w-full max-w-[430px] space-y-4 px-1 sm:px-2">
           {authMode === 'LOGIN' && (
             <>
               {/* Space Selector Tabs */}
@@ -512,28 +512,27 @@ export const AuthScreen: React.FC = () => {
         </section>
       </main>
 
-      <section aria-label="Inscriptions publiques" className="mx-auto w-full max-w-[760px] px-5 pb-8 pt-2 sm:px-8">
-        <div className="grid gap-4 sm:grid-cols-2">
+      <nav aria-label="Inscriptions publiques" className="mx-auto flex w-full max-w-[760px] shrink-0 items-center justify-center gap-5 px-4 py-2 sm:gap-8">
+
           <button
             type="button"
             onClick={() => navigate('/adhesion-etablissement')}
-            className="flex min-h-[88px] items-center justify-center gap-4 rounded-[28px] border border-[#E1E9E4] bg-white px-6 py-5 text-center text-xl font-bold text-[#0B3D2E] shadow-[0_8px_28px_rgba(13,54,37,0.06)] transition duration-300 hover:-translate-y-1 hover:border-[#18A66A] hover:shadow-[0_14px_34px_rgba(13,54,37,0.12)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#18A66A]/20 sm:text-2xl"
+            className="inline-flex min-h-8 items-center gap-1.5 rounded-none border-0 bg-transparent px-1 py-1 text-xs font-medium text-[#52665B] transition-colors hover:text-[#0B3D2E] focus-visible:outline-none focus-visible:underline sm:text-sm"
           >
-            <Building2 className="h-8 w-8 shrink-0 text-[#18A66A]" />
+            <Building2 className="h-3.5 w-3.5 shrink-0 text-[#18A66A]" />
             <span>Inscrire une école</span>
           </button>
           <button
             type="button"
             onClick={() => navigate('/inscription-eleve')}
-            className="flex min-h-[88px] items-center justify-center gap-4 rounded-[28px] border border-[#E1E9E4] bg-white px-6 py-5 text-center text-xl font-bold text-[#0B3D2E] shadow-[0_8px_28px_rgba(13,54,37,0.06)] transition duration-300 hover:-translate-y-1 hover:border-[#18A66A] hover:shadow-[0_14px_34px_rgba(13,54,37,0.12)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#18A66A]/20 sm:text-2xl"
+            className="inline-flex min-h-8 items-center gap-1.5 rounded-none border-0 bg-transparent px-1 py-1 text-xs font-medium text-[#52665B] transition-colors hover:text-[#0B3D2E] focus-visible:outline-none focus-visible:underline sm:text-sm"
           >
-            <UserRound className="h-8 w-8 shrink-0 text-[#18A66A]" />
+            <UserRound className="h-3.5 w-3.5 shrink-0 text-[#18A66A]" />
             <span>Inscrire un élève</span>
           </button>
-        </div>
-      </section>
+      </nav>
 
-      <footer className="mx-auto w-full max-w-[1440px] px-5 py-4 text-center text-[11px] text-[#849087] sm:px-8 lg:px-12">
+      <footer className="mx-auto w-full max-w-[1440px] shrink-0 px-4 py-1 text-center text-[10px] text-[#849087]">
         SCHOOL HAÏTI — Plateforme nationale de gestion scolaire sécurisée
       </footer>
 
