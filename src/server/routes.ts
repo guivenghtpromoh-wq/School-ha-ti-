@@ -9596,7 +9596,7 @@ apiRouter.post('/documents', requireAuth, requireRole(['DIRECTION', 'ADMINISTRAT
     }
     const orgId = user.organizationId;
 
-    const normalizedUploadCategory = String(category ?? '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toUpperCase();
+    const normalizedUploadCategory = String(category ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
     const needsHealthUploadGrant = normalizedUploadCategory.includes('MEDICAL') || normalizedUploadCategory.includes('HEALTH') || normalizedUploadCategory.includes('SANTE');
     const needsDisciplineUploadGrant = normalizedUploadCategory.includes('DISCIPLIN');
     if ((needsHealthUploadGrant || needsDisciplineUploadGrant) && user.role !== 'DIRECTION') {
@@ -9708,7 +9708,7 @@ apiRouter.get('/documents/local/:filename', requireAuth, async (req: Authenticat
     const fileUrl = '/api/documents/local/' + encodeURIComponent(filename);
     const [schoolDoc] = await db.select().from(documents).where(and(eq(documents.organizationId, orgId), eq(documents.fileUrl, fileUrl))).limit(1);
     if (schoolDoc) {
-      const normalizedStoredCategory = String(schoolDoc.category ?? '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toUpperCase();
+      const normalizedStoredCategory = String(schoolDoc.category ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
       const needsHealthReadGrant = normalizedStoredCategory.includes('MEDICAL') || normalizedStoredCategory.includes('HEALTH') || normalizedStoredCategory.includes('SANTE');
       const needsDisciplineReadGrant = normalizedStoredCategory.includes('DISCIPLIN');
       if ((needsHealthReadGrant || needsDisciplineReadGrant) && user.role === 'PROFESSEUR') {
@@ -9786,7 +9786,7 @@ apiRouter.get('/documents/:id/download', requireAuth, requireDocumentDirectoryPe
     const restrictedCategory = isSensitiveDocumentCategory(doc.category);
     if (user.role === 'DIRECTION' && restrictedCategory) {
       const grants = await getActiveDirectionDocumentGrants(user.id, orgId);
-      const normalizedCategory = String(doc.category ?? '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toUpperCase();
+      const normalizedCategory = String(doc.category ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
       const needsHealthGrant = /(MEDICAL|HEALTH|SANTE)/.test(normalizedCategory);
       const needsDisciplineGrant = /DISCIPLIN/.test(normalizedCategory);
       const hasHealthGrant = grants.has('student.health.read') || grants.has('student.health.manage');
