@@ -17,7 +17,7 @@ import { type AuthenticatedRequest, requireAuth, requireRole, requireReauth, req
 import { logAudit } from './audit.ts';
 
 export const schoolOperationsRouter = Router();
-const directionOnly = [requireAuth, requireRole(['DIRECTION'])] as const;
+const notificationsManage = [requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('notifications.manage')] as const;
 const admissionsRead = [requireAuth, requireRole(['DIRECTION', 'ADMINISTRATION']), requireOperationalPermission('admissions.read')] as const;
 const admissionsManage = [requireAuth, requireRole(['DIRECTION', 'ADMINISTRATION']), requireOperationalPermission('admissions.manage')] as const;
 const libraryRead = [requireAuth, requireRole(['DIRECTION', 'SERVICES_SCOLAIRES']), requireOperationalPermission('library.read')] as const;
@@ -1686,14 +1686,14 @@ schoolOperationsRouter.put('/operations/notifications/preferences', requireAuth,
     return res.json({ saved: preferences.length });
   } catch (e) { return fail(res, e); }
 });
-schoolOperationsRouter.get('/operations/notifications/sent', ...directionOnly, async (req: AuthenticatedRequest, res) => {
+schoolOperationsRouter.get('/operations/notifications/sent', ...notificationsManage, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
     const rows = await db.select({ id: notifications.id, title: notifications.title, body: notifications.body, type: notifications.type, userId: notifications.userId, recipientName: users.fullName, recipientRole: users.role, isRead: notifications.isRead, createdAt: notifications.createdAt, readAt: notifications.readAt }).from(notifications).innerJoin(users, and(eq(users.id, notifications.userId), eq(users.organizationId, org))).where(eq(notifications.organizationId, org)).orderBy(desc(notifications.createdAt)).limit(200);
     return res.json(rows);
   } catch { return res.status(500).json({ error: 'Impossible de charger l’historique des envois.' }); }
 });
-schoolOperationsRouter.post('/operations/notifications', ...directionOnly, async (req: AuthenticatedRequest, res) => {
+schoolOperationsRouter.post('/operations/notifications', ...notificationsManage, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
     const b = req.body || {}, title = requiredText(b.title, 'Titre', 160), body = requiredText(b.body, 'Message', 2000), type = String(b.type || 'ANNOUNCEMENT');
