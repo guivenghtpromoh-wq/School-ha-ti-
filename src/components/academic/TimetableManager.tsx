@@ -170,7 +170,7 @@ export const TimetableManager: React.FC = () => {
                 </div>
                 {DAYS.map((day) => {
                   const [periodStart, periodEnd] = periodStr.split(' - ');
-                  const entry = schedule.find((s) =>
+                  const entries = schedule.filter((s) =>
                     Number(s.dayOfWeek) === DAYS.indexOf(day) + 1 &&
                     s.startTime === periodStart &&
                     s.endTime === periodEnd
@@ -180,14 +180,13 @@ export const TimetableManager: React.FC = () => {
                       key={day}
                       className="p-2.5 rounded-xl border border-dashed border-[#E8ECEA] min-h-[56px] flex flex-col justify-center items-center text-center hover:border-[#18A66A] transition bg-[#F7F8F7]/40"
                     >
-                      {entry ? (
-                        <div className="space-y-0.5">
+                      {entries.length ? entries.map((entry) => (
+                        <div key={entry.id} className="space-y-0.5 + not-first:border-t not-first:border-[#E8ECEA] not-first:pt-2">
                           <div className="font-bold text-[#0B3D2E]">{entry.subjectName}</div>
+                          {!canManage && <div className="text-[10px] font-semibold text-[#69736D]">{entry.className}</div>}
                           <div className="text-[10px] text-[#69736D]">{entry.teacherName || 'Enseignant non affecté'}{entry.room ? ' · ' + entry.room : ''}</div>
                         </div>
-                      ) : (
-                        <span className="text-[10px] text-[#69736D]/60">—</span>
-                      )}
+                      )) : <span className="text-[10px] text-[#69736D]/60">—</span>}
                     </div>
                   );
                 })}
@@ -206,7 +205,7 @@ export const TimetableManager: React.FC = () => {
               <span className="rounded-full bg-[#EAF7EF] px-2.5 py-1 text-[10px] font-semibold text-[#087C4B]">{dayEntries.length} cours</span>
             </header>
             <div className="divide-y divide-[#EDF0ED]">
-              {PERIODS.map((period) => {
+              {canManage ? PERIODS.map((period) => {
                 const periodStart = period.split(' - ')[0];
                 const entry = dayEntries.find((item) => item.startTime === periodStart);
                 return <div key={period} className="flex gap-3 px-4 py-3">
@@ -216,7 +215,16 @@ export const TimetableManager: React.FC = () => {
                   </div>
                   {entry && <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-[#F2C94C]" />}
                 </div>;
-              })}
+              }) : dayEntries.sort((a, b) => a.startTime.localeCompare(b.startTime)).map((entry) => (
+                <div key={entry.id} className="flex gap-3 px-4 py-3">
+                  <span className="w-24 shrink-0 pt-0.5 font-mono text-[10px] font-semibold text-[#78857D]">{entry.startTime}–{entry.endTime}</span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-[#173D2C]">{entry.subjectName}</p>
+                    <p className="mt-1 text-xs font-semibold text-[#69766F]">{entry.className}</p>
+                    <p className="mt-1 text-xs text-[#69766F]">{entry.teacherName || 'Enseignant non affecté'}{entry.room ? ' · ' + entry.room : ''}</p>
+                  </div>
+                </div>
+              ))}
             </div>
           </article>;
         })}
