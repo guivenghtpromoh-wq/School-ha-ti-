@@ -46,7 +46,7 @@ export const SchoolRequestModal: React.FC<SchoolRequestModalProps> = ({ isOpen, 
     e.preventDefault();
     setLoading(true);
     try {
-      await apiFetch('/public/school-request', {
+      await apiFetch('/school-requests', {
         method: 'POST',
         body: JSON.stringify(formData),
       });
