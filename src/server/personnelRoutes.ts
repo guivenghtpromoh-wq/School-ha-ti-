@@ -844,6 +844,33 @@ personnelRouter.get('/direction/permission-requests', requireAuth, requireRole([
   }
 });
 
+// Current active grants for the authenticated Director. Only permission codes are exposed.
+personnelRouter.get('/direction/permissions', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    if (!orgId) return res.status(403).json({ error: 'Identifiant d’établissement manquant.' });
+    const [profile] = await db.select({ id: personnel.id }).from(personnel).where(and(
+      eq(personnel.organizationId, orgId),
+      eq(personnel.userId, req.user!.id),
+      eq(personnel.status, 'ACTIVE'),
+    )).limit(1);
+    if (!profile) return res.json({ permissions: [] });
+
+    const grants = await db.select({ permission: personnelPermissions.permission })
+      .from(personnelPermissions)
+      .where(and(
+        eq(personnelPermissions.organizationId, orgId),
+        eq(personnelPermissions.personnelId, profile.id),
+        isNull(personnelPermissions.revokedAt),
+        or(isNull(personnelPermissions.expiresAt), gt(personnelPermissions.expiresAt, new Date())),
+      ));
+    return res.json({ permissions: Array.from(new Set(grants.map((grant) => grant.permission))) });
+  } catch (error) {
+    console.error('[DIRECTION_ACTIVE_PERMISSIONS] Failed:', error);
+    return res.status(500).json({ error: 'Impossible de charger les habilitations actives.' });
+  }
+});
+
 // Authorized school administration reviews requests; the requester cannot approve their own request.
 personnelRouter.get('/administration/direction-permission-requests', requireAuth, requireRole(['ADMINISTRATION']), async (req: AuthenticatedRequest, res: Response) => {
   try {
