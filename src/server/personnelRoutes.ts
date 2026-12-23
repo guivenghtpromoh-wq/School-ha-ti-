@@ -146,38 +146,51 @@ personnelRouter.get('/direction/personnel/:id', requireAuth, requireRole(['DIREC
     }
     const staff = staffList[0];
 
-    // Documents
-    const docs = await db
-      .select()
-      .from(personnelDocuments)
-      .where(and(eq(personnelDocuments.personnelId, id), eq(personnelDocuments.organizationId, orgId)))
-      .orderBy(desc(personnelDocuments.createdAt));
+    // Sensitive relations are returned only when the current Director has
+    // the corresponding active grant on their own personnel profile.
+    const [requesterProfile] = await db.select({ id: personnel.id }).from(personnel).where(and(
+      eq(personnel.organizationId, orgId),
+      eq(personnel.userId, req.user!.id),
+      eq(personnel.status, 'ACTIVE'),
+    )).limit(1);
+    const requesterGrants = requesterProfile
+      ? await db.select({ permission: personnelPermissions.permission }).from(personnelPermissions).where(and(
+          eq(personnelPermissions.organizationId, orgId),
+          eq(personnelPermissions.personnelId, requesterProfile.id),
+          isNull(personnelPermissions.revokedAt),
+          or(isNull(personnelPermissions.expiresAt), gt(personnelPermissions.expiresAt, new Date())),
+        ))
+      : [];
+    const hasGrant = (permission: string) => requesterGrants.some((grant) => grant.permission === permission);
 
+    const docs = hasGrant('personnel.documents.read')
+      ? await db.select().from(personnelDocuments)
+          .where(and(eq(personnelDocuments.personnelId, id), eq(personnelDocuments.organizationId, orgId)))
+          .orderBy(desc(personnelDocuments.createdAt))
+      : [];
     const safeDocs = docs.map((doc) => ({
       ...doc,
       fileUrl: '/api/personnel-documents/' + doc.id + '/download',
     }));
 
-    // History
-    const history = await db
-      .select({
-        id: personnelHistory.id,
-        action: personnelHistory.action,
-        details: personnelHistory.details,
-        createdAt: personnelHistory.createdAt,
-        performedByUserId: personnelHistory.performedByUserId,
-        authorName: users.fullName,
-      })
-      .from(personnelHistory)
-      .leftJoin(users, and(eq(users.id, personnelHistory.performedByUserId), eq(users.organizationId, orgId), eq(personnelHistory.organizationId, orgId)))
-      .where(and(eq(personnelHistory.personnelId, id), eq(personnelHistory.organizationId, orgId)))
-      .orderBy(desc(personnelHistory.createdAt));
+    const history = hasGrant('personnel.history.read')
+      ? await db.select({
+          id: personnelHistory.id,
+          action: personnelHistory.action,
+          details: personnelHistory.details,
+          createdAt: personnelHistory.createdAt,
+          performedByUserId: personnelHistory.performedByUserId,
+          authorName: users.fullName,
+        }).from(personnelHistory)
+          .leftJoin(users, and(eq(users.id, personnelHistory.performedByUserId), eq(users.organizationId, orgId), eq(personnelHistory.organizationId, orgId)))
+          .where(and(eq(personnelHistory.personnelId, id), eq(personnelHistory.organizationId, orgId)))
+          .orderBy(desc(personnelHistory.createdAt))
+      : [];
 
-    // Permissions
-    const perms = await db
-      .select()
-      .from(personnelPermissions)
-      .where(and(eq(personnelPermissions.personnelId, id), eq(personnelPermissions.organizationId, orgId)));
+    const perms = hasGrant('personnel.permissions.read')
+      ? await db.select().from(personnelPermissions)
+          .where(and(eq(personnelPermissions.personnelId, id), eq(personnelPermissions.organizationId, orgId)))
+      : [];
 
     // User account if active
     let linkedUser = null;
