@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { CalendarDays, Plus, Pencil, Trash2, Bell, LockKeyhole, Landmark, School, X } from 'lucide-react';
+import { Plus, Pencil, Trash2, LockKeyhole, Landmark, School, X } from 'lucide-react';
 import { apiFetch } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 
