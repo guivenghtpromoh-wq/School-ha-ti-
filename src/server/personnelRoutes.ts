@@ -934,6 +934,18 @@ personnelRouter.post('/administration/direction-permission-requests/:requestId/r
 
     const now = new Date();
     await db.transaction(async (tx: any) => {
+      const updatedRequest = await tx.update(personnelPermissionRequests).set({
+        status: 'REVOKED',
+        revokedByUserId: req.user!.id,
+        revokedAt: now,
+        updatedAt: now,
+      }).where(and(
+        eq(personnelPermissionRequests.id, permissionRequest.id),
+        eq(personnelPermissionRequests.organizationId, orgId),
+        eq(personnelPermissionRequests.status, 'APPROVED'),
+      )).returning({ id: personnelPermissionRequests.id });
+      if (!updatedRequest.length) throw new Error('REQUEST_ALREADY_REVOKED');
+
       const [grant] = permissionRequest.grantId
         ? await tx.select({ id: personnelPermissions.id }).from(personnelPermissions).where(and(
             eq(personnelPermissions.id, permissionRequest.grantId),
@@ -945,16 +957,6 @@ personnelRouter.post('/administration/direction-permission-requests/:requestId/r
         await tx.update(personnelPermissions).set({ revokedByUserId: req.user!.id, revokedAt: now })
           .where(and(eq(personnelPermissions.id, grant.id), eq(personnelPermissions.organizationId, orgId)));
       }
-      await tx.update(personnelPermissionRequests).set({
-        status: 'REVOKED',
-        revokedByUserId: req.user!.id,
-        revokedAt: now,
-        updatedAt: now,
-      }).where(and(
-        eq(personnelPermissionRequests.id, permissionRequest.id),
-        eq(personnelPermissionRequests.organizationId, orgId),
-        eq(personnelPermissionRequests.status, 'APPROVED'),
-      ));
       await tx.insert(personnelHistory).values({
         id: 'ph_' + crypto.randomUUID(),
         organizationId: orgId,
@@ -967,6 +969,9 @@ personnelRouter.post('/administration/direction-permission-requests/:requestId/r
     await logAudit({ organizationId: orgId, userId: req.user!.id, action: 'DIRECTION_PERMISSION_REVOKED', entity: 'PERSONNEL_PERMISSION_REQUEST', entityId: permissionRequest.id, details: `Révocation de ${permissionRequest.permission}.` });
     return res.json({ success: true, status: 'REVOKED' });
   } catch (error) {
+    if (error instanceof Error && error.message === 'REQUEST_ALREADY_REVOKED') {
+      return res.status(409).json({ error: 'Cette habilitation a déjà été révoquée.' });
+    }
     console.error('[ADMIN_DIRECTION_PERMISSION_REVOKE] Failed:', error);
     return res.status(500).json({ error: 'Impossible de révoquer cette habilitation.' });
   }
