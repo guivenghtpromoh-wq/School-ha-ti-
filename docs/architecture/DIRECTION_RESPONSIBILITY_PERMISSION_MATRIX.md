@@ -176,3 +176,16 @@ Le répertoire du personnel est disponible en lecture de supervision. Les relati
 Les routes de consultation, téléchargement et téléversement correspondantes vérifient ces permissions côté serveur. Le Directeur peut demander les habilitations concernées, mais elles ne sont pas incluses dans son accès initial.
 
 Les annonces scolaires suivent aussi cette séparation : consulter les annonces envoyées et en publier exige désormais `notifications.manage`. La Direction conserve la consultation des données scolaires de supervision, sans obtenir automatiquement le droit d’envoyer des annonces.
+
+## 13. Interface et navigation selon les habilitations
+
+L’interface Direction est maintenant raccordée aux droits actifs :
+
+- Le Directeur voit par défaut les dossiers des élèves, les parents/tuteurs et les documents scolaires en consultation ; les actions d’écriture sont masquées sans permission de gestion.
+- L’espace Personnel reste disponible pour la supervision et la gestion des membres du personnel.
+- Les modules opérationnels, financiers, RH et pédagogiques apparaissent dans la navigation après attribution de leur permission de lecture.
+- Les contrôles de création, modification, saisie et publication sont conditionnés par les permissions de gestion correspondantes.
+- Les permissions expirées ou révoquées ne sont plus renvoyées par l’API utilisée par les interfaces.
+- Après changement d’habilitation, la navigation recharge les droits lorsque l’utilisateur change d’espace.
+
+L’Administration dispose de l’écran de revue des demandes ; la Direction dispose de l’écran de demande et de suivi.
