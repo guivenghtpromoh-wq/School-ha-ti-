@@ -724,7 +724,7 @@ platformRouter.post('/public/student-admission-requests', publicAdmissionLimiter
     )).limit(1);
     if (!schoolClass) return res.status(400).json({ error: 'La classe sélectionnée ne correspond pas à cet établissement.' });
 
-    const trackingCode = 'SH-' + crypto.randomBytes(5).toString('hex').toUpperCase();
+    const trackingCode = 'SH-' + crypto.randomBytes(12).toString('hex').toUpperCase();
     const requestId = 'adm_' + crypto.randomUUID();
     await db.transaction(async (tx: any) => {
       // Serialize requests for the same class so simultaneous submissions cannot overbook capacity.
@@ -785,7 +785,7 @@ platformRouter.post('/public/student-admission-requests', publicAdmissionLimiter
 platformRouter.get('/public/student-admission-requests/:trackingCode', publicAdmissionStatusLimiter, async (req, res: Response) => {
   try {
     const code = String(req.params.trackingCode || '').trim().toUpperCase();
-    if (!/^SH-[A-F0-9]{10}$/.test(code)) return res.status(400).json({ error: 'Code de suivi invalide.' });
+    if (!/^SH-[A-F0-9]{24}$/.test(code)) return res.status(400).json({ error: 'Code de suivi invalide.' });
     const [request] = await db.select({
       status: studentAdmissionRequests.status,
       createdAt: studentAdmissionRequests.createdAt,
