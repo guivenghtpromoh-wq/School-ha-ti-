@@ -43,7 +43,7 @@ export const StudentsManager: React.FC = () => {
   const [permissions, setPermissions] = useState<string[]>([]);
   const [permissionsLoaded, setPermissionsLoaded] = useState(false);
   const canReadStudents = user?.role === 'DIRECTION' || permissions.includes('students.read');
-  const canManageStudents = user?.role === 'DIRECTION' || permissions.includes('students.manage');
+  const canManageStudents = permissions.includes('students.manage');
   const [students, setStudents] = useState<Student[]>([]);
   const [classes, setClasses] = useState<SchoolClass[]>([]);
   const [loading, setLoading] = useState(false);
