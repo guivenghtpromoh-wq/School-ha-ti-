@@ -17,7 +17,17 @@ const CompetencyFrameworkManager: React.FC = () => {
   const { user } = useAuth();
   const { language } = useLanguage();
   const ht = language === 'ht';
-  const direction = user?.role === 'DIRECTION';
+  const [permissions, setPermissions] = useState<string[]>([]);
+  const direction = user?.role === 'DIRECTION' && permissions.includes('academic.competencies.manage');
+
+  useEffect(() => {
+    if (user?.role !== 'DIRECTION') return;
+    let cancelled = false;
+    apiFetch<{ permissions: string[] }>('/auth/permissions')
+      .then((data) => { if (!cancelled) setPermissions(Array.isArray(data.permissions) ? data.permissions : []); })
+      .catch(() => { if (!cancelled) setPermissions([]); });
+    return () => { cancelled = true; };
+  }, [user?.role]);
   const [frameworks, setFrameworks] = useState<Framework[]>([]);
   const [selectedId, setSelectedId] = useState('');
   const [framework, setFramework] = useState<Framework | null>(null);
