@@ -126,18 +126,22 @@ Cependant, l’ouverture et la clôture de caisse exigent aussi `finance.cash.ma
 **Backend :** `src/server/schoolFeatureRoutes.ts`  
 Les routes de lecture, création, modification et archivage des dossiers utilisent toutes `directionOnly`.
 
-Le catalogue contient notamment :
-- planification pédagogique ;
-- laboratoire numérique ;
-- concours et olympiades ;
-- portfolio académique ;
-- événements scolaires ;
-- registre des visiteurs ;
-- clubs et activités ;
-- orientation professionnelle ;
-- bourses scolaires ;
-- formation du personnel ;
-- liens vers des modules opérationnels déjà existants.
+Le catalogue contient exactement ces 15 modules :
+1. Planification pédagogique ;
+2. Devoirs et travaux scolaires ;
+3. Laboratoire numérique ;
+4. Concours et olympiades ;
+5. Portfolio académique ;
+6. Maintenance des infrastructures ;
+7. Stocks et fournitures ;
+8. Transport scolaire ;
+9. Cantine scolaire ;
+10. Événements scolaires ;
+11. Registre des visiteurs ;
+12. Clubs et activités extrascolaires ;
+13. Orientation professionnelle ;
+14. Bourses scolaires ;
+15. Formation du personnel.
 
 **Frontend :** ces modules sont ajoutés au menu Direction dans `DashboardLayout.tsx`.
 
