@@ -249,7 +249,7 @@ export const GradesManager: React.FC = () => {
       PUBLISHED: 'LOCKED',
     };
     const targetStatus = transitions[selectedAssessment.status];
-    if (!targetStatus || !canManageAssessments && user?.role === 'DIRECTION' || (user?.role === 'PROFESSEUR' && selectedAssessment.status !== 'DRAFT')) return;
+    if (!targetStatus || (user?.role === 'DIRECTION' && !canManageAssessments) || (user?.role === 'PROFESSEUR' && selectedAssessment.status !== 'DRAFT')) return;
     try {
       await apiFetch(`/assessments/${encodeURIComponent(selectedAssessment.id)}/status`, {
         method: 'PATCH',
@@ -276,9 +276,9 @@ export const GradesManager: React.FC = () => {
           <h2 className="mt-1 text-2xl font-bold">Carnet de notes</h2>
           <p className="mt-1 text-sm text-white/80">Les notes sont rattachées à une évaluation, une classe, une matière et une période scolaire.</p>
         </div>
-        <button type="button" onClick={() => setShowCreateForm(value => !value)} className="min-h-11 rounded-lg border border-white/40 px-4 py-2 text-sm font-semibold hover:bg-white/10">
+        {canManageAssessments && <button type="button" onClick={() => setShowCreateForm(value => !value)} className="min-h-11 rounded-lg border border-white/40 px-4 py-2 text-sm font-semibold hover:bg-white/10">
           {showCreateForm ? 'Fermer' : 'Créer une évaluation'}
-        </button>
+        </button>}
       </header>
 
       {showCreateForm && canManageAssessments && (
