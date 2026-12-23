@@ -872,7 +872,7 @@ personnelRouter.post('/administration/direction-permission-requests/:requestId/d
     const expiresAt = decision === 'APPROVED' ? new Date(now.getTime() + expiresInDays * 24 * 60 * 60 * 1000) : null;
     const grantId = decision === 'APPROVED' ? 'ppm_' + crypto.randomUUID() : null;
     await db.transaction(async (tx: any) => {
-      await tx.update(personnelPermissionRequests).set({
+      const updatedRequest = await tx.update(personnelPermissionRequests).set({
         status: decision,
         decidedByUserId: req.user!.id,
         decisionReason,
@@ -912,6 +912,9 @@ personnelRouter.post('/administration/direction-permission-requests/:requestId/d
     await logAudit({ organizationId: orgId, userId: req.user!.id, action: `DIRECTION_PERMISSION_${decision}`, entity: 'PERSONNEL_PERMISSION_REQUEST', entityId: permissionRequest.id, details: `Décision ${decision} pour ${permissionRequest.permission}.` });
     return res.json({ success: true, status: decision, expiresAt });
   } catch (error) {
+    if (error instanceof Error && error.message === 'REQUEST_ALREADY_DECIDED') {
+      return res.status(409).json({ error: 'Cette demande a déjà été traitée.' });
+    }
     console.error('[ADMIN_DIRECTION_PERMISSION_DECISION] Failed:', error);
     return res.status(500).json({ error: 'Impossible d’enregistrer la décision.' });
   }
