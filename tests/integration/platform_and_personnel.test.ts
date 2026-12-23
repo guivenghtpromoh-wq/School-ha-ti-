@@ -349,78 +349,40 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     expect(reuseRes.body.error).toContain('déjà été utilisé');
   });
 
-  it('6. Direction can manage personnel: create teacher, configure permissions, and generate staff invitation', async () => {
-    // Create new personnel (Teacher)
+  it('6. Direction cannot perform HR mutations without explicit personnel grants', async () => {
+    const before = await db.select({ id: personnel.id }).from(personnel)
+      .where(eq(personnel.organizationId, approvedOrgId));
     const createStaffRes = await request(app)
       .post('/api/direction/personnel')
       .set('Authorization', `Bearer ${directionSessionToken}`)
       .send({
-        matricule: 'ENS-MATH-01',
+        matricule: 'ENS-MATH-DENIED',
         firstName: 'Pierre',
         lastName: 'Casimir',
         gender: 'M',
-        email: 'p.casimir@sainterose.edu.ht',
+        email: 'p.casimir.denied@sainterose.edu.ht',
         phone: '+50938880011',
         functionTitle: 'Professeur',
         departmentName: 'Pédagogie',
         contractType: 'CDI',
-        salary: '45000.00',
-        specialty: 'Mathématiques & Physique',
+        specialty: 'Mathématiques',
       });
+    expect(createStaffRes.status).toBe(403);
 
-    expect(createStaffRes.status).toBe(201);
-    expect(createStaffRes.body.success).toBe(true);
-    const personnelId = createStaffRes.body.personnelId;
-
-    // Verify personnel detail
-    const detailRes = await request(app)
-      .get(`/api/direction/personnel/${personnelId}`)
-      .set('Authorization', `Bearer ${directionSessionToken}`);
-
-    expect(detailRes.status).toBe(200);
-    expect(detailRes.body.personnel.matricule).toBe('ENS-MATH-01');
-    expect(detailRes.body.teacher).toBeDefined();
-
-    // Assign functional permissions
-    const permRes = await request(app)
-      .post('/api/direction/permission-requests')
-      .set('Authorization', `Bearer ${directionSessionToken}`)
-      .send({
-        permission: 'academic.grades.manage',
-        reason: 'L’établissement ne dispose pas de personnel administratif suffisant.',
-      });
-
-    expect(permRes.status).toBe(201);
-    expect(permRes.body.success).toBe(true);
-    expect(permRes.body.status).toBe('PENDING');
-
-    const pendingRequests = await request(app)
-      .get('/api/direction/permission-requests')
-      .set('Authorization', `Bearer ${directionSessionToken}`);
-    expect(pendingRequests.status).toBe(200);
-    expect(pendingRequests.body.some((item: any) => item.id === permRes.body.requestId && item.status === 'PENDING')).toBe(true);
-
-    // Generate single-use invitation for the staff member
     const inviteRes = await request(app)
-      .post(`/api/direction/personnel/${personnelId}/invitation`)
+      .post('/api/direction/personnel/' + directionPersonnelId + '/invitation')
       .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(inviteRes.status).toBe(403);
 
-    expect(inviteRes.status).toBe(200);
-    expect(inviteRes.body.invitation).toBeDefined();
-    expect(inviteRes.body.invitation.rawCode).toMatch(/^PERS-/);
-
-    // Suspend personnel
     const suspendRes = await request(app)
-      .post(`/api/direction/personnel/${personnelId}/suspend`)
+      .post('/api/direction/personnel/' + directionPersonnelId + '/suspend')
       .set('Authorization', `Bearer ${directionSessionToken}`)
-      .send({ reason: 'Congé prolongé' });
+      .send({ reason: 'Test sans habilitation' });
+    expect(suspendRes.status).toBe(403);
 
-    expect(suspendRes.status).toBe(200);
-
-    const suspendedDetail = await db.select().from(personnel).where(eq(personnel.id, personnelId));
-    expect(suspendedDetail[0].status).toBe('SUSPENDED');
-    const revokedInvitations = await db.select().from(activationCodes).where(eq(activationCodes.targetIdentifier, 'ENS-MATH-01'));
-    expect(revokedInvitations.some((code) => code.isRevoked && !code.isUsed)).toBe(true);
+    const after = await db.select({ id: personnel.id }).from(personnel)
+      .where(eq(personnel.organizationId, approvedOrgId));
+    expect(after.length).toBe(before.length);
   });
   it('7. Platform Admin can suspend and reactivate a school account only after reauthentication', async () => {
     const suspended = await request(app)
