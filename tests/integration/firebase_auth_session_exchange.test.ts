@@ -459,10 +459,18 @@ describe('Firebase session exchange security', () => {
     await db.delete(platformIdentities).where(eq(platformIdentities.userId, platformUserId));
     const testPersonnel = await db.select({ id: personnel.id }).from(personnel).where(inArray(personnel.userId, testUserIds));
     const testPersonnelIds = testPersonnel.map((record) => record.id);
-    if (testPersonnelIds.length) {
-      await db.delete(personnelPermissionRequests).where(inArray(personnelPermissionRequests.personnelId, testPersonnelIds));
-      await db.delete(personnelPermissions).where(inArray(personnelPermissions.personnelId, testPersonnelIds));
-      await db.delete(personnel).where(inArray(personnel.id, testPersonnelIds));
+    // The activation flow may provision a Director profile even when its
+    // generated account ID is not part of the fixed fixture list.
+    const organizationPersonnel = await db.select({ id: personnel.id }).from(personnel)
+      .where(eq(personnel.organizationId, organizationId));
+    const allTestPersonnelIds = Array.from(new Set([
+      ...testPersonnelIds,
+      ...organizationPersonnel.map((record) => record.id),
+    ]));
+    if (allTestPersonnelIds.length) {
+      await db.delete(personnelPermissionRequests).where(inArray(personnelPermissionRequests.personnelId, allTestPersonnelIds));
+      await db.delete(personnelPermissions).where(inArray(personnelPermissions.personnelId, allTestPersonnelIds));
+      await db.delete(personnel).where(inArray(personnel.id, allTestPersonnelIds));
     }
     await db.delete(users).where(inArray(users.id, testUserIds));
     await db.delete(activationCodes).where(eq(activationCodes.organizationId, organizationId));
