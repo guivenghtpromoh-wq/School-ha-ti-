@@ -475,6 +475,22 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
 
     await db.insert(personnelPermissions).values({
       id: 'ppm_' + crypto.randomUUID(), organizationId: approvedOrgId,
+      personnelId: directionPersonnelId, permission: 'documents.manage', grantedByUserId: directionUser.id,
+    });
+    const deniedSensitiveUpload = await request(app)
+      .post('/api/documents')
+      .set('Authorization', `Bearer ${directionSessionToken}`)
+      .send({
+        title: 'Téléversement médical non autorisé',
+        category: 'MEDICAL',
+        fileData: Buffer.from('%PDF-1.4\\nTest\\n%%EOF').toString('base64'),
+        fileName: 'medical-test.pdf',
+        mimeType: 'application/pdf',
+      });
+    expect(deniedSensitiveUpload.status).toBe(403);
+
+    await db.insert(personnelPermissions).values({
+      id: 'ppm_' + crypto.randomUUID(), organizationId: approvedOrgId,
       personnelId: directionPersonnelId, permission: 'student.health.read', grantedByUserId: directionUser.id,
     });
     const documentsWithHealthGrant = await request(app)
