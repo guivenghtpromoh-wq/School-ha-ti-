@@ -1590,7 +1590,7 @@ apiRouter.get('/classes', requireAuth, async (req: AuthenticatedRequest, res: Re
     const search = typeof req.query.search === 'string' ? req.query.search.trim().toLowerCase() : '';
     const level = typeof req.query.level === 'string' ? req.query.level.trim() : '';
 
-    const allowedClassReaderRoles = ['DIRECTION', 'PROFESSEUR', 'ELEVE', 'PARENT'];
+    const allowedClassReaderRoles = ['DIRECTION', 'ADMINISTRATION', 'COMPTABILITE', 'RH', 'SERVICES_SCOLAIRES', 'PROFESSEUR', 'ELEVE', 'PARENT'];
     if (!allowedClassReaderRoles.includes(req.user!.role)) {
       return res.status(403).json({ error: 'Accès non autorisé à la liste des classes.' });
     }
@@ -1835,7 +1835,7 @@ apiRouter.get('/teachers', requireAuth, async (req: AuthenticatedRequest, res: R
       conditions.push(eq(teachers.specialty, specialty));
     }
 
-    if (!['DIRECTION', 'PROFESSEUR', 'ELEVE', 'PARENT'].includes(userRole)) {
+    if (!['DIRECTION', 'ADMINISTRATION', 'COMPTABILITE', 'RH', 'SERVICES_SCOLAIRES', 'PROFESSEUR', 'ELEVE', 'PARENT'].includes(userRole)) {
       return res.status(403).json({ error: 'Accès non autorisé à l’annuaire des enseignants.' });
     }
 
@@ -1978,7 +1978,7 @@ apiRouter.get('/teachers/:id', requireAuth, async (req: AuthenticatedRequest, re
       return res.status(403).json({ error: 'Accès interdit aux enseignants d’un autre établissement.' });
     }
 
-    if (!['DIRECTION', 'PROFESSEUR', 'ELEVE', 'PARENT'].includes(userRole)) {
+    if (!['DIRECTION', 'ADMINISTRATION', 'COMPTABILITE', 'RH', 'SERVICES_SCOLAIRES', 'PROFESSEUR', 'ELEVE', 'PARENT'].includes(userRole)) {
       return res.status(403).json({ error: 'Accès non autorisé à cette fiche enseignant.' });
     }
 
