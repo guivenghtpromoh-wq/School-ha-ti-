@@ -552,6 +552,12 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     const [adminDbUser] = await db.select().from(users).where(eq(users.id, adminId)).limit(1);
     const adminSessionToken = await createSession({ ...adminDbUser, scope: 'SCHOOL', platformIdentityId: null } as any);
 
+    const redundantReadRequest = await request(app)
+      .post('/api/direction/permission-requests')
+      .set('Authorization', `Bearer ${directionSessionToken}`)
+      .send({ permission: 'documents.read', reason: 'La lecture des documents est déjà comprise dans le socle standard.' });
+    expect(redundantReadRequest.status).toBe(400);
+
     // A reviewer cannot approve a request submitted by their own account.
     const selfApprovalRequestId = 'ppr_' + crypto.randomUUID();
     await db.insert(personnelPermissionRequests).values({
