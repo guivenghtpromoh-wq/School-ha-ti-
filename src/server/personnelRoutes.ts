@@ -697,6 +697,7 @@ export const DIRECTOR_REQUESTABLE_PERMISSIONS = new Set(
     'personnel.archive',
     'personnel.permissions.manage',
     'personnel.invitations.manage',
+    'documents.read',
   ].includes(permission)),
 );
 
