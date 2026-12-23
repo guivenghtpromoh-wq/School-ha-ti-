@@ -14,6 +14,7 @@ describe('Virtual classroom sessions and attendance', () => {
   let app: any;
   const orgId = 'org_virtual_class_test';
   const directionId = 'usr_virtual_direction';
+  const unprivilegedDirectionId = 'usr_virtual_direction_unprivileged';
   const studentUserId = 'usr_virtual_student';
   const outsiderUserId = 'usr_virtual_outsider';
   const classId = 'cls_virtual_test';
@@ -25,6 +26,7 @@ describe('Virtual classroom sessions and attendance', () => {
   const outsiderStudentId = 'std_virtual_outsider';
   const csrf = 'virtual_class_csrf_test_token';
   let directionToken: string;
+  let unprivilegedDirectionToken: string;
   let studentToken: string;
   let outsiderToken: string;
   let sessionId = '';
@@ -44,6 +46,11 @@ describe('Virtual classroom sessions and attendance', () => {
         role: 'DIRECTION', fullName: 'Direction Test Virtuel', phone: '', isActive: true,
       },
       {
+        id: unprivilegedDirectionId, organizationId: orgId, institutionalId: 'DIR-VCLASS-NOGRANT',
+        email: 'direction.unprivileged.virtual.test@example.invalid', passwordHash: 'not-used',
+        role: 'DIRECTION', fullName: 'Direction Sans Habilitation', phone: '', isActive: true,
+      },
+      {
         id: studentUserId, organizationId: orgId, institutionalId: 'ELV-VCLASS-TEST',
         email: 'student.virtual.test@example.invalid', passwordHash: 'not-used',
         role: 'ELEVE', fullName: 'Élève Test Virtuel', phone: '', isActive: true,
@@ -56,6 +63,12 @@ describe('Virtual classroom sessions and attendance', () => {
     ]).onConflictDoNothing();
 
     await seedDirectionPersonnelPermissions(orgId, directionId, ['academic.courses.manage', 'academic.attendance.take']);
+    await seedDirectionPersonnelPermissions(orgId, unprivilegedDirectionId, []);
+    unprivilegedDirectionToken = await createSession({
+      id: unprivilegedDirectionId, organizationId: orgId, institutionalId: 'DIR-VCLASS-NOGRANT',
+      email: 'direction.unprivileged.virtual.test@example.invalid', role: 'DIRECTION',
+      fullName: 'Direction Sans Habilitation', phone: '', isActive: true,
+    } as any);
     directionToken = await createSession({
       id: directionId, organizationId: orgId, institutionalId: 'DIR-VCLASS-TEST',
       email: 'direction.virtual.test@example.invalid', role: 'DIRECTION',
@@ -166,6 +179,20 @@ describe('Virtual classroom sessions and attendance', () => {
       .send({ status: 'PRESENT' });
     expect(restorePresent.status).toBe(200);
     expect(restorePresent.body.status).toBe('PRESENT');
+  });
+
+  it('denies a Director without an active course grant from joining or leaving a virtual class', async () => {
+    const deniedJoin = await request(app)
+      .post('/api/courses/' + courseId + '/virtual-sessions/' + sessionId + '/join')
+      .set('Cookie', [`sh_session=${unprivilegedDirectionToken}`, `sh_csrf=${csrf}`])
+      .set('x-csrf-token', csrf);
+    expect(deniedJoin.status).toBe(403);
+
+    const deniedLeave = await request(app)
+      .post('/api/courses/' + courseId + '/virtual-sessions/' + sessionId + '/leave')
+      .set('Cookie', [`sh_session=${unprivilegedDirectionToken}`, `sh_csrf=${csrf}`])
+      .set('x-csrf-token', csrf);
+    expect(deniedLeave.status).toBe(403);
   });
 
   it('denies a student from another class access to the course virtual room and attendance APIs', async () => {
