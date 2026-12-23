@@ -348,14 +348,22 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
 
     // Assign functional permissions
     const permRes = await request(app)
-       .post(`/api/direction/personnel/${directionPersonnelId}/permissions`)
+      .post('/api/direction/permission-requests')
       .set('Authorization', `Bearer ${directionSessionToken}`)
       .send({
-        permissions: ['academic.grades.manage', 'academic.attendance.take'],
+        permission: 'academic.grades.manage',
+        reason: 'L’établissement ne dispose pas de personnel administratif suffisant.',
       });
 
-    expect(permRes.status).toBe(200);
+    expect(permRes.status).toBe(201);
     expect(permRes.body.success).toBe(true);
+    expect(permRes.body.status).toBe('PENDING');
+
+    const pendingRequests = await request(app)
+      .get('/api/direction/permission-requests')
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(pendingRequests.status).toBe(200);
+    expect(pendingRequests.body.some((item: any) => item.id === permRes.body.requestId && item.status === 'PENDING')).toBe(true);
 
     // Generate single-use invitation for the staff member
     const inviteRes = await request(app)
