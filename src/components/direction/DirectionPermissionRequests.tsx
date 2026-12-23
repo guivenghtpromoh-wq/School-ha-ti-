@@ -147,6 +147,7 @@ const DirectionPermissionRequests: React.FC<{ mode: Mode }> = ({ mode }) => {
   const { language } = useLanguage();
   const isKreyol = language === 'ht';
   const [requests, setRequests] = useState<PermissionRequest[]>([]);
+  const [activePermissions, setActivePermissions] = useState<string[]>([]);
   const [permission, setPermission] = useState<string>('students.manage');
   const [reason, setReason] = useState('');
   const [decisionReasons, setDecisionReasons] = useState<Record<string, string>>({});
@@ -161,10 +162,18 @@ const DirectionPermissionRequests: React.FC<{ mode: Mode }> = ({ mode }) => {
     setLoading(true);
     setError('');
     try {
-      const data = mode === 'request'
-        ? await apiFetch<PermissionRequest[]>('/direction/permission-requests')
-        : await apiFetch<PermissionRequest[]>('/administration/direction-permission-requests');
-      setRequests(Array.isArray(data) ? data : []);
+      if (mode === 'request') {
+        const [data, active] = await Promise.all([
+          apiFetch<PermissionRequest[]>('/direction/permission-requests'),
+          apiFetch<{ permissions: string[] }>('/direction/permissions'),
+        ]);
+        setRequests(Array.isArray(data) ? data : []);
+        setActivePermissions(Array.isArray(active.permissions) ? active.permissions : []);
+      } else {
+        const data = await apiFetch<PermissionRequest[]>('/administration/direction-permission-requests');
+        setRequests(Array.isArray(data) ? data : []);
+        setActivePermissions([]);
+      }
     } catch (err: any) {
       setError(err?.message || (isKreyol ? 'Done yo pa ka chaje.' : 'Impossible de charger les demandes.'));
     } finally {
@@ -274,6 +283,23 @@ const DirectionPermissionRequests: React.FC<{ mode: Mode }> = ({ mode }) => {
 
       {error && <p role="alert" className="rounded-md border border-red-500/30 bg-red-500/5 px-3 py-2 text-sm text-red-700 dark:text-red-300">{error}</p>}
       {notice && <p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">{notice}</p>}
+
+      {mode === 'request' && (
+        <section className="space-y-3 rounded-xl border border-[var(--border)] p-4">
+          <div>
+            <h2 className="text-base font-semibold text-[var(--text-primary)]">{isKreyol ? 'Otorizasyon aktif' : 'Habilitations actives'}</h2>
+            <p className="mt-1 text-sm text-[var(--text-secondary)]">{isKreyol ? 'Aksè sa yo deja valide pa Administrasyon.' : 'Ces accès ont été explicitement approuvés par l’Administration.'}</p>
+          </div>
+          {activePermissions.length === 0
+            ? <p className="text-sm text-[var(--text-secondary)]">{isKreyol ? 'Pa gen lòt otorizasyon aktif.' : 'Aucune habilitation supplémentaire active.'}</p>
+            : <ul className="grid gap-2 sm:grid-cols-2">{activePermissions.map(value => (
+                <li key={value} className="flex items-center gap-2 rounded-lg bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text-primary)]">
+                  <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-emerald-600" />
+                  <span>{permissionLabel(value)}</span>
+                </li>
+              ))}</ul>}
+        </section>
+      )}
 
       {mode === 'request' && (
         <div className="grid gap-4 rounded-xl border border-[var(--border)] p-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
