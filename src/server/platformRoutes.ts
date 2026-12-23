@@ -745,14 +745,6 @@ platformRouter.post('/public/student-admission-requests', publicAdmissionLimiter
       status: 'PENDING',
     });
 
-    await logAudit({
-      organizationId: data.organizationId,
-      userId: null,
-      action: 'PUBLIC_STUDENT_ADMISSION_REQUEST_CREATED',
-      entity: 'STUDENT_ADMISSION_REQUEST',
-      entityId: requestId,
-      details: 'Une demande publique de préinscription a été transmise à l’établissement.',
-    });
     return res.status(201).json({
       trackingCode,
       message: 'Votre demande a été transmise à l’établissement. L’inscription ne sera définitive qu’après vérification et finalisation auprès de l’école.',
