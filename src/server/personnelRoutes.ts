@@ -21,6 +21,8 @@ import {
   type AuthenticatedRequest,
   requireAuth,
   requireRole,
+  requireOperationalPermission,
+  requirePersonnelPermission,
   generateActivationCode,
 } from './auth.ts';
 import { logAudit } from './audit.ts';
@@ -70,7 +72,7 @@ const personnelUpdateSchema = z.object({
 // ============================================================
 
 // List personnel of organization
-personnelRouter.get(['/direction/personnel', '/personnel'], requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+personnelRouter.get(['/direction/personnel', '/personnel'], requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('personnel.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const { department, functionTitle, status, search } = req.query as Record<string, string>;
@@ -128,7 +130,7 @@ personnelRouter.get(['/direction/personnel', '/personnel'], requireAuth, require
 });
 
 // Get single personnel detail with full relations (documents, history, permissions, user status)
-personnelRouter.get('/direction/personnel/:id', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+personnelRouter.get('/direction/personnel/:id', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('personnel.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const id = req.params.id;
@@ -597,7 +599,7 @@ personnelRouter.post('/direction/personnel/:id/link-account', requireAuth, requi
 // ============================================================
 // 2. PERMISSIONS MANAGEMENT
 // ============================================================
-personnelRouter.get('/direction/personnel/:id/permissions', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+personnelRouter.get('/direction/personnel/:id/permissions', requireAuth, requireRole(['DIRECTION']), requirePersonnelPermission('personnel.permissions.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const id = req.params.id;
@@ -988,7 +990,7 @@ personnelRouter.post('/administration/direction-permission-requests/:requestId/r
 // ============================================================
 // 3. DOCUMENTS MANAGEMENT (Contracts, Diplomas, ID, CV, etc.)
 // ============================================================
-personnelRouter.get('/direction/personnel/:id/documents', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+personnelRouter.get('/direction/personnel/:id/documents', requireAuth, requireRole(['DIRECTION']), requirePersonnelPermission('personnel.documents.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const id = req.params.id;
@@ -1009,7 +1011,7 @@ personnelRouter.get('/direction/personnel/:id/documents', requireAuth, requireRo
 });
 
 // Private download route: resolve the document through its same-tenant personnel record.
-personnelRouter.get('/personnel-documents/:id/download', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+personnelRouter.get('/personnel-documents/:id/download', requireAuth, requireRole(['DIRECTION']), requirePersonnelPermission('personnel.documents.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     if (!orgId) return res.status(403).json({ error: 'Identifiant d’établissement manquant.' });
@@ -1071,7 +1073,7 @@ personnelRouter.get('/personnel-documents/:id/download', requireAuth, requireRol
   }
 });
 
-personnelRouter.post('/direction/personnel/:id/documents', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+personnelRouter.post('/direction/personnel/:id/documents', requireAuth, requireRole(['DIRECTION']), requirePersonnelPermission('personnel.documents.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const id = req.params.id;
@@ -1177,7 +1179,7 @@ personnelRouter.post('/direction/personnel/:id/documents', requireAuth, requireR
 // ============================================================
 // 4. HISTORY (Audit & tracking)
 // ============================================================
-personnelRouter.get('/direction/personnel/:id/history', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+personnelRouter.get('/direction/personnel/:id/history', requireAuth, requireRole(['DIRECTION']), requirePersonnelPermission('personnel.history.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const id = req.params.id;
