@@ -613,6 +613,8 @@ personnelRouter.get('/direction/personnel/:id/permissions', requireAuth, require
 });
 
 export const ALLOWED_PERSONNEL_PERMISSIONS = new Set([
+  'student.support.read',
+  'student.support.manage',
   'personnel.read',
   'personnel.create',
   'personnel.update',
