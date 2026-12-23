@@ -145,7 +145,9 @@ Le catalogue contient exactement ces 15 modules :
 
 **Frontend :** ces modules sont ajoutés au menu Direction dans `DashboardLayout.tsx`.
 
-**Conséquence :** des activités pédagogiques, communautaires, de services et de ressources humaines sont regroupées sous un seul rôle. Elles doivent être attribuées aux fonctions responsables, avec des droits distincts de lecture, création, modification, validation et archivage.
+Le catalogue comporte 15 entrées : 10 modules avec des dossiers génériques et 5 raccourcis vers des écrans existants (devoirs, maintenance, inventaire, transport et cantine). Les routes du catalogue et de ses dossiers sont toutes Direction-only. En revanche, les cinq écrans existants disposent de leurs propres routes et de leurs propres règles : par exemple les devoirs sont aussi accessibles aux professeurs, et les opérations peuvent être accessibles aux Services scolaires avec des permissions.
+
+**Conséquence :** le catalogue de 15 modules est bien réservé à Direction, mais cela ne signifie pas que les 15 fonctions métier sont toutes bloquées pour les autres rôles. Le menu Direction affiche 10 raccourcis `FEATURE_*` et 9 raccourcis `OPERATION_*`, tandis que plusieurs autres rôles ne voient qu’un seul accès général « Opérations ». Il faut rendre les modules visibles dans les bons espaces et leur attribuer des actions adaptées, sans dupliquer les écrans ni les données. Les activités pédagogiques, communautaires, de services et RH ne doivent pas être regroupées sous un seul rôle.
 
 ### P1 — La Direction peut créer et rédiger des suivis pédagogiques individuels
 
