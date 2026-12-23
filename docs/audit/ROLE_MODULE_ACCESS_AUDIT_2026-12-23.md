@@ -48,7 +48,7 @@ L’interface appelle notamment :
 - `POST /platform-admin/school-requests/:id/approve`
 - `POST /platform-admin/school-requests/:id/reject`
 
-Aucun alias correspondant aux chemins `/platform/school-requests` n’a été trouvé.
+Aucun alias correspondant aux chemins `/platform/school-requests` n’a été trouvé. De plus, le chargement de la liste dans `PlatformAdminLayout.tsx` utilise `.catch(() => [])` : l’erreur de route est masquée et l’écran peut simplement afficher une liste vide. Les actions d’approbation et de rejet utilisent elles aussi le mauvais préfixe.
 
 **Conséquence :** le parcours est incohérent à ses deux extrémités : la soumission publique utilise un mauvais chemin, puis l’interface d’administration utilise elle aussi des chemins différents de ceux du backend. Les tests existants vérifient les chemins backend `/platform-admin/...`, pas les appels du composant.
 
