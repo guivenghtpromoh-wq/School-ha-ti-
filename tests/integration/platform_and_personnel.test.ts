@@ -508,6 +508,17 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
       .set('Authorization', `Bearer ${directionSessionToken}`);
     expect(deniedFinance.status).toBe(403);
 
+    const deniedNoticeSend = await request(app)
+      .post('/api/operations/notifications')
+      .set('Authorization', `Bearer ${directionSessionToken}`)
+      .send({});
+    expect(deniedNoticeSend.status).toBe(403);
+
+    const deniedSentNotices = await request(app)
+      .get('/api/operations/notifications/sent')
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(deniedSentNotices.status).toBe(403);
+
     await db.insert(personnelPermissions).values({
       id: 'ppm_' + crypto.randomUUID(), organizationId: approvedOrgId,
       personnelId, permission: 'finance.cash.read', grantedByUserId: directionUser.id,
