@@ -181,7 +181,7 @@ export const TimetableManager: React.FC = () => {
                       className="p-2.5 rounded-xl border border-dashed border-[#E8ECEA] min-h-[56px] flex flex-col justify-center items-center text-center hover:border-[#18A66A] transition bg-[#F7F8F7]/40"
                     >
                       {entries.length ? entries.map((entry) => (
-                        <div key={entry.id} className="space-y-0.5 + not-first:border-t not-first:border-[#E8ECEA] not-first:pt-2">
+                        <div key={entry.id} className="space-y-0.5 border-t border-[#E8ECEA] pt-2 first:border-0 first:pt-0">
                           <div className="font-bold text-[#0B3D2E]">{entry.subjectName}</div>
                           {!canManage && <div className="text-[10px] font-semibold text-[#69736D]">{entry.className}</div>}
                           <div className="text-[10px] text-[#69736D]">{entry.teacherName || 'Enseignant non affecté'}{entry.room ? ' · ' + entry.room : ''}</div>
