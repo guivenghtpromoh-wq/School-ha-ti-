@@ -105,7 +105,8 @@ export const PublicPortal: React.FC = () => {
               <a href="#fondateur" onClick={() => setMenuOpen(false)}>Le fondateur</a>
               <a href="#contact" onClick={() => setMenuOpen(false)}>Contact</a>
               <Link to="/auth/personnel" className="pt-2 text-[#087C4B]">Se connecter</Link>
-              <button onClick={() => { setMenuOpen(false); setRequestOpen(true); }} className="rounded-xl bg-[#0B3D2E] px-4 py-3 text-left text-white">Inscrire une école</button>
+              <Link to="/adhesion-etablissement" onClick={() => setMenuOpen(false)} className="rounded-xl bg-[#0B3D2E] px-4 py-3 text-left text-white">Demander l’adhésion d’une école</Link>
+              <Link to="/inscription-eleve" onClick={() => setMenuOpen(false)} className="rounded-xl border border-[#C9D8CE] px-4 py-3 text-left text-[#0B3D2E]">Demander l’inscription d’un élève</Link>
             </nav>
           </motion.div>
         )}
@@ -139,7 +140,7 @@ export const PublicPortal: React.FC = () => {
                 <Link to="/auth/personnel" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#0B3D2E] px-6 py-3 text-sm font-bold text-white shadow-lg shadow-[#0B3D2E]/15 transition hover:-translate-y-0.5 hover:bg-[#087C4B]">
                   Accéder à mon espace <ArrowRight className="h-4 w-4" />
                 </Link>
-                <button onClick={() => setRequestOpen(true)} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-[#C9D8CE] bg-white px-6 py-3 text-sm font-bold text-[#0B3D2E] transition hover:bg-[#EAF7EF]">
+                <button onClick={() => navigate('/adhesion-etablissement')} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-[#C9D8CE] bg-white px-6 py-3 text-sm font-bold text-[#0B3D2E] transition hover:bg-[#EAF7EF]">
                   Présenter mon établissement <Building2 className="h-4 w-4" />
                 </button>
               </motion.div>
@@ -269,7 +270,7 @@ export const PublicPortal: React.FC = () => {
               <h2 className="mt-3 text-2xl font-black tracking-tight sm:text-3xl">Votre établissement souhaite rejoindre la plateforme ?</h2>
               <p className="mt-3 text-sm leading-7 text-[#C1D0C6]">Transmettez les informations de votre école pour soumettre une demande d’adhésion.</p>
             </div>
-            <button onClick={() => setRequestOpen(true)} className="inline-flex min-h-12 shrink-0 items-center gap-2 rounded-xl bg-[#00B96B] px-6 py-3 text-sm font-extrabold text-[#062719] transition hover:bg-[#70DDA6]">
+            <button onClick={() => navigate('/adhesion-etablissement')} className="inline-flex min-h-12 shrink-0 items-center gap-2 rounded-xl bg-[#00B96B] px-6 py-3 text-sm font-extrabold text-[#062719] transition hover:bg-[#70DDA6]">
               Inscrire une école <ArrowRight className="h-4 w-4" />
             </button>
           </div>
