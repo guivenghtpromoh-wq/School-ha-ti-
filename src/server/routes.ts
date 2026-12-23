@@ -1422,6 +1422,8 @@ apiRouter.get('/auth/permissions', requireAuth, async (req: AuthenticatedRequest
         eq(personnel.organizationId, orgId),
         eq(personnel.userId, req.user!.id),
         eq(personnel.status, 'ACTIVE'),
+        isNull(personnelPermissions.revokedAt),
+        or(isNull(personnelPermissions.expiresAt), gt(personnelPermissions.expiresAt, new Date())),
       ));
     return res.json({ permissions: Array.from(new Set(rows.map((row) => row.permission))) });
   } catch (err: any) {
