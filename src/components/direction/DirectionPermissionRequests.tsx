@@ -40,6 +40,13 @@ const permissionOptions = [
     ['student.discipline.manage', 'Gérer les dossiers disciplinaires'],
   ]},
   { group: 'Pédagogie', items: [
+    ['academic.competencies.read', 'Consulter les référentiels de compétences'],
+    ['academic.attendance.read', 'Consulter les présences détaillées'],
+    ['academic.assessments.read', 'Consulter les évaluations'],
+    ['academic.grades.read', 'Consulter les notes'],
+    ['academic.report_cards.read', 'Consulter les bulletins'],
+    ['academic.courses.read', 'Consulter les cours et séances virtuelles'],
+    ['academic.assignments.read', 'Consulter les devoirs et travaux'],
     ['academic.structure.manage', 'Gérer les classes et les matières'],
     ['academic.competencies.manage', 'Gérer les référentiels de compétences'],
     ['academic.competencies.evaluate', 'Réaliser les évaluations de compétences'],
@@ -85,6 +92,13 @@ const permissionOptions = [
 ] as const;
 
 const kreyolPermissionLabels: Record<string, string> = {
+  'academic.competencies.read': 'Konsilte referans konpetans yo',
+  'academic.attendance.read': 'Konsilte prezans detaye yo',
+  'academic.assessments.read': 'Konsilte evalyasyon yo',
+  'academic.grades.read': 'Konsilte nòt yo',
+  'academic.report_cards.read': 'Konsilte bilten yo',
+  'academic.courses.read': 'Konsilte kou ak sesyon vityèl yo',
+  'academic.assignments.read': 'Konsilte devwa ak travay yo',
   'personnel.create': 'Kreye yon dosye pèsonèl',
   'personnel.update': 'Modifye yon dosye pèsonèl',
   'personnel.archive': 'Sispann oswa reaktive yon manm pèsonèl',
