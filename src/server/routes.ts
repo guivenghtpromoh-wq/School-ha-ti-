@@ -9473,7 +9473,7 @@ apiRouter.get('/documents', requireAuth, requireDocumentDirectoryPermission('doc
       if (!grants.has('student.discipline.read') && !grants.has('student.discipline.manage')) {
         baseDocConditions.push(sql`${normalizedDocumentCategorySql()} !~ 'DISCIPLIN'`);
       }
-
+    }
 
     // If ?studentId is supplied, verify access before returning any data
     if (requestedStudentId) {
