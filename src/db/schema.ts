@@ -1301,8 +1301,42 @@ export const personnelPermissions = pgTable('personnel_permissions', {
   personnelId: text('personnel_id').references(() => personnel.id).notNull(),
   permission: text('permission').notNull(),
   grantedByUserId: text('granted_by_user_id').notNull(),
+  approvedByUserId: text('approved_by_user_id'),
+  grantReason: text('grant_reason').default('').notNull(),
+  expiresAt: timestamp('expires_at'),
+  revokedByUserId: text('revoked_by_user_id'),
+  revokedAt: timestamp('revoked_at'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+}, (table) => ({
+  activeLookup: index('personnel_permissions_active_lookup_idx').on(
+    table.organizationId, table.personnelId, table.permission, table.expiresAt, table.revokedAt,
+  ),
+}));
+
+export const personnelPermissionRequests = pgTable('personnel_permission_requests', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  personnelId: text('personnel_id').references(() => personnel.id).notNull(),
+  permission: text('permission').notNull(),
+  requestedByUserId: text('requested_by_user_id').references(() => users.id).notNull(),
+  reason: text('reason').notNull(),
+  status: text('status').default('PENDING').notNull(),
+  decidedByUserId: text('decided_by_user_id').references(() => users.id),
+  decisionReason: text('decision_reason').default('').notNull(),
+  requestedAt: timestamp('requested_at').defaultNow().notNull(),
+  decidedAt: timestamp('decided_at'),
+  expiresAt: timestamp('expires_at'),
+  revokedByUserId: text('revoked_by_user_id').references(() => users.id),
+  revokedAt: timestamp('revoked_at'),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => ({
+  tenantStatus: index('personnel_permission_requests_tenant_status_idx').on(
+    table.organizationId, table.status, table.requestedAt,
+  ),
+  personnel: index('personnel_permission_requests_personnel_idx').on(
+    table.organizationId, table.personnelId, table.requestedAt,
+  ),
+}));
 
 // 46. PERSONNEL DOCUMENTS (Contracts, Diplomas, Identity, CV, Certificates)
 export const personnelDocuments = pgTable('personnel_documents', {
