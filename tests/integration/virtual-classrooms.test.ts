@@ -193,6 +193,26 @@ describe('Virtual classroom sessions and attendance', () => {
       .set('Cookie', [`sh_session=${unprivilegedDirectionToken}`, `sh_csrf=${csrf}`])
       .set('x-csrf-token', csrf);
     expect(deniedLeave.status).toBe(403);
+
+    const deniedCourses = await request(app)
+      .get('/api/courses')
+      .set('Cookie', [`sh_session=${unprivilegedDirectionToken}`]);
+    expect(deniedCourses.status).toBe(403);
+
+    const deniedSessions = await request(app)
+      .get('/api/courses/' + courseId + '/virtual-sessions')
+      .set('Cookie', [`sh_session=${unprivilegedDirectionToken}`]);
+    expect(deniedSessions.status).toBe(403);
+
+    const deniedLessons = await request(app)
+      .get('/api/courses/' + courseId + '/lessons')
+      .set('Cookie', [`sh_session=${unprivilegedDirectionToken}`]);
+    expect(deniedLessons.status).toBe(403);
+
+    const deniedSessionAttendance = await request(app)
+      .get('/api/courses/' + courseId + '/virtual-sessions/' + sessionId + '/attendance')
+      .set('Cookie', [`sh_session=${unprivilegedDirectionToken}`]);
+    expect(deniedSessionAttendance.status).toBe(403);
   });
 
   it('denies a student from another class access to the course virtual room and attendance APIs', async () => {
