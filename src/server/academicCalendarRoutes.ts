@@ -73,6 +73,15 @@ academicCalendarRouter.patch('/academic-calendar/events/:id', ...manageAccess, a
     if (b.startDate !== undefined) patch.startDate = startDate;
     if (b.endDate !== undefined) patch.endDate = endDate;
     const [updated] = await db.update(academicCalendarEvents).set(patch).where(and(eq(academicCalendarEvents.id, current.id), eq(academicCalendarEvents.scope, 'SCHOOL'), eq(academicCalendarEvents.organizationId, organizationId))).returning();
+    if (b.notifyMembers === true) {
+      const members = await db.select({ id: users.id }).from(users).where(and(eq(users.organizationId, organizationId), eq(users.isActive, true)));
+      if (members.length) await db.insert(notifications).values(members.map(member => ({
+        id: 'ntf_' + crypto.randomUUID(), organizationId, userId: member.id, type: 'ANNOUNCEMENT',
+        title: 'Mise à jour du calendrier : ' + updated.title,
+        body: 'La Direction a modifié une date du calendrier de l’établissement (' + updated.startDate + (updated.endDate !== updated.startDate ? ' au ' + updated.endDate : '') + '). Cette décision locale ne modifie pas le calendrier du MENFP.',
+        link: '/academic-calendar', isRead: false,
+      })));
+    }
     return res.json(updated);
   } catch { return res.status(500).json({ error: 'Impossible de modifier cette date.' }); }
 });
