@@ -1867,12 +1867,10 @@ apiRouter.get('/teachers', requireAuth, requireOperationalPermission('personnel.
           personnelId: teachers.personnelId,
           matricule: teachers.matricule,
           specialty: teachers.specialty,
-          hireDate: teachers.hireDate,
           fullName: sql<string>`COALESCE(${users.fullName}, NULLIF(CONCAT(${personnel.firstName}, ' ', ${personnel.lastName}), ' '), ${teachers.matricule})`,
           email: users.email,
           phone: users.phone,
           isActive: users.isActive,
-          activationCode: activationCodes.codeMasked,
         }).from(teachers)
           .leftJoin(users, and(eq(users.id, teachers.userId), eq(users.organizationId, orgId)))
           .leftJoin(personnel, and(eq(personnel.id, teachers.personnelId), eq(personnel.organizationId, orgId)))
@@ -1973,12 +1971,10 @@ apiRouter.get('/teachers/:id', requireAuth, requireOperationalPermission('person
           userId: teachers.userId,
           matricule: teachers.matricule,
           specialty: teachers.specialty,
-          hireDate: teachers.hireDate,
           fullName: users.fullName,
           email: users.email,
           phone: users.phone,
           isActive: users.isActive,
-          activationCode: activationCodes.codeMasked,
         })
         .from(teachers)
         .innerJoin(users, eq(users.id, teachers.userId))
