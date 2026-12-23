@@ -20,10 +20,13 @@ import {
   teachers,
   terms,
   users,
+  personnel,
+  personnelPermissions,
   sessions,
   auditLogs,
 } from '../../src/db/schema.ts';
 import { createSession } from '../../src/server/auth.ts';
+import { seedDirectionPersonnelPermissions } from '../helpers/seedDirectionPersonnelPermissions.ts';
 
 const ids = {
   org: 'academic_roles_org',
@@ -73,6 +76,10 @@ describe('Academic role access with isolated school records', () => {
       { id: ids.parentUser, organizationId: ids.org, institutionalId: 'PAR-ACR', email: 'parent.acr@test.ht', passwordHash: 'test_hash', role: 'PARENT', fullName: 'Parent ACR', phone: '', isActive: true },
     ]).onConflictDoNothing();
 
+    await seedDirectionPersonnelPermissions(ids.org, ids.direction, [
+      'academic.assessments.manage',
+      'academic.report_cards.manage',
+    ]);
     const [direction] = await db.select().from(users).where(eq(users.id, ids.direction)).limit(1);
     const [teacherUser] = await db.select().from(users).where(eq(users.id, ids.teacherUser)).limit(1);
     const [studentUser] = await db.select().from(users).where(eq(users.id, ids.studentUserA)).limit(1);
@@ -286,6 +293,8 @@ describe('Academic role access with isolated school records', () => {
     await db.delete(academicYears).where(eq(academicYears.id, ids.year));
     await db.delete(subjects).where(eq(subjects.id, ids.subject));
     await db.delete(classes).where(eq(classes.id, ids.class));
+    await db.delete(personnelPermissions).where(eq(personnelPermissions.organizationId, ids.org));
+    await db.delete(personnel).where(eq(personnel.organizationId, ids.org));
     await db.delete(sessions).where(eq(sessions.userId, ids.direction));
     await db.delete(sessions).where(eq(sessions.userId, ids.teacherUser));
     await db.delete(sessions).where(eq(sessions.userId, ids.studentUserA));
