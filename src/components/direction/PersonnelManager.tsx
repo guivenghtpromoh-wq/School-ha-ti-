@@ -372,7 +372,7 @@ export const PersonnelManager: React.FC = () => {
                           <Link2 className="w-4 h-4" />
                         </button>
                       )}
-                      {can('personnel.permissions.manage') && person.status === 'ACTIVE' && person.userId && (
+                      {can('personnel.permissions.read') && can('personnel.permissions.manage') && person.status === 'ACTIVE' && person.userId && (
                         <button onClick={() => openPermissions(person)} className="p-1.5 text-[#0B3D2E] hover:bg-[#18A66A]/10 rounded-lg cursor-pointer" title="Gérer les permissions" aria-label="Gérer les permissions">
                           <ShieldCheck className="w-4 h-4" />
                         </button>
