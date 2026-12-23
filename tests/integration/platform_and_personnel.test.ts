@@ -267,6 +267,36 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     const orgDb = await db.select().from(organizations).where(eq(organizations.id, approvedOrgId));
     expect(orgDb.length).toBe(1);
     expect(orgDb[0].name).toBe('Institution Mixte Sainte-Rose');
+
+    // Simulate a legacy direct grant on an unlinked bootstrap profile.
+    const [existingDirectionProfile] = await db.select({ id: personnel.id }).from(personnel).where(and(
+      eq(personnel.organizationId, approvedOrgId),
+      eq(personnel.matricule, 'DIR-001'),
+    )).limit(1);
+    let bootstrapPersonnelId = existingDirectionProfile?.id;
+    if (!bootstrapPersonnelId) {
+      bootstrapPersonnelId = 'per_bootstrap_dir_' + crypto.randomUUID().slice(0, 8);
+      await db.insert(personnel).values({
+        id: bootstrapPersonnelId,
+        organizationId: approvedOrgId,
+        userId: null,
+        matricule: 'DIR-001',
+        firstName: 'Direction',
+        lastName: 'Initiale',
+        gender: 'N',
+        functionTitle: 'Directeur',
+        departmentName: 'Direction',
+        contractType: 'CDI',
+        status: 'ACTIVE',
+      });
+    }
+    await db.insert(personnelPermissions).values({
+      id: 'ppm_bootstrap_' + crypto.randomUUID().slice(0, 8),
+      organizationId: approvedOrgId,
+      personnelId: bootstrapPersonnelId,
+      permission: 'students.manage',
+      grantedByUserId: platformAdminUser.id,
+    });
   });
 
   it('5. Direction activates their account using the generated invitation code and sets their own password', async () => {
