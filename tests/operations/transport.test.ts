@@ -3,8 +3,9 @@ import request from 'supertest';
 import { eq } from 'drizzle-orm';
 import { createExpressApp } from '../../server.ts';
 import { db, initDatabase } from '../../src/db/index.ts';
-import { organizations, users, students, sessions, auditLogs, transportVehicles, transportRoutes, transportAssignments } from '../../src/db/schema.ts';
+import { organizations, users, personnel, personnelPermissions, students, sessions, auditLogs, transportVehicles, transportRoutes, transportAssignments } from '../../src/db/schema.ts';
 import { createSession } from '../../src/server/auth.ts';
+import { seedDirectionPersonnelPermissions } from '../helpers/seedDirectionPersonnelPermissions.ts';
 
 describe('School transport lifecycle (Phase 5 N01)', () => {
   let app: any;
@@ -42,6 +43,7 @@ describe('School transport lifecycle (Phase 5 N01)', () => {
       { id: studentA2, organizationId: orgA, matricule: 'TRPA-002', firstName: 'Élève', lastName: 'Deux', gender: 'F', birthDate: '2012-02-01', status: 'ENROLLED' },
       { id: studentB, organizationId: orgB, matricule: 'TRPB-001', firstName: 'Élève', lastName: 'Autre', gender: 'M', birthDate: '2012-03-01', status: 'ENROLLED' },
     ]).onConflictDoNothing();
+    await seedDirectionPersonnelPermissions(orgA, directionId, ['transport.read', 'transport.manage']);
     token = await createSession({
       id: directionId, organizationId: orgA, institutionalId: 'DIR-TRPA',
       email: 'direction.transport.p5@test.ht', role: 'DIRECTION',
@@ -58,6 +60,8 @@ describe('School transport lifecycle (Phase 5 N01)', () => {
     await db.delete(transportVehicles).where(eq(transportVehicles.organizationId, orgA));
     await db.delete(students).where(eq(students.organizationId, orgA));
     await db.delete(students).where(eq(students.organizationId, orgB));
+    await db.delete(personnelPermissions).where(eq(personnelPermissions.organizationId, orgA));
+    await db.delete(personnel).where(eq(personnel.organizationId, orgA));
     await db.delete(users).where(eq(users.organizationId, orgA));
     await db.delete(organizations).where(eq(organizations.id, orgA));
     await db.delete(organizations).where(eq(organizations.id, orgB));
