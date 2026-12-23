@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import request from 'supertest';
 import { createExpressApp } from '../../server.ts';
 import { initDatabase, db } from '../../src/db/index.ts';
-import { organizations, users, platformIdentities, platformPermissions, schoolRequests, personnel, personnelPermissions, personnelPermissionRequests, activationCodes, students, teachers, guardians } from '../../src/db/schema.ts';
+import { organizations, users, platformIdentities, platformPermissions, schoolRequests, personnel, personnelPermissions, personnelPermissionRequests, activationCodes, documents, students, teachers, guardians } from '../../src/db/schema.ts';
 import { hashPassword, createSession, createReauthToken } from '../../src/server/auth.ts';
 import { and, eq } from 'drizzle-orm';
 import crypto from 'crypto';
@@ -447,6 +447,42 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
       .set('Authorization', `Bearer ${directionSessionToken}`);
     expect(personnelPermissionsList.status).toBe(200);
     expect(Array.isArray(personnelPermissionsList.body)).toBe(true);
+
+    const medicalDocumentId = 'doc_med_' + crypto.randomUUID().slice(0, 8);
+    const disciplinaryDocumentId = 'doc_disc_' + crypto.randomUUID().slice(0, 8);
+    await db.insert(documents).values([
+      {
+        id: medicalDocumentId, organizationId: approvedOrgId, title: 'Dossier médical confidentiel',
+        category: 'SANTÉ — MÉDICAL', fileUrl: '/uploads/private-medical.pdf', studentId: null,
+        uploadedByUserId: directionUser.id,
+      },
+      {
+        id: disciplinaryDocumentId, organizationId: approvedOrgId, title: 'Rapport disciplinaire confidentiel',
+        category: 'DISCIPLINE', fileUrl: '/uploads/private-discipline.pdf', studentId: null,
+        uploadedByUserId: directionUser.id,
+      },
+    ]);
+    const documentsWithoutSensitiveGrant = await request(app)
+      .get('/api/documents')
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(documentsWithoutSensitiveGrant.status).toBe(200);
+    expect(documentsWithoutSensitiveGrant.body.some((doc: any) => doc.id === medicalDocumentId || doc.id === disciplinaryDocumentId)).toBe(false);
+
+    const deniedMedicalDownload = await request(app)
+      .get(`/api/documents/${medicalDocumentId}/download`)
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(deniedMedicalDownload.status).toBe(403);
+
+    await db.insert(personnelPermissions).values({
+      id: 'ppm_' + crypto.randomUUID(), organizationId: approvedOrgId,
+      personnelId: directionPersonnelId, permission: 'student.health.read', grantedByUserId: directionUser.id,
+    });
+    const documentsWithHealthGrant = await request(app)
+      .get('/api/documents')
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(documentsWithHealthGrant.status).toBe(200);
+    expect(documentsWithHealthGrant.body.some((doc: any) => doc.id === medicalDocumentId)).toBe(true);
+    expect(documentsWithHealthGrant.body.some((doc: any) => doc.id === disciplinaryDocumentId)).toBe(false);
 
     // Operational departments are not granted automatically to Direction.
     for (const endpoint of [
