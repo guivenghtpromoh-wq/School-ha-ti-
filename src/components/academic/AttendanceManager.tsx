@@ -271,7 +271,7 @@ export const AttendanceManager: React.FC = () => {
             return <article key={st.id} className="space-y-3 border-b border-[#E8EDE9] p-4">
               <p className="text-sm font-semibold text-[#17251D]">{st.name || `${st.firstName || ''} ${st.lastName || ''}`.trim()}</p>
               <div className="grid grid-cols-2 gap-2">
-                {canTakeAttendance ? options.map((option) => <button key={option.value} type="button" aria-pressed={currentStatus === option.value} onClick={() => handleStatusChange(st.id, option.value)} className={'min-h-11 rounded-xl px-3 py-2 text-xs font-semibold ' + (currentStatus === option.value ? option.active : 'border border-[#E3EAE5] bg-white text-[#69766F]')}>{option.label}</button>) : <span className="col-span-2 rounded-xl bg-[#F7F8F7] px-3 py-3 text-center text-xs font-semibold text-[#46534B]">{currentStatus === 'LATE' ? 'En retard' : currentStatus === 'EXCUSED' ? 'Justifié' : currentStatus === 'ABSENT' ? 'Absent' : 'Présent'}</span>}
+                {canTakeAttendance ? options.map((option) => <button key={option.value} type="button" aria-pressed={currentStatus === option.value} onClick={() => handleStatusChange(st.id, option.value)} className={'min-h-11 rounded-xl px-3 py-2 text-xs font-semibold ' + (currentStatus === option.value ? option.active : 'border border-[#E3EAE5] bg-white text-[#69766F]')}>{option.label}</button>) : <span className="col-span-2 rounded-xl bg-[#F7F8F7] px-3 py-3 text-center text-xs font-semibold text-[#46534B]">{currentStatus === 'LATE' ? 'En retard' : currentStatus === 'EXCUSED' ? 'Justifié' : currentStatus === 'ABSENT' ? 'Absent' : currentStatus === 'UNRECORDED' ? 'Non renseigné' : 'Présent'}</span>}
               </div>
             </article>;
           })}
