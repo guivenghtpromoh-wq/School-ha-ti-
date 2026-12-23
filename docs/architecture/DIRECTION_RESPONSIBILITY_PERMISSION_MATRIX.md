@@ -82,11 +82,11 @@ Les permissions `*.manage` sont trop larges si une route regroupe plusieurs acti
 
 - `personnelPermissions` stocke l'établissement, la fiche du personnel, la permission et l'auteur de l'attribution, mais ne stocke actuellement ni état de demande, ni approbateur distinct, ni motif structuré, ni expiration/révocation.
 - `POST /direction/personnel/:id/permissions` remplace directement toute la liste des permissions d'une fiche de personnel ; il ne représente pas un workflow de demande/approbation.
-- Le middleware `requireOperationalPermission` doit être revu : les routes opérationnelles acceptent le rôle Direction et le helper lui accorde actuellement un passage automatique.
-- Le menu Direction expose actuellement des modules opérationnels, pédagogiques et financiers qui ne correspondent pas à une fonction de supervision seule.
-- Les routes de création des devoirs acceptent encore `DIRECTION` et `PROFESSEUR`.
+- **Constat initial résolu :** `requireOperationalPermission` n’accorde plus de passage général au rôle Direction ; seules les lectures standards explicitement listées et les habilitations actives ouvrent l’accès.
+- **Constat initial résolu :** les modules opérationnels, pédagogiques, financiers et RH sont conditionnés par les habilitations actives dans la navigation Direction.
+- **Constat initial à surveiller :** les routes de création de devoirs ont été raccordées à `academic.assignments.manage` pour Direction, tout en conservant le flux professeur ; les tests doivent confirmer le refus sans habilitation.
 - Les composants de cours et d'évaluations doivent être examinés action par action ; la présence d'un rôle dans un écran ne prouve pas à elle seule l'autorisation serveur.
-- Les permissions pédagogiques déclarées dans `personnelRoutes.ts` ne sont pas encore raccordées de manière cohérente aux routes pédagogiques relevées par l'audit.
+- **Constat initial résolu sur les routes identifiées :** les actions pédagogiques Direction sont désormais raccordées à des permissions dédiées ; les tests d’intégration et l’audit final doivent confirmer l’absence de route non protégée.
 - Les routes de personnel et plusieurs écrans de gestion utilisent `requireRole(['DIRECTION'])` ; elles nécessitent une analyse distincte pour séparer supervision, administration du personnel et accès aux documents sensibles.
 
 ## 7. Plan d'implémentation après validation de la matrice
@@ -111,18 +111,18 @@ Les permissions `*.manage` sont trop larges si une route regroupe plusieurs acti
 
 ## 9. État de mise en œuvre — 23 décembre 2026
 
-La branche de travail isolée `feat/direction-permissions-governance` contient maintenant les premiers changements :
+La branche de travail isolée `feat/direction-permissions-governance` contient maintenant les changements suivants :
 
-- Le menu par défaut de la Direction est limité au tableau de bord, au profil, à la sécurité du compte, aux alertes précoces, à l'assistance et au journal d'audit.
+- Le menu standard de la Direction comprend le tableau de bord, le profil, la sécurité, les habilitations supplémentaires, l’annuaire du personnel, les dossiers élèves et familles en lecture, les documents scolaires, les alertes, l’assistance et l’audit.
 - Les actions opérationnelles contrôlées par `requireOperationalPermission` ne bénéficient plus d'un contournement général du rôle `DIRECTION`.
 - La consultation standard des élèves et des parents est conservée pour les permissions de lecture dédiées.
 - Les plans de soutien individuel utilisent désormais des permissions distinctes `student.support.read` et `student.support.manage`.
 - Les routes financières exigent une habilitation explicite pour la Direction.
 - Des tests d'intégration ont été ajoutés pour vérifier la séparation entre lecture de supervision et opérations.
 
-**Non terminé :** le workflow complet de demande, décision par un administrateur distinct, attribution avec échéance, révocation et historique reste à implémenter. L'écran d'administration des habilitations n'est pas encore livré.
+**Workflow :** le processus de demande, décision par un administrateur distinct, attribution limitée dans le temps, révocation et historique est implémenté. Les écrans Direction et Administration sont raccordés aux API correspondantes.
 
-**Validation :** les tests et le typecheck n'ont pas encore été exécutés sur cette branche. Aucun merge ni déploiement n'a été effectué dans le cadre de cette branche de travail.
+**Validation en cours :** le typecheck et les contrôles de dépendances/licences sont réussis sur le dernier commit ; la suite automatisée et les builds restent en cours dans GitHub Actions. Aucun merge ni déploiement n'a été effectué dans le cadre de cette branche de travail.
 
 ## 10. Workflow d’habilitation supplémentaire — implémentation
 
@@ -143,7 +143,7 @@ La migration additive `0040_direction_permission_requests.sql` ajoute les demand
 
 Le test d’intégration couvre la demande par le Directeur, le refus de l’auto-attribution, l’approbation par un autre compte Administration, l’accès après approbation et le refus après révocation.
 
-**À valider avant toute intégration :** exécution réelle de la migration sur la base de test isolée, typecheck complet, tests d’intégration et audit des routes encore protégées uniquement par rôle. Aucun merge ni déploiement de production n’est autorisé par ces changements.
+**À valider avant toute intégration :** les migrations 0040 et 0041 ont passé la validation de chaîne PostgreSQL 16 isolée ; le typecheck complet est réussi. Les tests d’intégration et les builds sont encore en cours. Aucun merge ni déploiement de production n’est autorisé par ces changements.
 
 ## 11. Séparation supervision / exécution pédagogique
 
