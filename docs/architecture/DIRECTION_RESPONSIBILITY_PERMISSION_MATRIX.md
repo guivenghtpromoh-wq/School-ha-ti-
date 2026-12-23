@@ -137,7 +137,7 @@ La branche contient maintenant une première implémentation serveur du cycle de
 - Les contrôles serveur ignorent désormais les permissions révoquées ou expirées.
 - Le téléversement de documents par la Direction exige une habilitation explicite ; la lecture des répertoires scolaires de base reste distincte des opérations d’écriture.
 
-La migration additive `0037_direction_permission_requests.sql` ajoute les demandes, les métadonnées de validation, la durée et la révocation des attributions. Elle ne supprime pas les permissions déjà existantes.
+La migration additive `0040_direction_permission_requests.sql` ajoute les demandes, les métadonnées de validation, la durée et la révocation des attributions. Elle ne supprime pas les permissions déjà existantes.
 
 ### Tests ajoutés
 
