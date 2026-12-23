@@ -9596,20 +9596,16 @@ apiRouter.post('/documents', requireAuth, requireRole(['DIRECTION', 'ADMINISTRAT
     }
     const orgId = user.organizationId;
 
-    if (isSensitiveDocumentCategory(category)) {
-      if (user.role === 'ADMINISTRATION') {
-        return res.status(403).json({ error: 'L’Administration ne peut pas téléverser des documents médicaux ou disciplinaires.' });
-      }
-      if (user.role === 'DIRECTION') {
-        const grants = await getActiveDirectionDocumentGrants(user.id, orgId);
-        const normalizedCategory = String(category).normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toUpperCase();
-        const needsHealthGrant = /(MEDICAL|HEALTH|SANTE)/.test(normalizedCategory);
-        const needsDisciplineGrant = /DISCIPLIN/.test(normalizedCategory);
-        if ((needsHealthGrant && !grants.has('student.health.manage')) ||
-            (needsDisciplineGrant && !grants.has('student.discipline.manage'))) {
-          return res.status(403).json({ error: 'Une habilitation de gestion explicite est requise pour téléverser cette catégorie de document.' });
-        }
-      }
+    const normalizedUploadCategory = String(category ?? '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toUpperCase();
+    const needsHealthUploadGrant = normalizedUploadCategory.includes('MEDICAL') || normalizedUploadCategory.includes('HEALTH') || normalizedUploadCategory.includes('SANTE');
+    const needsDisciplineUploadGrant = normalizedUploadCategory.includes('DISCIPLIN');
+    if ((needsHealthUploadGrant || needsDisciplineUploadGrant) && user.role === 'ADMINISTRATION') {
+      return res.status(403).json({ error: 'L’Administration ne peut pas téléverser des documents médicaux ou disciplinaires.' });
+    }
+    if (user.role === 'DIRECTION' &&
+        ((needsHealthUploadGrant && !(await getActiveDirectionDocumentGrants(user.id, orgId)).has('student.health.manage')) ||
+         (needsDisciplineUploadGrant && !(await getActiveDirectionDocumentGrants(user.id, orgId)).has('student.discipline.manage')))) {
+      return res.status(403).json({ error: 'Une habilitation de gestion explicite est requise pour téléverser cette catégorie de document.' });
     }
 
     // Student authorization check
@@ -9710,21 +9706,19 @@ apiRouter.get('/documents/local/:filename', requireAuth, async (req: Authenticat
     const fileUrl = '/api/documents/local/' + encodeURIComponent(filename);
     const [schoolDoc] = await db.select().from(documents).where(and(eq(documents.organizationId, orgId), eq(documents.fileUrl, fileUrl))).limit(1);
     if (schoolDoc) {
-      if (isSensitiveDocumentCategory(schoolDoc.category)) {
-        if (user.role === 'ADMINISTRATION') {
-          return res.status(403).json({ error: 'Accès réservé aux personnes explicitement habilitées pour cette catégorie de document.' });
-        }
-        if (user.role === 'DIRECTION') {
-          const grants = await getActiveDirectionDocumentGrants(user.id, orgId);
-          const normalizedCategory = String(schoolDoc.category ?? '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toUpperCase();
-          const needsHealthGrant = /(MEDICAL|HEALTH|SANTE)/.test(normalizedCategory);
-          const needsDisciplineGrant = /DISCIPLIN/.test(normalizedCategory);
-          const hasHealthGrant = grants.has('student.health.read') || grants.has('student.health.manage');
-          const hasDisciplineGrant = grants.has('student.discipline.read') || grants.has('student.discipline.manage');
-          if ((needsHealthGrant && !hasHealthGrant) || (needsDisciplineGrant && !hasDisciplineGrant)) {
-            await logAudit({ organizationId: orgId, userId: user.id, action: 'DENY_SENSITIVE_DOCUMENT_DOWNLOAD', entity: 'DOCUMENT', entityId: schoolDoc.id, details: 'Accès Direction refusé à un document médical ou disciplinaire sans habilitation correspondante.' });
-            return res.status(403).json({ error: 'Une habilitation explicite est requise pour cette catégorie de document.' });
-          }
+      const normalizedStoredCategory = String(schoolDoc.category ?? '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toUpperCase();
+      const needsHealthReadGrant = normalizedStoredCategory.includes('MEDICAL') || normalizedStoredCategory.includes('HEALTH') || normalizedStoredCategory.includes('SANTE');
+      const needsDisciplineReadGrant = normalizedStoredCategory.includes('DISCIPLIN');
+      if ((needsHealthReadGrant || needsDisciplineReadGrant) && user.role === 'ADMINISTRATION') {
+        return res.status(403).json({ error: 'Accès réservé aux personnes explicitement habilitées pour cette catégorie de document.' });
+      }
+      if (user.role === 'DIRECTION' && (needsHealthReadGrant || needsDisciplineReadGrant)) {
+        const grants = await getActiveDirectionDocumentGrants(user.id, orgId);
+        const hasHealthGrant = grants.has('student.health.read') || grants.has('student.health.manage');
+        const hasDisciplineGrant = grants.has('student.discipline.read') || grants.has('student.discipline.manage');
+        if ((needsHealthReadGrant && !hasHealthGrant) || (needsDisciplineReadGrant && !hasDisciplineGrant)) {
+          await logAudit({ organizationId: orgId, userId: user.id, action: 'DENY_SENSITIVE_DOCUMENT_DOWNLOAD', entity: 'DOCUMENT', entityId: schoolDoc.id, details: 'Accès Direction refusé à un document médical ou disciplinaire sans habilitation correspondante.' });
+          return res.status(403).json({ error: 'Une habilitation explicite est requise pour cette catégorie de document.' });
         }
       }
       const allowed = schoolDoc.studentId ? await requireStudentAccess(user, schoolDoc.studentId) : await requireDocumentAccess(user, schoolDoc.id);
