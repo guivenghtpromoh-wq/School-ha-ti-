@@ -257,7 +257,7 @@ personnelRouter.get('/direction/personnel/:id', requireAuth, requireRole(['DIREC
       history,
       permissions: perms.map((p: any) => p.permission),
       user: linkedUser,
-      teacher: teacherRecord[0] || null,
+      teacher: hasGrant('hr.records.read') || hasGrant('hr.records.manage') ? teacherRecord[0] || null : null,
     });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
