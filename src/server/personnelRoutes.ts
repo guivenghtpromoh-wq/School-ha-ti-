@@ -693,6 +693,7 @@ export const ALLOWED_PERSONNEL_PERMISSIONS = new Set([
 export const DIRECTOR_REQUESTABLE_PERMISSIONS = new Set(
   Array.from(ALLOWED_PERSONNEL_PERMISSIONS).filter((permission) => ![
     'personnel.read',
+    'personnel.create',
     'personnel.update',
     'personnel.archive',
     'personnel.permissions.manage',
