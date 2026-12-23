@@ -69,7 +69,7 @@ export default function AcademicCalendar() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <div className="mb-2 flex flex-wrap items-center gap-2">
-            <span className={'rounded-full px-2.5 py-1 text-[10px] font-bold ' + (event.scope === 'MENFP' ? 'bg-[#EAF0FF] text-[#294A83]' : 'bg-[#EAF7EF] text-[#087C4B]')}>{event.scope === 'MENFP' ? 'MENFP · OFFICIEL' : 'ÉTABLISSEMENT'}</span>
+            <span className={'rounded-full px-2.5 py-1 text-[10px] font-bold ' + (event.scope === 'MENFP' ? 'bg-[#EAF0FF] text-[#294A83]' : 'bg-[#EAF7EF] text-[#087C4B]')}>{event.scope === 'MENFP' ? 'MENFP · RÉFÉRENCE' : 'ÉTABLISSEMENT'}</span>
             <span className="text-xs text-[#78857E]">{categoryLabel(event.category)}</span>
           </div>
           <h3 className="font-semibold text-[#183B30]">{event.title}</h3>
@@ -105,6 +105,7 @@ export default function AcademicCalendar() {
     </form>}
     {loading ? <p className="py-10 text-center text-sm text-[#69736D]">Chargement du calendrier…</p> : <>
       <section className="space-y-3"><div className="flex items-center gap-2"><Landmark size={19} className="text-[#294A83]"/><div><h2 className="font-semibold text-[#183B30]">Calendrier officiel du MENFP</h2><p className="text-xs text-[#78857E]">Référence nationale · Lecture seule pour tous les établissements</p></div><LockKeyhole size={15} className="ml-auto text-[#78857E]"/></div>
+        <p className="text-xs text-[#78857E]">Copie du document MENFP consultée. Vérifier les éventuelles mises à jour auprès du ministère. {ministry[0]?.sourceReference && <a href={ministry[0].sourceReference} target="_blank" rel="noreferrer" className="font-semibold text-[#294A83] underline">Consulter le document source</a>}</p>
         {ministry.length ? ministry.map(renderEvent) : <p className="rounded-xl border border-dashed border-[#D6E1DA] p-5 text-sm text-[#69736D]">Les dates officielles du MENFP ne sont pas encore chargées dans cette version.</p>}
       </section>
       <section className="space-y-3"><div className="flex items-center gap-2"><School size={19} className="text-[#087C4B]"/><div><h2 className="font-semibold text-[#183B30]">Calendrier de l’établissement</h2><p className="text-xs text-[#78857E]">Dates et décisions propres à votre établissement</p></div>{canManage && <span className="ml-auto text-xs font-semibold text-[#087C4B]">Direction : gestion autorisée</span>}</div>
