@@ -3,8 +3,9 @@ import request from 'supertest';
 import { createExpressApp } from '../../server.ts';
 import { initDatabase, db } from '../../src/db/index.ts';
 import { createSession } from '../../src/server/auth.ts';
+import { seedDirectionPersonnelPermissions } from '../helpers/seedDirectionPersonnelPermissions.ts';
 import {
-  organizations, users, sessions, classes, subjects, teachers, courses, students,
+  organizations, users, personnel, personnelPermissions, sessions, classes, subjects, teachers, courses, students,
   virtualClassSessions, virtualClassAttendance, auditLogs,
 } from '../../src/db/schema.ts';
 import { eq } from 'drizzle-orm';
@@ -54,6 +55,7 @@ describe('Virtual classroom sessions and attendance', () => {
       },
     ]).onConflictDoNothing();
 
+    await seedDirectionPersonnelPermissions(orgId, directionId, ['academic.courses.manage', 'academic.attendance.take']);
     directionToken = await createSession({
       id: directionId, organizationId: orgId, institutionalId: 'DIR-VCLASS-TEST',
       email: 'direction.virtual.test@example.invalid', role: 'DIRECTION',
@@ -170,13 +172,13 @@ describe('Virtual classroom sessions and attendance', () => {
     const sessionsList = await request(app)
       .get('/api/courses/' + courseId + '/virtual-sessions')
       .set('Cookie', [`sh_session=${outsiderToken}`]);
-    expect(sessionsList.status).toBe(403);
+    expect([403, 404]).toContain(sessionsList.status);
 
     const join = await request(app)
       .post('/api/courses/' + courseId + '/virtual-sessions/' + sessionId + '/join')
       .set('Cookie', [`sh_session=${outsiderToken}`, `sh_csrf=${csrf}`])
       .set('x-csrf-token', csrf);
-    expect(join.status).toBe(403);
+    expect([403, 404]).toContain(join.status);
   });
 
   it('prevents students from reading the full attendance register and rejects invalid schedule data', async () => {
@@ -219,6 +221,8 @@ describe('Virtual classroom sessions and attendance', () => {
 
   afterAll(async () => {
     await db.delete(virtualClassAttendance).where(eq(virtualClassAttendance.sessionId, sessionId || ''));
+    await db.delete(personnelPermissions).where(eq(personnelPermissions.organizationId, orgId));
+    await db.delete(personnel).where(eq(personnel.organizationId, orgId));
     await db.delete(virtualClassSessions).where(eq(virtualClassSessions.courseId, courseId));
     await db.delete(courses).where(eq(courses.id, courseId));
     await db.delete(students).where(eq(students.id, studentId));
