@@ -85,6 +85,12 @@ const permissionOptions = [
 ] as const;
 
 const kreyolPermissionLabels: Record<string, string> = {
+  'personnel.create': 'Kreye yon dosye pèsonèl',
+  'personnel.update': 'Modifye yon dosye pèsonèl',
+  'personnel.archive': 'Sispann oswa reaktive yon manm pèsonèl',
+  'personnel.permissions.read': 'Konsilte otorizasyon pèsonèl la',
+  'personnel.permissions.manage': 'Jere otorizasyon pèsonèl la',
+  'personnel.history.read': 'Konsilte istwa pèsonèl la',
   'personnel.documents.read': 'Konsilte dokiman RH yo',
   'personnel.documents.manage': 'Jere dokiman RH yo',
   'personnel.history.read': 'Konsilte istwa administratif pèsonèl la',
