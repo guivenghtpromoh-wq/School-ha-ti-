@@ -777,7 +777,7 @@ export const DIRECTOR_REQUESTABLE_PERMISSIONS = new Set([
 
 // Direction may assign operational permissions to other personnel profiles,
 // but cannot grant additional privileges to its own account through this legacy route.
-personnelRouter.post('/direction/personnel/:id/permissions', requireAuth, requireRole(['DIRECTION']), requirePersonnelPermission('personnel.permissions.manage'), async (req: AuthenticatedRequest, res: Response) => {
+personnelRouter.post('/direction/personnel/:id/permissions', requireAuth, requireRole(['DIRECTION']), requirePersonnelPermission('personnel.permissions.read'), requirePersonnelPermission('personnel.permissions.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const id = req.params.id;
