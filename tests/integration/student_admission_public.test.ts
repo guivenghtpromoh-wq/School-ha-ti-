@@ -66,6 +66,11 @@ describe('Public student admission portal', () => {
     expect(stored).toHaveLength(1);
     expect(stored[0].status).toBe('PENDING');
 
+    const refreshedClasses = await request(app).get(`/api/public/enrollment-schools/${organizationId}/classes`);
+    expect(refreshedClasses.body).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: classId, availablePlaces: 24 }),
+    ]));
+
     const studentRows = await db.select().from(students).where(eq(students.organizationId, organizationId));
     expect(studentRows).toHaveLength(0);
 
