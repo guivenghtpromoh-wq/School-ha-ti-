@@ -510,6 +510,10 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     expect(documentsWithHealthGrant.status).toBe(200);
     expect(documentsWithHealthGrant.body.some((doc: any) => doc.id === medicalDocumentId)).toBe(true);
     expect(documentsWithHealthGrant.body.some((doc: any) => doc.id === disciplinaryDocumentId)).toBe(false);
+    const deniedDisciplineWithoutGrant = await request(app)
+      .get('/api/operations/discipline')
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(deniedDisciplineWithoutGrant.status).toBe(403);
 
     await db.insert(personnelPermissions).values({
       id: 'ppm_' + crypto.randomUUID(), organizationId: approvedOrgId,
@@ -521,6 +525,10 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     expect(documentsWithBothSensitiveGrants.status).toBe(200);
     expect(documentsWithBothSensitiveGrants.body.some((doc: any) => doc.id === medicalDocumentId)).toBe(true);
     expect(documentsWithBothSensitiveGrants.body.some((doc: any) => doc.id === disciplinaryDocumentId)).toBe(true);
+    const allowedDisciplineWithGrant = await request(app)
+      .get('/api/operations/discipline')
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(allowedDisciplineWithGrant.status).toBe(200);
 
     // Operational departments are not granted automatically to Direction.
     for (const endpoint of [
@@ -532,7 +540,6 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
       '/api/operations/inventory/items',
       '/api/operations/maintenance',
       '/api/operations/hr/employees',
-      '/api/operations/discipline',
     ]) {
       const deniedOperation = await request(app)
         .get(endpoint)
