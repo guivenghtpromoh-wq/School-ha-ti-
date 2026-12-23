@@ -122,6 +122,20 @@ Le catalogue contient notamment :
 
 **Conséquence :** des activités pédagogiques, communautaires, de services et de ressources humaines sont regroupées sous un seul rôle. Elles doivent être attribuées aux fonctions responsables, avec des droits distincts de lecture, création, modification, validation et archivage.
 
+### P1 — La Direction peut créer et rédiger des suivis pédagogiques individuels
+
+**Frontend :** `src/components/direction/EarlyWarningManager.tsx` intègre `StudentSupportPlansPanel.tsx`. Ce panneau permet de créer un plan de soutien, d’ajouter des objectifs, d’affecter des actions à un responsable et de rédiger des comptes-rendus de progression et des prochaines étapes.
+
+**Backend :** `src/server/routes.ts` réserve les routes de création de plans, d’actions et de suivis au rôle `DIRECTION`, avec `students.manage`.
+
+**Conséquence :** le rôle Direction peut créer et rédiger lui-même le suivi pédagogique, au lieu de laisser ce travail aux enseignants ou aux professionnels effectivement chargés de l’accompagnement. Il faut séparer :
+- la consultation et la supervision du plan par la Direction ;
+- la création et la mise à jour des objectifs par les professionnels autorisés ;
+- l’exécution des actions par le responsable désigné ;
+- la rédaction du compte-rendu par la personne qui effectue réellement le suivi.
+
+Le droit de participer à un plan ne doit pas automatiquement donner le droit de consulter tous les dossiers d’élèves ou les informations sensibles.
+
 ### P1 — Les permissions opérationnelles accordent un passe-droit général à la Direction
 
 **Backend :** `src/server/auth.ts` et `src/server/schoolOperationsRoutes.ts`.
