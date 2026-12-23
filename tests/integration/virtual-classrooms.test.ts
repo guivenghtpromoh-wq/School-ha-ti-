@@ -62,7 +62,7 @@ describe('Virtual classroom sessions and attendance', () => {
       },
     ]).onConflictDoNothing();
 
-    await seedDirectionPersonnelPermissions(orgId, directionId, ['academic.courses.manage', 'academic.attendance.take']);
+    await seedDirectionPersonnelPermissions(orgId, directionId, ['academic.courses.read', 'academic.attendance.read', 'academic.courses.manage', 'academic.attendance.take']);
     await seedDirectionPersonnelPermissions(orgId, unprivilegedDirectionId, []);
     unprivilegedDirectionToken = await createSession({
       id: unprivilegedDirectionId, organizationId: orgId, institutionalId: 'DIR-VCLASS-NOGRANT',
