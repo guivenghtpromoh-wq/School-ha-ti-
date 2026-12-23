@@ -12,7 +12,7 @@ const photo = {
   students: 'https://images.unsplash.com/photo-1509062522246-3755977927d7?auto=format&fit=crop&w=900&q=85',
   library: 'https://images.unsplash.com/photo-1507842217343-583bb7270b66?auto=format&fit=crop&w=900&q=85',
 };
-const rise = { hidden:{opacity:0,y:28}, show:{opacity:1,y:0,transition:{duration:.65,ease:'easeOut'}} };
+const rise = { hidden:{opacity:0,y:28}, show:{opacity:1,y:0,transition:{duration:.65,ease:'easeOut'}} } as const;
 
 export default function SchoolRequestPage() {
   const navigate = useNavigate();
