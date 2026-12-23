@@ -144,3 +144,23 @@ La migration additive `0037_direction_permission_requests.sql` ajoute les demand
 Le test d’intégration couvre la demande par le Directeur, le refus de l’auto-attribution, l’approbation par un autre compte Administration, l’accès après approbation et le refus après révocation.
 
 **À valider avant toute intégration :** exécution réelle de la migration sur la base de test isolée, typecheck complet, tests d’intégration et audit des routes encore protégées uniquement par rôle. Aucun merge ni déploiement de production n’est autorisé par ces changements.
+
+## 11. Séparation supervision / exécution pédagogique
+
+Les contrôles d’écriture pédagogiques ont été raccordés à des habilitations explicites pour la Direction :
+
+- Structure scolaire (classes et matières) : `academic.structure.manage`.
+- Création de personnel enseignant par l’API dédiée : `personnel.create`.
+- Référentiels de compétences : `academic.competencies.manage`.
+- Évaluations de compétences : `academic.competencies.evaluate`.
+- Saisie de présence : `academic.attendance.take`.
+- Emploi du temps : `academic.timetables.manage`.
+- Évaluations : `academic.assessments.manage`.
+- Notes : `academic.grades.manage`.
+- Cours, séances virtuelles et leçons : `academic.courses.manage`.
+- Devoirs et travaux : `academic.assignments.manage`.
+- Génération des bulletins : `academic.report_cards.manage`.
+
+Les professeurs conservent leur flux pédagogique actuel. La Direction ne reçoit aucune de ces habilitations par défaut. Le contexte financier et le téléversement de documents exigent également une permission explicite.
+
+Des tests de refus ont été ajoutés pour la création de devoirs, la saisie des présences, la création de cours et la consultation du contexte financier sans habilitation.
