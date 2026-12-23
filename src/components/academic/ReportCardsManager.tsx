@@ -25,6 +25,8 @@ export const ReportCardsManager: React.FC = () => {
   const { showToast } = useToast();
   const { user } = useAuth();
   const isFamilyView = user?.role === 'ELEVE' || user?.role === 'PARENT';
+  const [permissions, setPermissions] = useState<string[]>([]);
+  const canGenerate = user?.role === 'DIRECTION' && permissions.includes('academic.report_cards.manage');
   const [classes, setClasses] = useState<any[]>([]);
   const [terms, setTerms] = useState<Term[]>([]);
   const [selectedClassId, setSelectedClassId] = useState('');
@@ -32,6 +34,15 @@ export const ReportCardsManager: React.FC = () => {
   const [bulletins, setBulletins] = useState<ReportCard[]>([]);
   const [loading, setLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
+
+  useEffect(() => {
+    if (user?.role !== 'DIRECTION') return;
+    let cancelled = false;
+    apiFetch<{ permissions: string[] }>('/auth/permissions')
+      .then((data) => { if (!cancelled) setPermissions(Array.isArray(data.permissions) ? data.permissions : []); })
+      .catch(() => { if (!cancelled) setPermissions([]); });
+    return () => { cancelled = true; };
+  }, [user?.role]);
 
   useEffect(() => {
     if (isFamilyView) return;
@@ -68,7 +79,7 @@ export const ReportCardsManager: React.FC = () => {
   useEffect(() => { loadBulletins(); }, [loadBulletins]);
 
   const handleGenerateBulletins = async () => {
-    if (isFamilyView || user?.role !== 'DIRECTION' || !selectedClassId || !selectedTermId) {
+    if (isFamilyView || !canGenerate || !selectedClassId || !selectedTermId) {
       showToast('Sélectionnez une classe et une période scolaire.', 'error');
       return;
     }
@@ -100,7 +111,7 @@ export const ReportCardsManager: React.FC = () => {
           <p className="mt-2 text-sm text-white/80">Les bulletins utilisent les périodes scolaires réelles et les résultats calculés par le serveur.</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {user?.role === 'DIRECTION' && <button type="button" onClick={handleGenerateBulletins} disabled={generating || !selectedClassId || !selectedTermId} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-[#0B3D2E] disabled:opacity-50">
+          {canGenerate && <button type="button" onClick={handleGenerateBulletins} disabled={generating || !selectedClassId || !selectedTermId} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-[#0B3D2E] disabled:opacity-50">
             <Calculator className="h-4 w-4" />{generating ? 'Calcul en cours…' : 'Calculer les bulletins'}
           </button>}
           <button type="button" onClick={() => window.print()} disabled={bulletins.length === 0} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-white/40 px-4 py-2.5 text-sm font-semibold disabled:opacity-40">
