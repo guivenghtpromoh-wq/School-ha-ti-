@@ -295,6 +295,12 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     directionPersonnelId = linkedDirectionPersonnel.id;
     directionSessionToken = await createSession(directionUser);
 
+    const defaultDirectionPermissions = await request(app)
+      .get('/api/direction/permissions')
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(defaultDirectionPermissions.status).toBe(200);
+    expect(defaultDirectionPermissions.body.permissions).toEqual([]);
+
     // Verify single-use token cannot be reused
     const reuseRes = await request(app)
       .post('/api/auth/activate')
