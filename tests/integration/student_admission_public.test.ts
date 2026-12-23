@@ -79,6 +79,7 @@ describe('Public student admission portal', () => {
     expect(tracking.status).toBe(200);
     expect(tracking.body.status).toBe('PENDING');
     expect(tracking.body.schoolName).toBe('Établissement admission test');
+    expect(tracking.body).not.toHaveProperty('reviewNotes');
   });
 
   it('rejects a class belonging to another establishment and invalid birth dates', async () => {
