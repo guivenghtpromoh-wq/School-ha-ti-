@@ -248,7 +248,7 @@ export const AttendanceManager: React.FC = () => {
                           >
                             <AlertCircle className="w-3.5 h-3.5" /> Justifié
                           </button>
-                          </> : <span className="rounded-lg bg-[#F7F8F7] px-3 py-1.5 text-xs font-semibold text-[#46534B]">{currentStatus === 'LATE' ? 'En retard' : currentStatus === 'EXCUSED' ? 'Justifié' : currentStatus === 'ABSENT' ? 'Absent' : 'Présent'}</span>}
+                          </> : <span className="rounded-lg bg-[#F7F8F7] px-3 py-1.5 text-xs font-semibold text-[#46534B]">{currentStatus === 'LATE' ? 'En retard' : currentStatus === 'EXCUSED' ? 'Justifié' : currentStatus === 'ABSENT' ? 'Absent' : currentStatus === 'UNRECORDED' ? 'Non renseigné' : 'Présent'}</span>}
                         </div>
                       </td>
                     </tr>
