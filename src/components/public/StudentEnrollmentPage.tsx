@@ -9,7 +9,7 @@ type SchoolClass={id:string;name:string;level?:string;availablePlaces?:number};
 type FormState={organizationId:string;classId:string;studentFirstName:string;studentLastName:string;birthDate:string;gender:string;guardianName:string;guardianPhone:string;guardianEmail:string;address:string;notes:string};
 const initial:FormState={organizationId:'',classId:'',studentFirstName:'',studentLastName:'',birthDate:'',gender:'',guardianName:'',guardianPhone:'',guardianEmail:'',address:'',notes:''};
 const photo={learning:'https://images.unsplash.com/photo-1509062522246-3755977927d7?auto=format&fit=crop&w=1600&q=85',student:'https://images.unsplash.com/photo-1503676260728-1c00da094a0b?auto=format&fit=crop&w=900&q=85',books:'https://images.unsplash.com/photo-1507842217343-583bb7270b66?auto=format&fit=crop&w=900&q=85'};
-const rise={hidden:{opacity:0,y:28},show:{opacity:1,y:0,transition:{duration:.65,ease:'easeOut'}}};
+const rise={hidden:{opacity:0,y:28},show:{opacity:1,y:0,transition:{duration:.65,ease:'easeOut'}}} as const;
 
 export default function StudentEnrollmentPage(){
  const reduceMotion=useReducedMotion();
