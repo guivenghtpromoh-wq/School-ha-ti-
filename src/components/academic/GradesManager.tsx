@@ -12,6 +12,9 @@ const getLocalDateString = () => { const now = new Date(); return `${now.getFull
 export const GradesManager: React.FC = () => {
   const { showToast } = useToast();
   const { user } = useAuth();
+  const [permissions, setPermissions] = useState<string[]>([]);
+  const canManageAssessments = user?.role === 'PROFESSEUR' || (user?.role === 'DIRECTION' && permissions.includes('academic.assessments.manage'));
+  const canManageGrades = user?.role === 'PROFESSEUR' || (user?.role === 'DIRECTION' && permissions.includes('academic.grades.manage'));
   const [classes, setClasses] = useState<any[]>([]);
   const [subjects, setSubjects] = useState<any[]>([]);
   const [eligibleTeachers, setEligibleTeachers] = useState<any[]>([]);
@@ -33,6 +36,15 @@ export const GradesManager: React.FC = () => {
   const [newMaxScore, setNewMaxScore] = useState('100');
   const [newWeight, setNewWeight] = useState('1');
   const [newDate, setNewDate] = useState(getLocalDateString());
+
+  useEffect(() => {
+    if (user?.role !== 'DIRECTION') return;
+    let cancelled = false;
+    apiFetch<{ permissions: string[] }>('/auth/permissions')
+      .then((data) => { if (!cancelled) setPermissions(Array.isArray(data.permissions) ? data.permissions : []); })
+      .catch(() => { if (!cancelled) setPermissions([]); });
+    return () => { cancelled = true; };
+  }, [user?.role]);
 
   useEffect(() => {
     let active = true;
@@ -57,7 +69,7 @@ export const GradesManager: React.FC = () => {
   useEffect(() => {
     let active = true;
     async function loadEligibleTeachers() {
-      if (user?.role !== 'DIRECTION' || !selectedClassId || !selectedSubjectId) {
+      if (user?.role !== 'DIRECTION' || !canManageAssessments || !selectedClassId || !selectedSubjectId) {
         setEligibleTeachers([]);
         setSelectedTeacherId('');
         return;
@@ -78,7 +90,7 @@ export const GradesManager: React.FC = () => {
     }
     loadEligibleTeachers();
     return () => { active = false; };
-  }, [user?.role, selectedClassId, selectedSubjectId, showToast]);
+  }, [user?.role, canManageAssessments, selectedClassId, selectedSubjectId, showToast]);
 
   useEffect(() => {
     let active = true;
@@ -163,7 +175,7 @@ export const GradesManager: React.FC = () => {
 
   const createAssessment = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!selectedClassId || !selectedSubjectId || !selectedTermId || !newTitle.trim() || (user?.role === 'DIRECTION' && !selectedTeacherId)) {
+    if (!canManageAssessments || !selectedClassId || !selectedSubjectId || !selectedTermId || !newTitle.trim() || (user?.role === 'DIRECTION' && !selectedTeacherId)) {
       showToast('Classe, matière, période et titre sont obligatoires.', 'error');
       return;
     }
@@ -194,7 +206,7 @@ export const GradesManager: React.FC = () => {
   };
 
   const saveGrades = async () => {
-    if (!selectedAssessment || !students.length) return;
+    if (!canManageGrades || !selectedAssessment || !students.length) return;
     let gradesList: { studentId: string; score: number; comment: string }[];
     try {
       gradesList = students.flatMap(student => {
@@ -237,7 +249,7 @@ export const GradesManager: React.FC = () => {
       PUBLISHED: 'LOCKED',
     };
     const targetStatus = transitions[selectedAssessment.status];
-    if (!targetStatus || (user?.role === 'PROFESSEUR' && selectedAssessment.status !== 'DRAFT')) return;
+    if (!targetStatus || !canManageAssessments && user?.role === 'DIRECTION' || (user?.role === 'PROFESSEUR' && selectedAssessment.status !== 'DRAFT')) return;
     try {
       await apiFetch(`/assessments/${encodeURIComponent(selectedAssessment.id)}/status`, {
         method: 'PATCH',
@@ -269,7 +281,7 @@ export const GradesManager: React.FC = () => {
         </button>
       </header>
 
-      {showCreateForm && (
+      {showCreateForm && canManageAssessments && (
         <form onSubmit={createAssessment} className="grid gap-3 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:grid-cols-2">
           <label className="text-xs font-semibold text-[#46534B] sm:col-span-2">Titre de l’évaluation
             <input value={newTitle} onChange={event => setNewTitle(event.target.value)} required maxLength={160} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm" />
@@ -337,9 +349,9 @@ export const GradesManager: React.FC = () => {
           <div className="flex flex-col gap-2 border-b border-[#E3EAE5] p-4 sm:flex-row sm:items-center sm:justify-between">
             <div><h3 className="font-bold text-[#14251C]">{selectedAssessment.title}</h3><p className="text-xs text-[#69736D]">Note maximale : {selectedAssessment.maxScore} · Coefficient : {selectedAssessment.weight} · Statut : {selectedAssessment.status}</p></div>
             <div className="flex flex-wrap gap-2">
-              {user?.role === 'DIRECTION' && selectedAssessment.status !== 'LOCKED' && <button type="button" onClick={transitionAssessment} className="min-h-11 rounded-lg border border-[#0B3D2E] px-4 py-2 text-sm font-semibold text-[#0B3D2E]">{selectedAssessment.status === 'DRAFT' ? 'Soumettre' : selectedAssessment.status === 'SUBMITTED' ? 'Approuver' : selectedAssessment.status === 'APPROVED' ? 'Publier' : 'Verrouiller'}</button>}
+              {user?.role === 'DIRECTION' && canManageAssessments && selectedAssessment.status !== 'LOCKED' && <button type="button" onClick={transitionAssessment} className="min-h-11 rounded-lg border border-[#0B3D2E] px-4 py-2 text-sm font-semibold text-[#0B3D2E]">{selectedAssessment.status === 'DRAFT' ? 'Soumettre' : selectedAssessment.status === 'SUBMITTED' ? 'Approuver' : selectedAssessment.status === 'APPROVED' ? 'Publier' : 'Verrouiller'}</button>}
               {user?.role === 'PROFESSEUR' && selectedAssessment.status === 'DRAFT' && <button type="button" onClick={transitionAssessment} className="min-h-11 rounded-lg border border-[#0B3D2E] px-4 py-2 text-sm font-semibold text-[#0B3D2E]">Soumettre l’évaluation</button>}
-              <button type="button" onClick={saveGrades} disabled={saving || loading || students.length === 0 || !['DRAFT', 'SUBMITTED'].includes(selectedAssessment.status)} className="min-h-11 rounded-lg bg-[#0B3D2E] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{saving ? 'Enregistrement…' : 'Enregistrer les notes'}</button>
+              {canManageGrades && <button type="button" onClick={saveGrades} disabled={saving || loading || students.length === 0 || !['DRAFT', 'SUBMITTED'].includes(selectedAssessment.status)} className="min-h-11 rounded-lg bg-[#0B3D2E] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{saving ? 'Enregistrement…' : 'Enregistrer les notes'}</button>}
             </div>
           </div>
           {loading ? <p className="p-8 text-center text-sm text-[#69736D]">Chargement…</p> : students.length === 0 ? <p className="p-8 text-center text-sm text-[#69736D]">Aucun élève trouvé pour cette classe.</p> : (
