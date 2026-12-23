@@ -9599,8 +9599,8 @@ apiRouter.post('/documents', requireAuth, requireRole(['DIRECTION', 'ADMINISTRAT
     const normalizedUploadCategory = String(category ?? '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toUpperCase();
     const needsHealthUploadGrant = normalizedUploadCategory.includes('MEDICAL') || normalizedUploadCategory.includes('HEALTH') || normalizedUploadCategory.includes('SANTE');
     const needsDisciplineUploadGrant = normalizedUploadCategory.includes('DISCIPLIN');
-    if ((needsHealthUploadGrant || needsDisciplineUploadGrant) && user.role === 'ADMINISTRATION') {
-      return res.status(403).json({ error: 'L’Administration ne peut pas téléverser des documents médicaux ou disciplinaires.' });
+    if ((needsHealthUploadGrant || needsDisciplineUploadGrant) && user.role !== 'DIRECTION') {
+      return res.status(403).json({ error: 'Le téléversement de documents médicaux ou disciplinaires est réservé à la Direction explicitement habilitée.' });
     }
     if (user.role === 'DIRECTION' && (needsHealthUploadGrant || needsDisciplineUploadGrant)) {
       const grants = await getActiveDirectionDocumentGrants(user.id, orgId);
@@ -9711,6 +9711,9 @@ apiRouter.get('/documents/local/:filename', requireAuth, async (req: Authenticat
       const normalizedStoredCategory = String(schoolDoc.category ?? '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toUpperCase();
       const needsHealthReadGrant = normalizedStoredCategory.includes('MEDICAL') || normalizedStoredCategory.includes('HEALTH') || normalizedStoredCategory.includes('SANTE');
       const needsDisciplineReadGrant = normalizedStoredCategory.includes('DISCIPLIN');
+      if ((needsHealthReadGrant || needsDisciplineReadGrant) && user.role === 'PROFESSEUR') {
+        return res.status(403).json({ error: 'Les documents médicaux et disciplinaires ne sont pas accessibles aux comptes enseignants.' });
+      }
       if ((needsHealthReadGrant || needsDisciplineReadGrant) && user.role === 'ADMINISTRATION') {
         return res.status(403).json({ error: 'Accès réservé aux personnes explicitement habilitées pour cette catégorie de document.' });
       }
