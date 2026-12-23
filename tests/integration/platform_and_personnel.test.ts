@@ -4,7 +4,6 @@ import { createExpressApp } from '../../server.ts';
 import { initDatabase, db } from '../../src/db/index.ts';
 import { organizations, users, platformIdentities, platformPermissions, schoolRequests, personnel, personnelPermissions, personnelPermissionRequests, activationCodes, students, teachers, guardians } from '../../src/db/schema.ts';
 import { hashPassword, createSession, createReauthToken } from '../../src/server/auth.ts';
-import { seedDirectionPersonnelPermissions } from '../helpers/seedDirectionPersonnelPermissions.ts';
 import { and, eq } from 'drizzle-orm';
 import crypto from 'crypto';
 
@@ -288,7 +287,12 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     expect(activateRes.body.user.organizationId).toBe(approvedOrgId);
 
     directionUser = activateRes.body.user;
-    directionPersonnelId = await seedDirectionPersonnelPermissions(approvedOrgId, directionUser.id, []);
+    const [linkedDirectionPersonnel] = await db.select({ id: personnel.id }).from(personnel).where(and(
+      eq(personnel.organizationId, approvedOrgId),
+      eq(personnel.userId, directionUser.id),
+    )).limit(1);
+    expect(linkedDirectionPersonnel).toBeDefined();
+    directionPersonnelId = linkedDirectionPersonnel.id;
     directionSessionToken = await createSession(directionUser);
 
     // Verify single-use token cannot be reused
