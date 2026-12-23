@@ -20,7 +20,7 @@ type PersonnelForm = {
   matricule: string;
   firstName: string;
   lastName: string;
-  gender: 'M' | 'F';
+  gender: 'M' | 'F' | 'N';
   email: string;
   phone: string;
   functionTitle: string;
@@ -496,9 +496,10 @@ export const PersonnelManager: React.FC = () => {
                 </div>
                 <div>
                   <label className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">Genre *</label>
-                  <select value={formData.gender} onChange={(e) => setFormData({ ...formData, gender: e.target.value as 'M' | 'F' })} className="w-full px-3 py-2 border border-[#E8ECEA] rounded-lg text-xs">
+                  <select value={formData.gender} onChange={(e) => setFormData({ ...formData, gender: e.target.value as 'M' | 'F' | 'N' })} className="w-full px-3 py-2 border border-[#E8ECEA] rounded-lg text-xs">
                     <option value="F">F</option>
                     <option value="M">M</option>
+                    <option value="N">Non renseigné</option>
                   </select>
                 </div>
                 <div>
