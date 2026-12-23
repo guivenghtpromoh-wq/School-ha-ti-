@@ -1010,6 +1010,15 @@ personnelRouter.post('/administration/direction-permission-requests/:requestId/d
     if (permissionRequest.status !== 'PENDING') return res.status(409).json({ error: 'Cette demande a déjà été traitée.' });
     if (permissionRequest.requestedByUserId === req.user!.id) return res.status(403).json({ error: 'Un administrateur ne peut pas approuver sa propre demande.' });
 
+    const [requesterAccount] = await db.select({ role: users.role, isActive: users.isActive })
+      .from(users).where(and(
+        eq(users.id, permissionRequest.requestedByUserId),
+        eq(users.organizationId, orgId),
+      )).limit(1);
+    if (!requesterAccount || requesterAccount.role !== 'DIRECTION' || !requesterAccount.isActive) {
+      return res.status(409).json({ error: 'Le compte demandeur doit toujours être un compte Direction actif de cet établissement.' });
+    }
+
     const linkedDirectorProfiles = await db.select({ id: personnel.id, status: personnel.status, userId: personnel.userId })
       .from(personnel).where(and(
         eq(personnel.organizationId, orgId),
