@@ -179,6 +179,8 @@ Les documents scolaires suivent également cette séparation : les listes et té
 
 La participation d’un Directeur à une classe virtuelle (entrée/sortie de séance) exige désormais `academic.courses.manage` ; les élèves et professeurs conservent leur flux habituel.
 
+Les lectures académiques de supervision sont séparées des opérations pédagogiques : la Direction conserve par défaut la consultation des cours, devoirs publiés, évaluations, notes, bulletins et du planning général. La consultation des référentiels de compétences, des présences détaillées et des présences de classes virtuelles demande une habilitation de lecture distincte. La création, la notation, la publication, la prise de présence et la gestion des cours restent soumises aux permissions de gestion correspondantes.
+
 ## 13. Interface et navigation selon les habilitations
 
 L’interface Direction est maintenant raccordée aux droits actifs :
