@@ -215,14 +215,14 @@ export const DashboardLayout: React.FC = () => {
   const menuItems = [...getMenuItems(), { id: 'ACADEMIC_CALENDAR', label: language === 'ht' ? 'Kalandriye akademik' : 'Calendrier académique', icon: Calendar }, { id: 'NOTIFICATIONS', label: language === 'ht' ? 'Notifikasyon' : 'Notifications', icon: Bell }, { id: 'CAMPUSLINK', label: 'CampusLink', icon: Globe }];
 
   const mobilePrimaryIds: Record<string, string[]> = {
-    DIRECTION: ['OVERVIEW', 'STUDENTS', 'MESSAGES', 'CAMPUSLINK'],
-    ADMINISTRATION: ['OVERVIEW', 'STUDENTS', 'MESSAGES', 'CAMPUSLINK'],
-    COMPTABILITE: ['OVERVIEW', 'FINANCE', 'MESSAGES', 'CAMPUSLINK'],
-    RH: ['OVERVIEW', 'OPERATIONS', 'MESSAGES', 'CAMPUSLINK'],
-    SERVICES_SCOLAIRES: ['OVERVIEW', 'OPERATIONS', 'MESSAGES', 'CAMPUSLINK'],
-    PROFESSEUR: ['OVERVIEW', 'ATTENDANCE', 'MESSAGES', 'CAMPUSLINK'],
-    ELEVE: ['OVERVIEW', 'COURSES', 'MESSAGES', 'CAMPUSLINK'],
-    PARENT: ['OVERVIEW', 'GRADES', 'MESSAGES', 'CAMPUSLINK'],
+    DIRECTION: ['OVERVIEW', 'STUDENTS', 'MESSAGES', 'CAMPUSLINK', 'ACADEMIC_CALENDAR'],
+    ADMINISTRATION: ['OVERVIEW', 'STUDENTS', 'MESSAGES', 'CAMPUSLINK', 'ACADEMIC_CALENDAR'],
+    COMPTABILITE: ['OVERVIEW', 'FINANCE', 'MESSAGES', 'CAMPUSLINK', 'ACADEMIC_CALENDAR'],
+    RH: ['OVERVIEW', 'OPERATIONS', 'MESSAGES', 'CAMPUSLINK', 'ACADEMIC_CALENDAR'],
+    SERVICES_SCOLAIRES: ['OVERVIEW', 'OPERATIONS', 'MESSAGES', 'CAMPUSLINK', 'ACADEMIC_CALENDAR'],
+    PROFESSEUR: ['OVERVIEW', 'ATTENDANCE', 'MESSAGES', 'CAMPUSLINK', 'ACADEMIC_CALENDAR'],
+    ELEVE: ['OVERVIEW', 'COURSES', 'MESSAGES', 'CAMPUSLINK', 'ACADEMIC_CALENDAR'],
+    PARENT: ['OVERVIEW', 'GRADES', 'MESSAGES', 'CAMPUSLINK', 'ACADEMIC_CALENDAR'],
   };
   const mobileNavItems = (mobilePrimaryIds[role] || ['OVERVIEW']).map((id) => menuItems.find((item) => item.id === id)).filter(Boolean);
 
