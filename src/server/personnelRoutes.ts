@@ -687,6 +687,18 @@ export const ALLOWED_PERSONNEL_PERMISSIONS = new Set([
   'student.discipline.manage',
 ]);
 
+// Only permissions with a corresponding server-side enforcement point may be
+// requested for the Director. Role defaults and unimplemented capabilities stay out.
+export const DIRECTOR_REQUESTABLE_PERMISSIONS = new Set(
+  Array.from(ALLOWED_PERSONNEL_PERMISSIONS).filter((permission) => ![
+    'personnel.read',
+    'personnel.update',
+    'personnel.archive',
+    'personnel.permissions.manage',
+    'personnel.invitations.manage',
+  ].includes(permission)),
+);
+
 // Direction may assign operational permissions to other personnel profiles,
 // but cannot grant additional privileges to its own account through this legacy route.
 personnelRouter.post('/direction/personnel/:id/permissions', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
@@ -748,8 +760,8 @@ personnelRouter.post('/direction/permission-requests', requireAuth, requireRole(
     if (!orgId) return res.status(403).json({ error: 'Identifiant d’établissement manquant.' });
     const permission = typeof req.body?.permission === 'string' ? req.body.permission.trim() : '';
     const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
-    if (!ALLOWED_PERSONNEL_PERMISSIONS.has(permission)) {
-      return res.status(400).json({ error: 'Permission inconnue ou non autorisée.' });
+    if (!DIRECTOR_REQUESTABLE_PERMISSIONS.has(permission)) {
+      return res.status(400).json({ error: 'Cette permission ne peut pas faire l’objet d’une demande supplémentaire.' });
     }
     if (reason.length < 15 || reason.length > 1000) {
       return res.status(400).json({ error: 'Le motif doit contenir entre 15 et 1 000 caractères.' });
