@@ -163,18 +163,40 @@ describe('School role permission matrix — all eight school spaces', () => {
   it('limits operational access to Direction or staff with the exact operational grant', async () => {
     for (const role of roles) {
       const result = await evaluate(requireOperationalPermission('transport.read'), userByRole.get(role));
-      expect(result.nextCalled, role).toBe(role === 'DIRECTION' || role === 'SERVICES_SCOLAIRES');
-      if (!['DIRECTION', 'SERVICES_SCOLAIRES'].includes(role)) expect(result.status, role).toBe(403);
+      expect(result.nextCalled, role).toBe(role === 'SERVICES_SCOLAIRES');
+      if (role !== 'SERVICES_SCOLAIRES') expect(result.status, role).toBe(403);
     }
   });
 
   it('keeps finance access with Direction, accounting staff grants, and object-scoped family roles', async () => {
     for (const role of roles) {
       const result = await evaluate(requireFinanceStaffPermission('finance.cash.read'), userByRole.get(role));
-      const expected = ['DIRECTION', 'COMPTABILITE', 'ELEVE', 'PARENT'].includes(role);
+      const expected = ['COMPTABILITE', 'ELEVE', 'PARENT'].includes(role);
       expect(result.nextCalled, role).toBe(expected);
       if (!expected) expect(result.status, role).toBe(403);
     }
+  });
+
+  it('allows Direction operational and document actions only after an explicit active grant', async () => {
+    const director = userByRole.get('DIRECTION');
+    const personnelId = `per_direction_${suffix}`;
+    for (const permission of ['transport.read', 'documents.manage']) {
+      const permissionId = `perm_direction_${permission.replace(/[^a-z0-9]/gi, '_')}_${suffix}`;
+      permissionIds.push(permissionId);
+      await db.insert(personnelPermissions).values({
+        id: permissionId,
+        organizationId,
+        personnelId,
+        permission,
+        grantedByUserId: director.id,
+      });
+    }
+
+    const transport = await evaluate(requireOperationalPermission('transport.read'), director);
+    expect(transport.nextCalled).toBe(true);
+
+    const upload = await evaluate(requireDocumentUploadPermission('documents.manage'), director);
+    expect(upload.nextCalled).toBe(true);
   });
 
   it('requires the invoice-read capability before accounting staff can list installment plans', async () => {
@@ -216,7 +238,7 @@ describe('School role permission matrix — all eight school spaces', () => {
       const read = await evaluate(requireDocumentDirectoryPermission('documents.read'), userByRole.get(role));
       const upload = await evaluate(requireDocumentUploadPermission('documents.manage'), userByRole.get(role));
       const readExpected = ['DIRECTION', 'ADMINISTRATION', 'PROFESSEUR', 'ELEVE', 'PARENT'].includes(role);
-      const uploadExpected = ['DIRECTION', 'ADMINISTRATION', 'PROFESSEUR'].includes(role);
+      const uploadExpected = ['ADMINISTRATION', 'PROFESSEUR'].includes(role);
       expect(read.nextCalled, `${role} document read`).toBe(readExpected);
       expect(upload.nextCalled, `${role} document upload`).toBe(uploadExpected);
       if (!readExpected) expect(read.status, `${role} document read`).toBe(403);
