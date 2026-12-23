@@ -18,11 +18,6 @@ type PermissionRequest = {
 };
 
 const permissionOptions = [
-  { group: 'Personnel', items: [
-    ['personnel.documents.read', 'Consulter les documents RH'],
-    ['personnel.documents.manage', 'Gérer les documents RH'],
-    ['personnel.history.read', 'Consulter l’historique du personnel'],
-  ]},
   { group: 'Élèves et familles', items: [
     ['students.manage', 'Créer et modifier les dossiers des élèves'],
     ['guardians.manage', 'Gérer les dossiers des parents et tuteurs'],
