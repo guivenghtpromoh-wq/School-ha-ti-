@@ -567,7 +567,7 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
 
     // The Director cannot directly replace their own permission set.
     const selfGrantAttempt = await request(app)
-      .post(`/api/direction/personnel/${personnelId}/permissions`)
+      .post(`/api/direction/personnel/${directionPersonnelId}/permissions`)
       .set('Authorization', `Bearer ${directionSessionToken}`)
       .send({ permissions: ['student.support.read'] });
     expect(selfGrantAttempt.status).toBe(403);
