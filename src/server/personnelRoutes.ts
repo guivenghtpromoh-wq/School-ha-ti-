@@ -870,23 +870,26 @@ personnelRouter.post('/administration/direction-permission-requests/:requestId/d
 
     const now = new Date();
     const expiresAt = decision === 'APPROVED' ? new Date(now.getTime() + expiresInDays * 24 * 60 * 60 * 1000) : null;
+    const grantId = decision === 'APPROVED' ? 'ppm_' + crypto.randomUUID() : null;
     await db.transaction(async (tx: any) => {
       await tx.update(personnelPermissionRequests).set({
         status: decision,
         decidedByUserId: req.user!.id,
         decisionReason,
         decidedAt: now,
+        grantId,
         expiresAt,
         updatedAt: now,
       }).where(and(
         eq(personnelPermissionRequests.id, permissionRequest.id),
         eq(personnelPermissionRequests.organizationId, orgId),
         eq(personnelPermissionRequests.status, 'PENDING'),
-      ));
+      )).returning({ id: personnelPermissionRequests.id });
+      if (!updatedRequest.length) throw new Error('REQUEST_ALREADY_DECIDED');
 
       if (decision === 'APPROVED') {
         await tx.insert(personnelPermissions).values({
-          id: 'ppm_' + crypto.randomUUID(),
+          id: grantId!,
           organizationId: orgId,
           personnelId: permissionRequest.personnelId,
           permission: permissionRequest.permission,
@@ -928,13 +931,13 @@ personnelRouter.post('/administration/direction-permission-requests/:requestId/r
 
     const now = new Date();
     await db.transaction(async (tx: any) => {
-      const [grant] = await tx.select({ id: personnelPermissions.id }).from(personnelPermissions).where(and(
-        eq(personnelPermissions.organizationId, orgId),
-        eq(personnelPermissions.personnelId, permissionRequest.personnelId),
-        eq(personnelPermissions.permission, permissionRequest.permission),
-        eq(personnelPermissions.approvedByUserId, permissionRequest.decidedByUserId!),
-        isNull(personnelPermissions.revokedAt),
-      )).orderBy(desc(personnelPermissions.createdAt)).limit(1);
+      const [grant] = permissionRequest.grantId
+        ? await tx.select({ id: personnelPermissions.id }).from(personnelPermissions).where(and(
+            eq(personnelPermissions.id, permissionRequest.grantId),
+            eq(personnelPermissions.organizationId, orgId),
+            isNull(personnelPermissions.revokedAt),
+          )).limit(1)
+        : [];
       if (grant) {
         await tx.update(personnelPermissions).set({ revokedByUserId: req.user!.id, revokedAt: now })
           .where(and(eq(personnelPermissions.id, grant.id), eq(personnelPermissions.organizationId, orgId)));
