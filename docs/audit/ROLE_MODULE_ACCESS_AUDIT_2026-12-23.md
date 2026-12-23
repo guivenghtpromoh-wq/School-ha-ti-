@@ -100,6 +100,14 @@ Les routes `POST /assignments` et `POST /homework` acceptent `DIRECTION` et `PRO
 
 **Conséquence :** le modèle d’autorisation n’est pas cohérent : la Direction peut effectuer des opérations quotidiennes de caisse, alors que la Comptabilité doit obtenir des permissions individuelles et ne peut pas créer les versements. Il faut séparer consultation/supervision, paramétrage des frais, encaissement, remboursement, clôture de caisse et comptabilité.
 
+### P2 — Les permissions financières affichées dans l’interface ne correspondent pas aux permissions requises action par action
+
+Dans `CashFinance.tsx`, l’accès de Comptabilité à l’interface de gestion est activé lorsque trois permissions sont présentes : `finance.payments.manage`, `finance.invoices.read` et `finance.cash.read`.
+
+Cependant, l’ouverture et la clôture de caisse exigent aussi `finance.cash.manage` côté API. L’interface peut donc afficher les actions de caisse à un membre de la Comptabilité qui possède les trois permissions de la condition, mais pas la permission de gestion de caisse ; l’API refuse ensuite l’action.
+
+**Conséquence :** l’interface doit calculer les droits par action, pas avec un seul booléen `canManageCash`. Le bouton d’encaissement, l’ouverture/fermeture de caisse, le remboursement, la lecture comptable et la création de versements doivent chacun dépendre de leur permission réelle.
+
 ### P1 — Les modules complémentaires génériques sont réservés exclusivement à la Direction
 
 **Backend :** `src/server/schoolFeatureRoutes.ts`  
