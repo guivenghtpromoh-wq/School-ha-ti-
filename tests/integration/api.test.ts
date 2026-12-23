@@ -2,9 +2,10 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import { createExpressApp } from '../../server.ts';
 import { initDatabase, db } from '../../src/db/index.ts';
-import { organizations, schoolRequests, virtualClassSessions, virtualClassAttendance, users, documents, sessions } from '../../src/db/schema.ts';
+import { organizations, schoolRequests, virtualClassSessions, virtualClassAttendance, users, personnel, personnelPermissions, documents, sessions } from '../../src/db/schema.ts';
 import { eq } from 'drizzle-orm';
 import { createSession } from '../../src/server/auth.ts';
+import { seedDirectionPersonnelPermissions } from '../helpers/seedDirectionPersonnelPermissions.ts';
 
 describe('Institutional Setup & API Flow Integration', () => {
   let app: any;
@@ -37,6 +38,7 @@ describe('Institutional Setup & API Flow Integration', () => {
       { id: 'usr_doc_tenant_a', organizationId: 'org_test_1', institutionalId: 'DIR-DOC-A', email: 'direction.doc.a@test.ht', passwordHash: 'test_hash', role: 'DIRECTION', fullName: 'Direction A', phone: '', isActive: true },
       { id: 'usr_doc_tenant_b', organizationId: 'org_test_2', institutionalId: 'DIR-DOC-B', email: 'direction.doc.b@test.ht', passwordHash: 'test_hash', role: 'DIRECTION', fullName: 'Direction B', phone: '', isActive: true },
     ]).onConflictDoNothing();
+    await seedDirectionPersonnelPermissions('org_test_1', 'usr_doc_tenant_a', ['academic.report_cards.manage']);
     const [tenantAUser] = await db.select().from(users).where(eq(users.id, 'usr_doc_tenant_a')).limit(1);
     tenantADirectionToken = await createSession(tenantAUser);
     await db.insert(users).values([
@@ -205,6 +207,8 @@ describe('Institutional Setup & API Flow Integration', () => {
 
   afterAll(async () => {
     await db.delete(documents).where(eq(documents.id, 'doc_private_tenant_b'));
+    await db.delete(personnelPermissions).where(eq(personnelPermissions.organizationId, 'org_test_1'));
+    await db.delete(personnel).where(eq(personnel.organizationId, 'org_test_1'));
     await db.delete(sessions).where(eq(sessions.userId, 'usr_doc_tenant_a'));
     await db.delete(users).where(eq(users.id, 'usr_doc_tenant_a'));
     await db.delete(users).where(eq(users.id, 'usr_doc_tenant_b'));
