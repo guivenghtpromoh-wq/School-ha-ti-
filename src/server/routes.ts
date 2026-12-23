@@ -9681,6 +9681,23 @@ apiRouter.get('/documents/local/:filename', requireAuth, async (req: Authenticat
     const fileUrl = '/api/documents/local/' + encodeURIComponent(filename);
     const [schoolDoc] = await db.select().from(documents).where(and(eq(documents.organizationId, orgId), eq(documents.fileUrl, fileUrl))).limit(1);
     if (schoolDoc) {
+      if (isSensitiveDocumentCategory(schoolDoc.category)) {
+        if (user.role === 'ADMINISTRATION') {
+          return res.status(403).json({ error: 'Accès réservé aux personnes explicitement habilitées pour cette catégorie de document.' });
+        }
+        if (user.role === 'DIRECTION') {
+          const grants = await getActiveDirectionDocumentGrants(user.id, orgId);
+          const normalizedCategory = String(schoolDoc.category ?? '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toUpperCase();
+          const needsHealthGrant = /(MEDICAL|HEALTH|SANTE)/.test(normalizedCategory);
+          const needsDisciplineGrant = /DISCIPLIN/.test(normalizedCategory);
+          const hasHealthGrant = grants.has('student.health.read') || grants.has('student.health.manage');
+          const hasDisciplineGrant = grants.has('student.discipline.read') || grants.has('student.discipline.manage');
+          if ((needsHealthGrant && !hasHealthGrant) || (needsDisciplineGrant && !hasDisciplineGrant)) {
+            await logAudit({ organizationId: orgId, userId: user.id, action: 'DENY_SENSITIVE_DOCUMENT_DOWNLOAD', entity: 'DOCUMENT', entityId: schoolDoc.id, details: 'Accès Direction refusé à un document médical ou disciplinaire sans habilitation correspondante.' });
+            return res.status(403).json({ error: 'Une habilitation explicite est requise pour cette catégorie de document.' });
+          }
+        }
+      }
       const allowed = schoolDoc.studentId ? await requireStudentAccess(user, schoolDoc.studentId) : await requireDocumentAccess(user, schoolDoc.id);
       if (!allowed) return res.status(403).json({ error: 'Accès refusé à ce document.' });
       await logAudit({ organizationId: orgId, userId: user.id, action: 'DOWNLOAD_DOCUMENT', entity: 'DOCUMENT', entityId: schoolDoc.id, details: 'Téléchargement d’un document scolaire.' });
