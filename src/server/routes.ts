@@ -9646,6 +9646,10 @@ apiRouter.get('/documents/local/:filename', requireAuth, async (req: Authenticat
       await logAudit({ organizationId: orgId, userId: user.id, action: 'DOWNLOAD_DOCUMENT', entity: 'DOCUMENT', entityId: schoolDoc.id, details: 'Téléchargement d’un document scolaire.' });
     } else {
         if (user.role !== 'DIRECTION') return res.status(404).json({ error: 'Fichier introuvable.' });
+        const [staffDoc] = await db.select({ id: personnelDocuments.id }).from(personnelDocuments)
+          .innerJoin(personnel, eq(personnel.id, personnelDocuments.personnelId))
+          .where(and(eq(personnelDocuments.organizationId, orgId), eq(personnel.organizationId, orgId), eq(personnelDocuments.fileUrl, fileUrl))).limit(1);
+        if (!staffDoc) return res.status(404).json({ error: 'Fichier introuvable.' });
         const [requesterProfile] = await db.select({ id: personnel.id }).from(personnel).where(and(
           eq(personnel.organizationId, orgId),
           eq(personnel.userId, user.id),
@@ -9660,10 +9664,6 @@ apiRouter.get('/documents/local/:filename', requireAuth, async (req: Authenticat
           or(isNull(personnelPermissions.expiresAt), gt(personnelPermissions.expiresAt, new Date())),
         )).limit(1);
         if (!documentGrant) return res.status(403).json({ error: 'Une habilitation RH explicite est requise.' });
-        const [staffDoc] = await db.select({ id: personnelDocuments.id }).from(personnelDocuments)
-          .innerJoin(personnel, eq(personnel.id, personnelDocuments.personnelId))
-          .where(and(eq(personnelDocuments.organizationId, orgId), eq(personnel.organizationId, orgId), eq(personnelDocuments.fileUrl, fileUrl))).limit(1);
-        if (!staffDoc) return res.status(404).json({ error: 'Fichier introuvable.' });
         await logAudit({ organizationId: orgId, userId: user.id, action: 'PERSONNEL_DOCUMENT_DOWNLOADED', entity: 'PERSONNEL_DOCUMENT', entityId: staffDoc.id, details: 'Téléchargement d’un document du personnel.' });
     }
     res.setHeader('Cache-Control', 'private, no-store');
