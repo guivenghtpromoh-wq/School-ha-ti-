@@ -29,9 +29,11 @@ import {
   platformPermissions,
   schoolRequests,
   personnel,
+  personnelPermissions,
   personnelDocuments,
 } from '../../src/db/schema.ts';
 import { hashPassword, createSession, createReauthToken, verifySessionToken, generateActivationCode, revokeSession } from '../../src/server/auth.ts';
+import { seedDirectionPersonnelPermissions } from '../helpers/seedDirectionPersonnelPermissions.ts';
 import { eq, and } from 'drizzle-orm';
 import { User } from '../../src/types/index.ts';
 import { uploadFile } from '../../src/server/storage.ts';
@@ -252,6 +254,19 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
         isActive: true,
       }).onConflictDoNothing();
     }
+
+    // Direction receives only the explicit grants required by these legacy invariant scenarios.
+    await seedDirectionPersonnelPermissions(schoolAId, dirUserA.id, [
+      'finance.cash.read',
+      'finance.cash.manage',
+      'finance.invoices.read',
+      'finance.invoices.manage',
+      'finance.payments.manage',
+      'students.manage',
+      'academic.attendance.take',
+      'personnel.documents.read',
+      'personnel.documents.manage',
+    ]);
 
     // Sessions
     dirTokenA = await createSession(dirUserA);
