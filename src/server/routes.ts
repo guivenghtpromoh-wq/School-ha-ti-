@@ -945,7 +945,7 @@ apiRouter.post('/auth/activate', async (req, res: Response) => {
             eq(personnel.organizationId, actCode.organization_id),
           ));
         } else {
-          const targetNameParts = String(actCode.target_name || 'Direction').trim().split(/\\s+/).filter(Boolean);
+          const targetNameParts = String(actCode.target_name || 'Direction').trim().split(/\s+/).filter(Boolean);
           await tx.insert(personnel).values({
             id: 'per_' + crypto.randomUUID(),
             organizationId: actCode.organization_id,
