@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import { createExpressApp } from '../../server.ts';
 import { initDatabase, db } from '../../src/db/index.ts';
-import { academicCalendarEvents, organizations, sessions, users } from '../../src/db/schema.ts';
+import { academicCalendarEvents, notifications, organizations, users } from '../../src/db/schema.ts';
 import { createSession, hashPassword } from '../../src/server/auth.ts';
 import type { User } from '../../src/types/index.ts';
 
@@ -117,6 +117,10 @@ describe('Academic calendar authorization and tenant isolation', () => {
     expect(response.body.scope).toBe('SCHOOL');
     expect(response.body.organizationId).toBe(orgA);
     expect(response.body.title).toBe(localEventTitle);
+    const delivered = await db.select().from(notifications).where(eq(notifications.title, 'Calendrier de l’établissement : ' + localEventTitle));
+    expect(delivered.length).toBeGreaterThan(0);
+    expect(delivered.every((item) => item.organizationId === orgA)).toBe(true);
+    expect(delivered.every((item) => item.userId !== directionBId)).toBe(true);
   });
 
   it('prevents Direction B from reading, editing, or deleting School A local dates', async () => {
