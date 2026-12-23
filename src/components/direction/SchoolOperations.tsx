@@ -86,6 +86,7 @@ const moduleReadPermissions: Record<string, string> = {
   hr: 'hr.records.read',
   health: 'student.health.read',
   discipline: 'student.discipline.read',
+  notifications: 'notifications.manage',
 };
 
 const moduleManagePermissions: Record<string, string[]> = {
@@ -100,6 +101,7 @@ const moduleManagePermissions: Record<string, string[]> = {
   hr: ['hr.records.manage'],
   health: ['student.health.manage'],
   discipline: ['student.discipline.manage'],
+  notifications: ['notifications.manage'],
 };
 
 
@@ -178,18 +180,15 @@ const SchoolOperations: React.FC<{ initialModuleId?: string }> = ({ initialModul
   const activeWorkflow = activeWorkflows.find(item => item.id === workflowId) || activeWorkflows[0];
   const visibleModules = useMemo(
     () => modules.filter((module) => {
-      const sensitiveModules = ['hr', 'health', 'discipline'];
-      if (user?.role === 'DIRECTION' && !sensitiveModules.includes(module.id)) return true;
       const required = moduleReadPermissions[module.id];
       return Boolean(required && permissions.includes(required));
     }),
-    [permissions, user?.role],
+    [permissions],
   );
   const active = useMemo(() => visibleModules.find(m => m.id === activeId) || visibleModules[0], [activeId, visibleModules]);
-  const sensitiveModules = ['hr', 'health', 'discipline'];
   const canManage = Boolean(active && (
-    (user?.role === 'DIRECTION' && !sensitiveModules.includes(active.id)) ||
-    (moduleManagePermissions[active.id] && moduleManagePermissions[active.id].every((permission) => permissions.includes(permission)))
+    moduleManagePermissions[active.id] &&
+    moduleManagePermissions[active.id].every((permission) => permissions.includes(permission))
   ));
   const canManageWorkflow = Boolean(activeWorkflow && (activeWorkflow.id === 'payroll' ? permissions.includes('hr.payroll.manage') : canManage));
 
