@@ -36,7 +36,8 @@ export const CoursesManager: React.FC = () => {
   const { user } = useAuth();
   const { t } = useLanguage();
   const isDirection = user?.role === 'DIRECTION';
-  const canManage = user?.role === 'DIRECTION' || user?.role === 'PROFESSEUR';
+  const [permissions, setPermissions] = useState<string[]>([]);
+  const canManage = user?.role === 'PROFESSEUR' || (isDirection && permissions.includes('academic.courses.manage'));
 
   const [courses, setCourses] = useState<Course[]>([]);
   const [classes, setClasses] = useState<ClassOption[]>([]);
@@ -103,7 +104,16 @@ export const CoursesManager: React.FC = () => {
     }
   };
 
-  useEffect(() => { void loadData(); }, [user?.role]);
+  useEffect(() => {
+    if (!isDirection) return;
+    let cancelled = false;
+    apiFetch<{ permissions: string[] }>('/auth/permissions')
+      .then((data) => { if (!cancelled) setPermissions(Array.isArray(data.permissions) ? data.permissions : []); })
+      .catch(() => { if (!cancelled) setPermissions([]); });
+    return () => { cancelled = true; };
+  }, [isDirection]);
+
+  useEffect(() => { void loadData(); }, [user?.role, canManage]);
 
   const resetCourseForm = () => {
     setTitle('');
