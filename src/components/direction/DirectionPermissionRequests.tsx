@@ -21,12 +21,10 @@ const permissionOptions = [
   { group: 'Personnel', items: [
     ['personnel.read', 'Consulter les dossiers du personnel'],
     ['personnel.create', 'Créer des dossiers de personnel'],
-    ['personnel.update', 'Modifier les dossiers de personnel'],
-    ['personnel.archive', 'Archiver des dossiers de personnel'],
     ['personnel.documents.read', 'Consulter les documents RH'],
     ['personnel.documents.manage', 'Gérer les documents RH'],
     ['personnel.history.read', 'Consulter l’historique du personnel'],
-    ['personnel.invitations.manage', 'Gérer les invitations du personnel'],
+    ['personnel.permissions.read', 'Consulter les habilitations du personnel'],
   ]},
   { group: 'Élèves et familles', items: [
     ['students.manage', 'Créer et modifier les dossiers des élèves'],
