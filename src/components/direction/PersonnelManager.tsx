@@ -110,6 +110,7 @@ export const PersonnelManager: React.FC = () => {
   const can = (permission: string) => directorPermissions.includes(permission);
   const [loading, setLoading] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
+  const [editingPersonnelId, setEditingPersonnelId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [formData, setFormData] = useState<PersonnelForm>(EMPTY_FORM);
   const [invitationRole, setInvitationRole] = useState<'PROFESSEUR' | 'ADMINISTRATION' | 'COMPTABILITE' | 'RH' | 'SERVICES_SCOLAIRES'>('ADMINISTRATION');
@@ -131,6 +132,29 @@ export const PersonnelManager: React.FC = () => {
       showToast(err.message || 'Erreur lors du chargement du personnel.', 'error');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleEdit = async (person: PersonnelRecord) => {
+    try {
+      const detail = await apiFetch<{ personnel: any }>('/direction/personnel/' + person.id);
+      const record = detail.personnel;
+      setEditingPersonnelId(person.id);
+      setCreatedInvite(null);
+      setFormData({
+        matricule: record.matricule || '',
+        firstName: record.firstName || '',
+        lastName: record.lastName || '',
+        gender: record.gender || 'N',
+        email: record.email || '',
+        phone: record.phone || '',
+        functionTitle: record.functionTitle || '',
+        departmentName: record.departmentName || '',
+        contractType: record.contractType || 'CDI',
+      });
+      setModalOpen(true);
+    } catch (err: any) {
+      showToast(err.message || 'Impossible de charger cette fiche.', 'error');
     }
   };
 
@@ -193,6 +217,23 @@ export const PersonnelManager: React.FC = () => {
     setSubmitting(true);
     setCreatedInvite(null);
     try {
+      if (editingPersonnelId) {
+        await apiFetch('/direction/personnel/' + editingPersonnelId, {
+          method: 'PUT',
+          body: JSON.stringify({
+            ...formData,
+            email: formData.email.trim(),
+            phone: formData.phone.trim(),
+            departmentName: formData.departmentName.trim(),
+          }),
+        });
+        setModalOpen(false);
+        setEditingPersonnelId(null);
+        setFormData(EMPTY_FORM);
+        showToast('Fiche de personnel mise à jour.', 'success');
+        await loadPersonnel();
+        return;
+      }
       const created = await apiFetch<{ personnelId: string }>('/personnel', {
         method: 'POST',
         body: JSON.stringify({
@@ -374,7 +415,10 @@ export const PersonnelManager: React.FC = () => {
                           <Link2 className="w-4 h-4" />
                         </button>
                       )}
-                      {can('personnel.permissions.read') && can('personnel.permissions.read') && can('personnel.permissions.manage') && person.status === 'ACTIVE' && person.userId && (
+                      {can('personnel.update') && person.status === 'ACTIVE' && (
+                        <button type="button" onClick={() => void handleEdit(person)} className="p-1.5 text-[#0B3D2E] hover:bg-[#18A66A]/10 rounded-lg cursor-pointer" title="Modifier la fiche" aria-label="Modifier la fiche">Modifier</button>
+                      )}
+                      {can('personnel.permissions.read') && can('personnel.permissions.manage') && person.status === 'ACTIVE' && person.userId && (
                         <button onClick={() => openPermissions(person)} className="p-1.5 text-[#0B3D2E] hover:bg-[#18A66A]/10 rounded-lg cursor-pointer" title="Gérer les permissions" aria-label="Gérer les permissions">
                           <ShieldCheck className="w-4 h-4" />
                         </button>
@@ -418,7 +462,8 @@ export const PersonnelManager: React.FC = () => {
             </dl>
             <div className="flex flex-wrap gap-2 border-t border-[#EDF0ED] pt-3">
               {can('personnel.invitations.manage') && person.status === 'ACTIVE' && !person.userId && <button type="button" onClick={() => handleLinkAccount(person)} className="flex min-h-11 items-center gap-2 rounded-lg border border-[#D8E5DC] px-3 text-xs font-semibold text-[#0B3D2E]"><Link2 className="h-4 w-4" />Lier un compte</button>}
-              {can('personnel.permissions.manage') && person.status === 'ACTIVE' && person.userId && <button type="button" onClick={() => openPermissions(person)} className="flex min-h-11 items-center gap-2 rounded-lg border border-[#D8E5DC] px-3 text-xs font-semibold text-[#0B3D2E]"><ShieldCheck className="h-4 w-4" />Permissions</button>}
+              {can('personnel.update') && person.status === 'ACTIVE' && <button type="button" onClick={() => void handleEdit(person)} className="flex min-h-11 items-center gap-2 rounded-lg border border-[#D8E5DC] px-3 text-xs font-semibold text-[#0B3D2E]">Modifier</button>}
+              {can('personnel.permissions.read') && can('personnel.permissions.manage') && person.status === 'ACTIVE' && person.userId && <button type="button" onClick={() => openPermissions(person)} className="flex min-h-11 items-center gap-2 rounded-lg border border-[#D8E5DC] px-3 text-xs font-semibold text-[#0B3D2E]"><ShieldCheck className="h-4 w-4" />Permissions</button>}
               {can('personnel.archive') && person.status === 'ACTIVE' && <button type="button" onClick={() => handleSuspend(person.id)} className="flex min-h-11 items-center gap-2 rounded-lg border border-red-200 px-3 text-xs font-semibold text-red-700"><UserX className="h-4 w-4" />Suspendre</button>}
               {can('personnel.archive') && person.status === 'SUSPENDED' && <button type="button" onClick={() => handleReactivate(person.id)} className="flex min-h-11 items-center gap-2 rounded-lg border border-[#D8E5DC] px-3 text-xs font-semibold text-[#0B3D2E]"><UserCheck className="h-4 w-4" />Réactiver</button>}
             </div>
@@ -474,7 +519,7 @@ export const PersonnelManager: React.FC = () => {
       {modalOpen && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl border border-[#E8ECEA] max-w-xl w-full p-4 sm:p-6 shadow-xl space-y-4 max-h-[min(90dvh,900px)] overflow-y-auto pb-[max(1rem,env(safe-area-inset-bottom))]">
-            <h3 className="text-base font-bold text-[#0A0A0A]">Créer une fiche de personnel</h3>
+            <h3 className="text-base font-bold text-[#0A0A0A]">{editingPersonnelId ? 'Modifier une fiche de personnel' : 'Créer une fiche de personnel'}</h3>
             <form onSubmit={handleCreate} className="space-y-3">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
@@ -485,7 +530,7 @@ export const PersonnelManager: React.FC = () => {
                   <label className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">Fonction *</label>
                   <input required maxLength={120} value={formData.functionTitle} onChange={(e) => setFormData({ ...formData, functionTitle: e.target.value })} placeholder="Professeur de mathématiques" className="w-full px-3 py-2 border border-[#E8ECEA] rounded-lg text-xs" />
                 </div>
-                {can('personnel.invitations.manage') && (
+                {!editingPersonnelId && can('personnel.invitations.manage') && (
                   <div>
                     <label className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">Espace de connexion *</label>
                     <select value={invitationRole} onChange={(e) => setInvitationRole(e.target.value as typeof invitationRole)} className="w-full px-3 py-2 border border-[#E8ECEA] rounded-lg text-xs">
@@ -543,7 +588,7 @@ export const PersonnelManager: React.FC = () => {
               <div className="flex justify-end gap-2 pt-3 border-t border-[#E8ECEA]">
                 <button type="button" onClick={() => setModalOpen(false)} className="px-4 py-2 border border-[#E8ECEA] rounded-xl text-xs font-semibold cursor-pointer">Annuler</button>
                 <button type="submit" disabled={submitting} className="px-5 py-2 bg-[#0B3D2E] hover:bg-[#18A66A] disabled:opacity-50 text-white text-xs font-bold rounded-xl cursor-pointer">
-                  {submitting ? 'Enregistrement...' : 'Créer la fiche'}
+                  {submitting ? 'Enregistrement...' : editingPersonnelId ? 'Enregistrer les modifications' : 'Créer la fiche'}
                 </button>
               </div>
             </form>
