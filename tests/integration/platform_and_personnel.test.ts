@@ -623,6 +623,12 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     expect(approvedRequest.status).toBe(200);
     expect(approvedRequest.body.status).toBe('APPROVED');
 
+    const activeDirectionPermissions = await request(app)
+      .get('/api/direction/permissions')
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(activeDirectionPermissions.status).toBe(200);
+    expect(activeDirectionPermissions.body.permissions).toContain('student.support.read');
+
     const allowedSupportPlanDirectory = await request(app)
       .get('/api/students/support-responsibles')
       .set('Authorization', `Bearer ${directionSessionToken}`);
@@ -634,6 +640,12 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
       .send({});
     expect(revokeRequest.status).toBe(200);
     expect(revokeRequest.body.status).toBe('REVOKED');
+
+    const revokedDirectionPermissions = await request(app)
+      .get('/api/direction/permissions')
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(revokedDirectionPermissions.status).toBe(200);
+    expect(revokedDirectionPermissions.body.permissions).not.toContain('student.support.read');
 
     const deniedAfterRevoke = await request(app)
       .get('/api/students/support-responsibles')
