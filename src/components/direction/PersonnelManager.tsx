@@ -218,14 +218,16 @@ export const PersonnelManager: React.FC = () => {
     setCreatedInvite(null);
     try {
       if (editingPersonnelId) {
+        const updatePayload: Record<string, unknown> = {
+          ...formData,
+          email: formData.email.trim(),
+          phone: formData.phone.trim(),
+          departmentName: formData.departmentName.trim(),
+        };
+        if (!can('hr.records.manage')) delete updatePayload.contractType;
         await apiFetch('/direction/personnel/' + editingPersonnelId, {
           method: 'PUT',
-          body: JSON.stringify({
-            ...formData,
-            email: formData.email.trim(),
-            phone: formData.phone.trim(),
-            departmentName: formData.departmentName.trim(),
-          }),
+          body: JSON.stringify(updatePayload),
         });
         setModalOpen(false);
         setEditingPersonnelId(null);
@@ -559,16 +561,18 @@ export const PersonnelManager: React.FC = () => {
                     <option value="N">Non renseigné</option>
                   </select>
                 </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">Type de contrat *</label>
-                  <select value={formData.contractType} onChange={(e) => setFormData({ ...formData, contractType: e.target.value as PersonnelForm['contractType'] })} className="w-full px-3 py-2 border border-[#E8ECEA] rounded-lg text-xs">
-                    <option value="CDI">CDI</option>
-                    <option value="CDD">CDD</option>
-                    <option value="TEMPORAIRE">Temporaire</option>
-                    <option value="VACATAIRE">Vacataire</option>
-                    <option value="STAGIAIRE">Stagiaire</option>
-                  </select>
-                </div>
+                {(!editingPersonnelId || can('hr.records.manage')) && (
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">Type de contrat *</label>
+                    <select value={formData.contractType} onChange={(e) => setFormData({ ...formData, contractType: e.target.value as PersonnelForm['contractType'] })} className="w-full px-3 py-2 border border-[#E8ECEA] rounded-lg text-xs">
+                      <option value="CDI">CDI</option>
+                      <option value="CDD">CDD</option>
+                      <option value="TEMPORAIRE">Temporaire</option>
+                      <option value="VACATAIRE">Vacataire</option>
+                      <option value="STAGIAIRE">Stagiaire</option>
+                    </select>
+                  </div>
+                )}
                 <div>
                   <label className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">Email</label>
                   <input type="email" maxLength={254} value={formData.email} onChange={(e) => setFormData({ ...formData, email: e.target.value })} className="w-full px-3 py-2 border border-[#E8ECEA] rounded-lg text-xs" />
