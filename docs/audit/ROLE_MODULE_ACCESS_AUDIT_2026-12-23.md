@@ -1,0 +1,199 @@
+# Audit initial — espaces, modules, permissions et formulaires
+
+**Date :** 23 décembre 2026  
+**Branche de référence examinée :** `feat/school-haiti-complete-platform`  
+**Commit de référence :** `5de996e8b71ac19137765b0e8249344a558bee2a`  
+**Branche d’audit :** `audit/role-module-permissions-2026-12-23`  
+**Nature :** audit statique initial. Aucun droit métier, aucune donnée et aucun environnement de production n’ont été modifiés.
+
+## 1. Objectif
+
+Vérifier la cohérence entre :
+- les huit rôles scolaires : Direction, Administration, Comptabilité, RH, Services scolaires, Professeur, Élève et Parent ;
+- les menus et les composants réellement accessibles dans l’interface ;
+- les routes API et leurs middlewares ;
+- les permissions attribuées aux membres du personnel ;
+- les formulaires, les champs et les choix disponibles ;
+- le parcours public de demande d’adhésion d’un établissement ;
+- les périmètres d’organisation et les données propres à chaque élève, parent, classe ou établissement.
+
+L’objectif est le moindre privilège : chaque personne voit et modifie uniquement les informations nécessaires à sa fonction. Une action masquée dans le menu doit aussi être refusée par l’API.
+
+## 2. Anomalies confirmées dans le code
+
+### P1 — Le formulaire public d’adhésion appelle une route API inexistante
+
+**Frontend :** `src/components/public/SchoolRequestModal.tsx`  
+Le formulaire appelle `apiFetch('/public/school-request')`. Le client ajoute automatiquement le préfixe `/api`, donc la requête devient `POST /api/public/school-request`.
+
+**Backend :** `src/server/platformRoutes.ts`  
+La route publique existante est `POST /school-requests`, donc `POST /api/school-requests`. Aucun handler `/public/school-request` n’a été trouvé.
+
+**Tests :** les tests d’intégration vérifient `POST /api/school-requests`, pas la soumission réelle du composant public. Le test API passe donc sans détecter le mauvais chemin frontend.
+
+**Conséquence :** le formulaire d’adhésion ne rejoint pas le handler qui enregistre la demande. L’erreur peut être présentée au client comme une réponse API/HTML incorrecte.
+
+### P1 — L’interface d’administration plateforme utilise également de mauvais chemins pour les demandes
+
+**Frontend :** `src/components/platform/PlatformAdminLayout.tsx`  
+L’interface appelle notamment :
+- `GET /platform/school-requests`
+- `POST /platform/school-requests/:id/approve`
+- `POST /platform/school-requests/:id/reject`
+
+**Backend :** `src/server/platformRoutes.ts` expose :
+- `GET /platform-admin/school-requests`
+- `GET /platform-admin/school-requests/:id`
+- `PATCH /platform-admin/school-requests/:id/status`
+- `POST /platform-admin/school-requests/:id/approve`
+- `POST /platform-admin/school-requests/:id/reject`
+
+Aucun alias correspondant aux chemins `/platform/school-requests` n’a été trouvé.
+
+**Conséquence :** le parcours est incohérent à ses deux extrémités : la soumission publique utilise un mauvais chemin, puis l’interface d’administration utilise elle aussi des chemins différents de ceux du backend. Les tests existants vérifient les chemins backend `/platform-admin/...`, pas les appels du composant.
+
+### P1 — La Direction peut créer et publier des devoirs
+
+**Frontend :** `src/components/academic/AssignmentsManager.tsx`  
+`canCreate` vaut vrai pour `DIRECTION` ou `PROFESSEUR`. La Direction voit le bouton « Publier un devoir », le formulaire et la sélection de l’enseignant.
+
+**Backend :** `src/server/routes.ts`  
+Les routes `POST /assignments` et `POST /homework` acceptent `DIRECTION` et `PROFESSEUR`.
+
+**Conséquence :** la règle est autorisée simultanément dans l’interface et dans l’API. Elle ne correspond pas à la règle métier demandée : la Direction ne doit pas créer les devoirs ni effectuer le suivi pédagogique courant. Cette responsabilité doit revenir au professeur affecté à la classe et à la matière.
+
+### P1 — La Direction peut créer des cours et des évaluations et saisir des notes
+
+**Cours :**
+- `CoursesManager.tsx` définit `canManage = DIRECTION || PROFESSEUR`.
+- `POST /courses` et `POST /courses/:id/lessons` acceptent les deux rôles.
+
+**Évaluations et notes :**
+- `GradesManager.tsx` expose à la Direction la création d’évaluation, la saisie des notes et les transitions de statut.
+- `POST /assessments`, `POST /assessments/:id/grades` et `PATCH /assessments/:id/status` acceptent `DIRECTION` et `PROFESSEUR`.
+- Le professeur est vérifié par affectation pour la saisie, mais la Direction conserve une voie d’accès opérationnelle.
+
+**Conséquence :** les responsabilités pédagogiques sont mélangées. Il faut distinguer la préparation et la saisie pédagogique du contrôle administratif, de l’approbation et de la publication des résultats. La Direction ne doit pas se substituer à l’enseignant pour les devoirs, les évaluations et la saisie des notes.
+
+### P1 — La création des versements est réservée à la Direction
+
+**Frontend :** `src/components/finance/CashFinance.tsx`
+- Le bouton « Configurer les versements » est affiché uniquement à `DIRECTION`.
+- Le formulaire de création de versement est également limité à `DIRECTION`.
+- Le chargement du contexte de versement et de la liste des versements est déclenché uniquement pour la Direction.
+
+**Backend :** `src/server/routes.ts`
+- `POST /finance/installments` exige `requireRole(['DIRECTION'])`.
+- `GET /finance/installment-context` exige aussi `DIRECTION`.
+- La liste des versements accepte Direction et Comptabilité, mais la création n’accepte pas Comptabilité.
+
+**Conséquence :** la Comptabilité ne peut pas créer les échéanciers de versement. Cette opération doit être intégrée à son espace avec des permissions financières explicites. La Direction peut conserver un rôle de supervision ou d’approbation selon la règle métier retenue.
+
+### P1 — La Direction dispose d’un accès financier opérationnel trop large
+
+**Frontend :** `CashFinance.tsx` considère systématiquement `DIRECTION` comme `canManageCash`. Les opérations de caisse, encaissement, remboursement et consultation des paiements sont donc présentées à la Direction.
+
+**Backend :**
+- Les routes de factures et de paiements acceptent `DIRECTION` et `COMPTABILITE`.
+- `requireFinanceStaffPermission` laisse passer la Direction sans permission personnelle explicite ; la Comptabilité doit posséder les permissions correspondantes.
+- La création de versements reste, paradoxalement, réservée à la Direction.
+
+**Conséquence :** le modèle d’autorisation n’est pas cohérent : la Direction peut effectuer des opérations quotidiennes de caisse, alors que la Comptabilité doit obtenir des permissions individuelles et ne peut pas créer les versements. Il faut séparer consultation/supervision, paramétrage des frais, encaissement, remboursement, clôture de caisse et comptabilité.
+
+### P1 — Les modules complémentaires génériques sont réservés exclusivement à la Direction
+
+**Backend :** `src/server/schoolFeatureRoutes.ts`  
+Les routes de lecture, création, modification et archivage des dossiers utilisent toutes `directionOnly`.
+
+Le catalogue contient notamment :
+- planification pédagogique ;
+- laboratoire numérique ;
+- concours et olympiades ;
+- portfolio académique ;
+- événements scolaires ;
+- registre des visiteurs ;
+- clubs et activités ;
+- orientation professionnelle ;
+- bourses scolaires ;
+- formation du personnel ;
+- liens vers des modules opérationnels déjà existants.
+
+**Frontend :** ces modules sont ajoutés au menu Direction dans `DashboardLayout.tsx`.
+
+**Conséquence :** des activités pédagogiques, communautaires, de services et de ressources humaines sont regroupées sous un seul rôle. Elles doivent être attribuées aux fonctions responsables, avec des droits distincts de lecture, création, modification, validation et archivage.
+
+### P2 — Les catalogues de modules ne sont pas alignés
+
+Les couches examinées ne décrivent pas le même inventaire :
+- le menu Direction contient 10 entrées `FEATURE_*` et 9 entrées `OPERATION_*`, en plus des modules scolaires centraux ;
+- le catalogue backend `SCHOOL_FEATURES` contient 11 entrées ;
+- le hub `SchoolOperations` contient 12 modules opérationnels, dont RH, santé et discipline ;
+- certains éléments de menu renvoient à un hub partagé, d’autres à un écran existant.
+
+**Conséquence :** le nombre, le nom, le propriétaire métier et les droits des modules ne sont pas définis dans un registre unique. Il faut un catalogue central qui associe chaque module à son écran, ses routes API, ses rôles, ses permissions et ses actions.
+
+### P2 — Le rendu des écrans ne vérifie pas systématiquement le rôle
+
+Dans `DashboardLayout.tsx`, plusieurs composants sont rendus sans garde de rôle au point de dispatch, notamment `BULLETINS`, `COURSES`, `ASSIGNMENTS`, `FINANCE`, `OPERATIONS`, `FEATURE_*` et plusieurs écrans de dossiers.
+
+Les menus sont filtrés par rôle, mais le composant principal ne vérifie pas toujours le rôle avant de monter l’écran. Les routes API doivent rester la barrière de sécurité, mais l’interface doit aussi refuser proprement les écrans non autorisés et les accès directs ou états de navigation obsolètes.
+
+### P2 — Les formulaires dynamiques n’affichent pas correctement tous les types de champs
+
+**Frontend :** `src/components/direction/SchoolFeaturesHub.tsx`
+- Le type `textarea` est déclaré dans le modèle de champ, mais le rendu générique ne traite que `select` ; tous les autres types deviennent un élément `input`. Les champs prévus comme zones de texte multilignes ne sont donc pas rendus comme des `textarea`.
+- Les classes des champs générés ne définissent pas explicitement un fond de surface, contrairement à plusieurs formulaires opérationnels qui utilisent `bg-white`.
+- Les propriétés `min` et `max` existent dans le catalogue, mais ne sont pas reprises dans les attributs HTML du champ généré. Le backend vérifie les bornes, mais l’interface ne guide pas correctement la saisie.
+
+**Backend :** `parsePayload` vérifie les champs autorisés, les champs obligatoires, les nombres, les dates et les options de sélection. Les options de sélection sont donc validées côté serveur ; le problème concerne notamment le rendu et l’expérience de saisie.
+
+**Conséquence :** les formulaires générés manquent de cohérence visuelle et certains types de champs ne correspondent pas à leur définition. Un composant de formulaire commun doit rendre correctement texte, nombre, date, sélection, cases à cocher et texte multiligne, avec fond, états focus/erreur, aide et validation.
+
+## 3. Cartographie fonctionnelle cible à examiner
+
+Cette cartographie est une proposition de séparation des responsabilités, pas une modification déjà appliquée.
+
+| Espace | Responsabilité principale à préserver |
+|---|---|
+| Direction | Pilotage, consultation globale, décisions, validation et publication selon les règles de l’établissement ; pas de création de devoirs ni de saisie pédagogique courante. |
+| Administration | Dossiers élèves et familles, inscriptions/admissions, documents et opérations administratives autorisées. |
+| Comptabilité | Versements, factures, encaissements, remboursements, reçus, caisse et écritures comptables selon permissions. |
+| RH | Dossiers du personnel, contrats, congés et paie ; données confidentielles limitées aux permissions RH. |
+| Services scolaires | Bibliothèque, transport, cantine, internat, inventaire et maintenance ; santé et discipline selon habilitations particulières. |
+| Professeur | Classes et matières affectées, cours, leçons, devoirs, présences, évaluations, notes et suivi pédagogique. |
+| Élève | Consultation de ses cours, devoirs, résultats, bulletins publiés, horaires et informations personnelles autorisées. |
+| Parent | Consultation limitée aux enfants effectivement liés au compte : devoirs, résultats, bulletins publiés, présences, horaires et factures/reçus. |
+
+Pour les bulletins, distinguer au minimum : calcul, vérification, approbation, publication et consultation. Le rôle qui saisit les notes ne doit pas automatiquement disposer du droit de publier les bulletins.
+
+Pour chaque module, distinguer les actions `read`, `create`, `update`, `delete/archive`, `approve` et `publish`. Une permission globale « gérer le module » est trop large pour les données financières, RH, médicales et pédagogiques.
+
+## 4. Contrôles positifs à conserver
+
+- L’authentification scolaire est séparée du périmètre d’administration plateforme.
+- Les sessions vérifient l’organisation du compte.
+- Plusieurs modules opérationnels utilisent des permissions individuelles et des contrôles d’organisation.
+- Les données de santé et de discipline sont identifiées comme sensibles dans les opérations.
+- Le backend valide les options de sélection et les bornes numériques des formulaires dynamiques.
+- Les routes de demande d’adhésion et d’approbation existent côté backend ; le problème constaté est leur raccordement aux chemins frontend.
+
+Les corrections ne doivent pas supprimer ces contrôles ni remplacer les permissions serveur par de simples masquages de boutons.
+
+## 5. Audit restant à exécuter
+
+Cet audit est initial et statique ; il ne constitue pas encore une validation complète des huit rôles. Les travaux suivants restent nécessaires :
+
+1. Reconstituer l’inventaire unique des modules et écrans, puis attribuer un propriétaire métier à chacun.
+2. Examiner toutes les routes API des routeurs scolaires, RH, plateforme, opérations, finances et pédagogie, y compris les lectures, écritures, transitions et suppressions.
+3. Vérifier pour chaque route : rôle, permission individuelle, organisation, propriété de l’objet, classe/matière/affectation et relation parent-enfant.
+4. Comparer les menus, les composants rendus, les boutons et les formulaires pour chacun des huit rôles.
+5. Vérifier tous les formulaires : fond, lisibilité, libellés, choix, champs obligatoires, valeurs par défaut, validations, états d’erreur et soumission API.
+6. Ajouter des tests négatifs : un rôle non autorisé ne peut ni voir ni modifier via l’interface ou appeler directement l’API.
+7. Ajouter des tests d’isolation entre deux établissements et entre deux familles/élèves.
+8. Ajouter un test de bout en bout du formulaire public d’adhésion jusqu’à la liste plateforme, puis jusqu’à l’approbation.
+9. Vérifier les parcours sur petit écran et les traductions français/créole.
+10. Régénérer la matrice d’autorisation API : la matrice existante indique une analyse de `main` datée du 7 décembre 2026 et ne suffit pas à certifier l’état actuel.
+
+## 6. Règle de changement
+
+Aucune modification globale de permissions ne doit être appliquée avant que l’inventaire et la matrice cible soient vérifiés. Les corrections confirmées de raccordement API et de rendu des formulaires pourront ensuite être isolées, testées et soumises en PR brouillon. Aucun merge, déploiement ou changement de production n’est inclus dans cet audit.
