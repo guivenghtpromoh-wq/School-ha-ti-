@@ -1337,6 +1337,9 @@ export const personnelPermissionRequests = pgTable('personnel_permission_request
   personnel: index('personnel_permission_requests_personnel_idx').on(
     table.organizationId, table.personnelId, table.requestedAt,
   ),
+  pendingUnique: uniqueIndex('personnel_permission_requests_pending_uq')
+    .on(table.organizationId, table.personnelId, table.permission)
+    .where(sql`status = 'PENDING'`),
 }));
 
 // 46. PERSONNEL DOCUMENTS (Contracts, Diplomas, Identity, CV, Certificates)
