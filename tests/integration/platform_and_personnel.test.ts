@@ -432,6 +432,24 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
       .set('Authorization', `Bearer ${directionSessionToken}`);
     expect(deniedPersonnelPermissions.status).toBe(403);
 
+    // Operational departments are not granted automatically to Direction.
+    for (const endpoint of [
+      '/api/operations/boarding/rooms',
+      '/api/operations/admissions',
+      '/api/operations/library/books',
+      '/api/operations/transport/vehicles',
+      '/api/operations/canteen/menus',
+      '/api/operations/inventory/items',
+      '/api/operations/maintenance',
+      '/api/operations/hr/employees',
+      '/api/operations/discipline',
+    ]) {
+      const deniedOperation = await request(app)
+        .get(endpoint)
+        .set('Authorization', `Bearer ${directionSessionToken}`);
+      expect(deniedOperation.status).toBe(403);
+    }
+
     const deniedHealth = await request(app)
       .get('/api/operations/health')
       .set('Authorization', `Bearer ${directionSessionToken}`);
