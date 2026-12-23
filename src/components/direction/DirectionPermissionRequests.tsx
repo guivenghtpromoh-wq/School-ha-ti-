@@ -60,7 +60,6 @@ const permissionOptions = [
     ['notifications.manage', 'Envoyer et gérer les annonces scolaires'],
     ['admissions.read', 'Consulter les admissions'],
     ['admissions.manage', 'Gérer les admissions'],
-    ['documents.read', 'Consulter les documents scolaires'],
     ['documents.manage', 'Téléverser et gérer les documents scolaires'],
     ['library.read', 'Consulter la bibliothèque'],
     ['library.manage', 'Gérer la bibliothèque'],
