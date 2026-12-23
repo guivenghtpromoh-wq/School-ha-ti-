@@ -1,12 +1,11 @@
 import React, { useState } from 'react';
 import { AnimatePresence, MotionConfig, motion, useReducedMotion, useScroll, useTransform } from 'motion/react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowRight, BookOpen, Building2, CalendarDays, ClipboardList, GraduationCap,
   HeartPulse, Library, MessageCircle, ShieldCheck, Users, Wallet, Bus,
   Utensils, Home, Video, BriefcaseBusiness, Globe2, Menu, X, Mail, Phone
 } from 'lucide-react';
-import SchoolRequestModal from './SchoolRequestModal';
 
 const Reveal: React.FC<{ children: React.ReactNode; className?: string; delay?: number }> = ({ children, className, delay = 0 }) => {
   const reduceMotion = useReducedMotion();
@@ -54,7 +53,7 @@ const modules = [
 ];
 
 export const PublicPortal: React.FC = () => {
-  const [requestOpen, setRequestOpen] = useState(false);
+  const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
   const reduceMotion = useReducedMotion();
   const { scrollYProgress } = useScroll();
@@ -86,9 +85,10 @@ export const PublicPortal: React.FC = () => {
             <Link to="/auth/personnel" className="rounded-xl px-4 py-2.5 text-sm font-bold text-[#0B3D2E] transition hover:bg-[#EAF7EF]">
               Se connecter
             </Link>
-            <button onClick={() => setRequestOpen(true)} className="rounded-xl bg-[#0B3D2E] px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#087C4B]">
+            <button onClick={() => navigate('/adhesion-etablissement')} className="rounded-xl bg-[#0B3D2E] px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#087C4B]">
               Inscrire une école
             </button>
+            <Link to="/inscription-eleve" className="rounded-xl border border-[#C9D8CE] px-4 py-2.5 text-sm font-bold text-[#0B3D2E] transition hover:bg-[#EAF7EF]">Inscrire un élève</Link>
           </div>
 
           <button onClick={() => setMenuOpen(!menuOpen)} className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#E3EAE5] text-[#0B3D2E] md:hidden" aria-label={menuOpen ? 'Fermer le menu' : 'Ouvrir le menu'} aria-expanded={menuOpen}>
@@ -284,7 +284,6 @@ export const PublicPortal: React.FC = () => {
           <Link to="/auth/personnel" className="font-bold text-[#087C4B] hover:underline">Accès à la plateforme</Link>
         </div>
       </footer></Reveal>
-      <SchoolRequestModal isOpen={requestOpen} onClose={() => setRequestOpen(false)} />
     </div>
     </MotionConfig>
   );
