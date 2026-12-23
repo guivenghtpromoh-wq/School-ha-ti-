@@ -183,13 +183,21 @@ export const AuthScreen: React.FC = () => {
           </div>
         </div>
 
-        <button
-          onClick={() => navigate('/adhesion-etablissement')}
-          className="px-3.5 py-2 border border-[#E8ECEA] bg-white hover:bg-[#F7F8F7] text-xs font-semibold text-[#0B3D2E] rounded-xl flex items-center gap-1.5 transition shadow-2xs cursor-pointer"
-        >
-          <Building2 className="w-3.5 h-3.5 text-[#18A66A]" />
-          <span>Inscrire une école</span>
-        </button>
+        <div className="flex flex-wrap justify-end gap-2">
+          <button
+            onClick={() => navigate('/adhesion-etablissement')}
+            className="px-3 py-2 border border-[#E8ECEA] bg-white hover:bg-[#F7F8F7] text-xs font-semibold text-[#0B3D2E] rounded-xl flex items-center gap-1.5 transition shadow-2xs cursor-pointer"
+          >
+            <Building2 className="w-3.5 h-3.5 text-[#18A66A]" />
+            <span>Inscrire une école</span>
+          </button>
+          <button
+            onClick={() => navigate('/inscription-eleve')}
+            className="px-3 py-2 border border-[#E8ECEA] bg-white hover:bg-[#F7F8F7] text-xs font-semibold text-[#0B3D2E] rounded-xl transition shadow-2xs cursor-pointer"
+          >
+            Inscrire un élève
+          </button>
+        </div>
       </header>
 
       <main className="flex-1 flex items-center justify-center py-6">
