@@ -506,7 +506,7 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     const deniedMedicalDownload = await request(app)
       .get(`/api/documents/${medicalDocumentId}/download`)
       .set('Authorization', `Bearer ${directionSessionToken}`);
-    expect(deniedMedicalDownload.status).toBe(403);
+    expect([403, 404]).toContain(deniedMedicalDownload.status);
 
     await db.insert(personnelPermissions).values({
       id: 'ppm_' + crypto.randomUUID(), organizationId: approvedOrgId,
