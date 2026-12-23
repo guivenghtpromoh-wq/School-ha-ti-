@@ -428,6 +428,21 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     expect(personnelDetail.body.documents).toEqual([]);
     expect(personnelDetail.body.history).toEqual([]);
     expect(personnelDetail.body.permissions).toEqual([]);
+    expect(personnelDetail.body.personnel).not.toHaveProperty('contractType');
+    expect(personnelDirectory.body.find((item: any) => item.id === directionPersonnelId)).not.toHaveProperty('contractType');
+
+    await db.insert(personnelPermissions).values({
+      id: 'ppm_hr_read_' + crypto.randomUUID().slice(0, 8),
+      organizationId: approvedOrgId,
+      personnelId: directionPersonnelId,
+      permission: 'hr.records.read',
+      grantedByUserId: platformAdminUser.id,
+    });
+    const personnelDetailWithHrRead = await request(app)
+      .get(`/api/direction/personnel/${directionPersonnelId}`)
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(personnelDetailWithHrRead.status).toBe(200);
+    expect(personnelDetailWithHrRead.body.personnel).toHaveProperty('contractType');
 
     const deniedPersonnelDocuments = await request(app)
       .get(`/api/direction/personnel/${personnelId}/documents`)
