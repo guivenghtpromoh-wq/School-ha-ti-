@@ -3771,6 +3771,9 @@ apiRouter.get('/timetable', requireAuth, async (req: AuthenticatedRequest, res: 
       if (!student || !student.classId) {
         return res.json([]);
       }
+      if (requestedClassId && requestedClassId !== student.classId) {
+        return res.status(403).json({ error: 'Accès refusé à l’emploi du temps d’une autre classe.' });
+      }
       timetableConditions.push(eq(timetables.classId, student.classId));
     } else if (userRole === 'PARENT') {
       const childrenIds = await getGuardianChildrenIds(req.user!.id, orgId);
@@ -3793,6 +3796,8 @@ apiRouter.get('/timetable', requireAuth, async (req: AuthenticatedRequest, res: 
       } else {
         timetableConditions.push(inArray(timetables.classId, classIds));
       }
+    } else {
+      return res.status(403).json({ error: 'Accès non autorisé à l’emploi du temps.' });
     }
 
     const list = await db
