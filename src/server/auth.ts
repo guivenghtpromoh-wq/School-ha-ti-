@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs';
 import { Request, Response, NextFunction } from 'express';
 import { db } from '../db/index.ts';
 import { users, sessions, platformIdentities, platformPermissions, personnel, personnelPermissions } from '../db/schema.ts';
-import { eq, and } from 'drizzle-orm';
+import { eq, and, isNull, or, gt } from 'drizzle-orm';
 import { User, Role, AuthScope, PlatformPermission } from '../types/index.ts';
 
 // Get and enforce session secret (Directive 36)
@@ -546,6 +546,8 @@ export function requirePersonnelPermission(permission: string) {
           eq(personnel.userId, req.user.id),
           eq(personnel.status, 'ACTIVE'),
           eq(personnelPermissions.permission, permission),
+          isNull(personnelPermissions.revokedAt),
+          or(isNull(personnelPermissions.expiresAt), gt(personnelPermissions.expiresAt, new Date())),
         ))
         .limit(1);
       if (grant.length === 0) {
