@@ -917,6 +917,7 @@ personnelRouter.post('/administration/direction-permission-requests/:requestId/d
     const decisionReason = typeof req.body?.decisionReason === 'string' ? req.body.decisionReason.trim() : '';
     const expiresInDays = req.body?.expiresInDays === undefined ? 90 : Number(req.body.expiresInDays);
     if (!['APPROVED', 'REJECTED'].includes(decision)) return res.status(400).json({ error: 'Décision invalide.' });
+    if (decisionReason.length > 1000) return res.status(400).json({ error: 'Le motif de décision ne peut pas dépasser 1 000 caractères.' });
     if (decision === 'REJECTED' && decisionReason.length < 5) return res.status(400).json({ error: 'Un motif de refus d’au moins 5 caractères est requis.' });
     if (decision === 'APPROVED' && (!Number.isInteger(expiresInDays) || expiresInDays < 1 || expiresInDays > 365)) {
       return res.status(400).json({ error: 'La durée d’habilitation doit être comprise entre 1 et 365 jours.' });
