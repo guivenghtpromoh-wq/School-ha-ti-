@@ -1607,3 +1607,24 @@ export const messagingAttachmentDeletionJobs = pgTable('messaging_attachment_del
   index('messaging_attachment_deletion_jobs_created_idx').on(table.createdAt),
   index('messaging_attachment_deletion_jobs_lock_idx').on(table.lockedAt, table.createdAt),
 ]);
+
+
+// 41. ACADEMIC CALENDAR (MENFP global reference + tenant-owned school events)
+export const academicCalendarEvents = pgTable('academic_calendar_events', {
+  id: text('id').primaryKey(),
+  scope: text('scope').notNull(), // 'MENFP' is immutable; 'SCHOOL' belongs to one organization
+  organizationId: text('organization_id').references(() => organizations.id),
+  academicYear: text('academic_year').notNull(),
+  title: text('title').notNull(),
+  description: text('description').default('').notNull(),
+  category: text('category').notNull(),
+  startDate: text('start_date').notNull(),
+  endDate: text('end_date').notNull(),
+  sourceReference: text('source_reference').default('').notNull(),
+  createdByUserId: text('created_by_user_id').references(() => users.id),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => [
+  index('academic_calendar_scope_year_idx').on(table.scope, table.academicYear),
+  index('academic_calendar_org_year_idx').on(table.organizationId, table.academicYear),
+]);

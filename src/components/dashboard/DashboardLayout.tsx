@@ -38,6 +38,7 @@ const AttendanceManager = React.lazy(() => import('../academic/AttendanceManager
 const GradesManager = React.lazy(() => import('../academic/GradesManager'));
 const CompetencyFrameworkManager = React.lazy(() => import('../academic/CompetencyFrameworkManager'));
 const TimetableManager = React.lazy(() => import('../academic/TimetableManager'));
+const AcademicCalendar = React.lazy(() => import('../academic/AcademicCalendar'));
 const ReportCardsManager = React.lazy(() => import('../academic/ReportCardsManager'));
 const StudentAcademicRecords = React.lazy(() => import('../academic/StudentAcademicRecords'));
 const CoursesManager = React.lazy(() => import('../academic/CoursesManager'));
@@ -211,17 +212,17 @@ export const DashboardLayout: React.FC = () => {
   };
 
   // CampusLink est un espace intégré, accessible sous son propre nom.
-  const menuItems = [...getMenuItems(), { id: 'NOTIFICATIONS', label: language === 'ht' ? 'Notifikasyon' : 'Notifications', icon: Bell }, { id: 'CAMPUSLINK', label: 'CampusLink', icon: Globe }];
+  const menuItems = [...getMenuItems(), { id: 'ACADEMIC_CALENDAR', label: language === 'ht' ? 'Kalandriye akademik' : 'Calendrier académique', icon: Calendar }, { id: 'NOTIFICATIONS', label: language === 'ht' ? 'Notifikasyon' : 'Notifications', icon: Bell }, { id: 'CAMPUSLINK', label: 'CampusLink', icon: Globe }];
 
   const mobilePrimaryIds: Record<string, string[]> = {
-    DIRECTION: ['OVERVIEW', 'STUDENTS', 'MESSAGES', 'CAMPUSLINK'],
-    ADMINISTRATION: ['OVERVIEW', 'STUDENTS', 'MESSAGES', 'CAMPUSLINK'],
-    COMPTABILITE: ['OVERVIEW', 'FINANCE', 'MESSAGES', 'CAMPUSLINK'],
-    RH: ['OVERVIEW', 'OPERATIONS', 'MESSAGES', 'CAMPUSLINK'],
-    SERVICES_SCOLAIRES: ['OVERVIEW', 'OPERATIONS', 'MESSAGES', 'CAMPUSLINK'],
-    PROFESSEUR: ['OVERVIEW', 'ATTENDANCE', 'MESSAGES', 'CAMPUSLINK'],
-    ELEVE: ['OVERVIEW', 'COURSES', 'MESSAGES', 'CAMPUSLINK'],
-    PARENT: ['OVERVIEW', 'GRADES', 'MESSAGES', 'CAMPUSLINK'],
+    DIRECTION: ['OVERVIEW', 'STUDENTS', 'MESSAGES', 'CAMPUSLINK', 'ACADEMIC_CALENDAR'],
+    ADMINISTRATION: ['OVERVIEW', 'STUDENTS', 'MESSAGES', 'CAMPUSLINK', 'ACADEMIC_CALENDAR'],
+    COMPTABILITE: ['OVERVIEW', 'FINANCE', 'MESSAGES', 'CAMPUSLINK', 'ACADEMIC_CALENDAR'],
+    RH: ['OVERVIEW', 'OPERATIONS', 'MESSAGES', 'CAMPUSLINK', 'ACADEMIC_CALENDAR'],
+    SERVICES_SCOLAIRES: ['OVERVIEW', 'OPERATIONS', 'MESSAGES', 'CAMPUSLINK', 'ACADEMIC_CALENDAR'],
+    PROFESSEUR: ['OVERVIEW', 'ATTENDANCE', 'MESSAGES', 'CAMPUSLINK', 'ACADEMIC_CALENDAR'],
+    ELEVE: ['OVERVIEW', 'COURSES', 'MESSAGES', 'CAMPUSLINK', 'ACADEMIC_CALENDAR'],
+    PARENT: ['OVERVIEW', 'GRADES', 'MESSAGES', 'CAMPUSLINK', 'ACADEMIC_CALENDAR'],
   };
   const mobileNavItems = (mobilePrimaryIds[role] || ['OVERVIEW']).map((id) => menuItems.find((item) => item.id === id)).filter(Boolean);
 
@@ -391,6 +392,7 @@ export const DashboardLayout: React.FC = () => {
             {activeTab === 'CLASSES_SUBJECTS' && <ClassesAndSubjects />}
             {activeTab === 'GUARDIANS' && <GuardiansList />}
             {activeTab === 'TIMETABLE' && <TimetableManager />}
+            {activeTab === 'ACADEMIC_CALENDAR' && <AcademicCalendar />}
             {(role === 'DIRECTION' || role === 'PROFESSEUR') && activeTab === 'ATTENDANCE' && <AttendanceManager />}
             {(role === 'DIRECTION' || role === 'PROFESSEUR') && activeTab === 'GRADES' && <GradesManager />}
             {(role === 'ELEVE' || role === 'PARENT') && activeTab === 'ATTENDANCE' && <StudentAcademicRecords initialView="attendance" />}
