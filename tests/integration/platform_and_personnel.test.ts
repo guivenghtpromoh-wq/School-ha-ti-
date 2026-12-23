@@ -484,6 +484,17 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
       .set('Authorization', `Bearer ${directionSessionToken}`);
     expect(atRiskRead.status).toBe(200);
 
+    const guardiansRead = await request(app)
+      .get('/api/guardians')
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(guardiansRead.status).toBe(200);
+
+    const deniedGuardianMutation = await request(app)
+      .post('/api/guardians')
+      .set('Authorization', `Bearer ${directionSessionToken}`)
+      .send({});
+    expect(deniedGuardianMutation.status).toBe(403);
+
     const deniedStudentMutation = await request(app)
       .post('/api/students')
       .set('Authorization', `Bearer ${directionSessionToken}`)
