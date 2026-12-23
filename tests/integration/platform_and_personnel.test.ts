@@ -522,6 +522,15 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     expect(permissionRequest.status).toBe(201);
     expect(permissionRequest.body.status).toBe('PENDING');
 
+    const duplicatePermissionRequest = await request(app)
+      .post('/api/direction/permission-requests')
+      .set('Authorization', `Bearer ${directionSessionToken}`)
+      .send({
+        permission: 'student.support.read',
+        reason: 'Demande en double qui doit être bloquée par le serveur.',
+      });
+    expect(duplicatePermissionRequest.status).toBe(409);
+
     const pendingRequests = await db.select().from(personnelPermissionRequests)
       .where(eq(personnelPermissionRequests.id, permissionRequest.body.requestId));
     expect(pendingRequests[0].status).toBe('PENDING');
@@ -549,6 +558,22 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
       .get('/api/students/support-responsibles')
       .set('Authorization', `Bearer ${directionSessionToken}`);
     expect(deniedAfterRevoke.status).toBe(403);
+
+    // An expired grant must be rejected even when it has not been manually revoked.
+    await db.insert(personnelPermissions).values({
+      id: 'ppm_' + crypto.randomUUID(),
+      organizationId: approvedOrgId,
+      personnelId,
+      permission: 'student.support.read',
+      grantedByUserId: adminId,
+      approvedByUserId: adminId,
+      grantReason: 'Grant de test expiré.',
+      expiresAt: new Date(Date.now() - 60_000),
+    });
+    const deniedExpiredGrant = await request(app)
+      .get('/api/students/support-responsibles')
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(deniedExpiredGrant.status).toBe(403);
   });
 
   it('9. School and Platform Admin exchange support ticket replies and manage its lifecycle', async () => {
