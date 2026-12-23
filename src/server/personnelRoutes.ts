@@ -7,6 +7,7 @@ import {
   personnelFunctions,
   personnelDepartments,
   personnelPermissions,
+  personnelPermissionRequests,
   personnelDocuments,
   personnelHistory,
   documents,
@@ -15,7 +16,7 @@ import {
   sessions,
   activationCodes,
 } from '../db/schema.ts';
-import { eq, and, desc, sql, or, ilike, inArray } from 'drizzle-orm';
+import { eq, and, desc, sql, or, ilike, inArray, isNull, gt } from 'drizzle-orm';
 import {
   type AuthenticatedRequest,
   requireAuth,
@@ -666,71 +667,254 @@ export const ALLOWED_PERSONNEL_PERMISSIONS = new Set([
   'student.discipline.manage',
 ]);
 
-personnelRouter.post('/direction/personnel/:id/permissions', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+// Legacy direct permission replacement is intentionally disabled.
+// Additional access must follow a request and independent approval workflow.
+personnelRouter.post('/direction/personnel/:id/permissions', requireAuth, requireRole(['DIRECTION']), async (_req: AuthenticatedRequest, res: Response) => {
+  return res.status(410).json({ error: 'Attribution directe désactivée. Utilisez le processus de demande et d’approbation des habilitations.' });
+});
+
+// Director requests an additional permission for their own active personnel profile.
+personnelRouter.post('/direction/permission-requests', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
-    const id = req.params.id;
-    const { permissions } = req.body; // array of strings
-
-    if (!orgId) {
-      return res.status(403).json({ error: 'Identifiant d’établissement manquant.' });
+    if (!orgId) return res.status(403).json({ error: 'Identifiant d’établissement manquant.' });
+    const permission = typeof req.body?.permission === 'string' ? req.body.permission.trim() : '';
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
+    if (!ALLOWED_PERSONNEL_PERMISSIONS.has(permission)) {
+      return res.status(400).json({ error: 'Permission inconnue ou non autorisée.' });
+    }
+    if (reason.length < 15 || reason.length > 1000) {
+      return res.status(400).json({ error: 'Le motif doit contenir entre 15 et 1 000 caractères.' });
     }
 
-    // Verify target personnel exists and belongs to the same organization
-    const targetStaff = await db
-      .select()
+    const [directorProfile] = await db.select({ id: personnel.id, status: personnel.status })
       .from(personnel)
-      .where(and(eq(personnel.id, id), eq(personnel.organizationId, orgId)))
-      .limit(1);
-
-    if (targetStaff.length === 0) {
-      return res.status(404).json({ error: 'Membre du personnel introuvable dans votre établissement.' });
+      .where(and(
+        eq(personnel.organizationId, orgId),
+        eq(personnel.userId, req.user!.id),
+      )).limit(1);
+    if (!directorProfile || directorProfile.status !== 'ACTIVE') {
+      return res.status(403).json({ error: 'Aucune fiche de personnel active n’est liée à ce compte Direction.' });
     }
 
-    if (!Array.isArray(permissions)) {
-      return res.status(400).json({ error: 'La liste des permissions doit être un tableau.' });
-    }
+    const [existingPending] = await db.select({ id: personnelPermissionRequests.id })
+      .from(personnelPermissionRequests)
+      .where(and(
+        eq(personnelPermissionRequests.organizationId, orgId),
+        eq(personnelPermissionRequests.personnelId, directorProfile.id),
+        eq(personnelPermissionRequests.permission, permission),
+        eq(personnelPermissionRequests.status, 'PENDING'),
+      )).limit(1);
+    if (existingPending) return res.status(409).json({ error: 'Une demande identique est déjà en attente.' });
 
-    // Strict allow-list validation (Directive 9)
-    for (const p of permissions) {
-      if (typeof p !== 'string' || !ALLOWED_PERSONNEL_PERMISSIONS.has(p)) {
-        return res.status(400).json({
-          error: `Permission non autorisée ou inconnue : '${p}'.`,
-          allowedPermissions: Array.from(ALLOWED_PERSONNEL_PERMISSIONS),
-        });
-      }
-    }
+    const [activeGrant] = await db.select({ id: personnelPermissions.id })
+      .from(personnelPermissions)
+      .where(and(
+        eq(personnelPermissions.organizationId, orgId),
+        eq(personnelPermissions.personnelId, directorProfile.id),
+        eq(personnelPermissions.permission, permission),
+        isNull(personnelPermissions.revokedAt),
+        or(isNull(personnelPermissions.expiresAt), gt(personnelPermissions.expiresAt, new Date())),
+      )).limit(1);
+    if (activeGrant) return res.status(409).json({ error: 'Cette habilitation est déjà active.' });
 
+    const requestId = 'ppr_' + crypto.randomUUID();
     await db.transaction(async (tx: any) => {
-      // Clear existing
-      await tx
-        .delete(personnelPermissions)
-        .where(and(eq(personnelPermissions.personnelId, id), eq(personnelPermissions.organizationId, orgId)));
+      await tx.insert(personnelPermissionRequests).values({
+        id: requestId,
+        organizationId: orgId,
+        personnelId: directorProfile.id,
+        permission,
+        requestedByUserId: req.user!.id,
+        reason,
+        status: 'PENDING',
+      });
+      await tx.insert(personnelHistory).values({
+        id: 'ph_' + crypto.randomUUID(),
+        organizationId: orgId,
+        personnelId: directorProfile.id,
+        action: 'PERMISSION_REQUESTED',
+        performedByUserId: req.user!.id,
+        details: `Demande d’habilitation « ${permission} » soumise à validation.`,
+      });
+    });
+    await logAudit({ organizationId: orgId, userId: req.user!.id, action: 'DIRECTION_PERMISSION_REQUESTED', entity: 'PERSONNEL_PERMISSION_REQUEST', entityId: requestId, details: `Demande d’habilitation ${permission}.` });
+    return res.status(201).json({ success: true, requestId, status: 'PENDING' });
+  } catch (error) {
+    console.error('[DIRECTION_PERMISSION_REQUEST] Failed:', error);
+    return res.status(500).json({ error: 'Impossible d’enregistrer la demande d’habilitation.' });
+  }
+});
 
-      // Add new validated permissions
-      for (const p of permissions) {
+// Director can review only requests submitted by their own account.
+personnelRouter.get('/direction/permission-requests', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    if (!orgId) return res.status(403).json({ error: 'Identifiant d’établissement manquant.' });
+    const rows = await db.select().from(personnelPermissionRequests).where(and(
+      eq(personnelPermissionRequests.organizationId, orgId),
+      eq(personnelPermissionRequests.requestedByUserId, req.user!.id),
+    )).orderBy(desc(personnelPermissionRequests.requestedAt));
+    return res.json(rows);
+  } catch (error) {
+    console.error('[DIRECTION_PERMISSION_REQUESTS] Failed:', error);
+    return res.status(500).json({ error: 'Impossible de charger les demandes d’habilitation.' });
+  }
+});
+
+// Authorized school administration reviews requests; the requester cannot approve their own request.
+personnelRouter.get('/administration/direction-permission-requests', requireAuth, requireRole(['ADMINISTRATION']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    if (!orgId) return res.status(403).json({ error: 'Identifiant d’établissement manquant.' });
+    const rows = await db.select({
+      id: personnelPermissionRequests.id,
+      personnelId: personnelPermissionRequests.personnelId,
+      permission: personnelPermissionRequests.permission,
+      reason: personnelPermissionRequests.reason,
+      status: personnelPermissionRequests.status,
+      requestedAt: personnelPermissionRequests.requestedAt,
+      requestedByUserId: personnelPermissionRequests.requestedByUserId,
+      requesterName: users.fullName,
+    }).from(personnelPermissionRequests)
+      .innerJoin(users, and(
+        eq(users.id, personnelPermissionRequests.requestedByUserId),
+        eq(users.organizationId, orgId),
+      ))
+      .where(eq(personnelPermissionRequests.organizationId, orgId))
+      .orderBy(desc(personnelPermissionRequests.requestedAt));
+    return res.json(rows);
+  } catch (error) {
+    console.error('[ADMIN_DIRECTION_PERMISSION_REQUESTS] Failed:', error);
+    return res.status(500).json({ error: 'Impossible de charger les demandes à examiner.' });
+  }
+});
+
+personnelRouter.post('/administration/direction-permission-requests/:requestId/decision', requireAuth, requireRole(['ADMINISTRATION']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    if (!orgId) return res.status(403).json({ error: 'Identifiant d’établissement manquant.' });
+    const decision = req.body?.decision;
+    const decisionReason = typeof req.body?.decisionReason === 'string' ? req.body.decisionReason.trim() : '';
+    const expiresInDays = req.body?.expiresInDays === undefined ? 90 : Number(req.body.expiresInDays);
+    if (!['APPROVED', 'REJECTED'].includes(decision)) return res.status(400).json({ error: 'Décision invalide.' });
+    if (decision === 'REJECTED' && decisionReason.length < 5) return res.status(400).json({ error: 'Un motif de refus d’au moins 5 caractères est requis.' });
+    if (decision === 'APPROVED' && (!Number.isInteger(expiresInDays) || expiresInDays < 1 || expiresInDays > 365)) {
+      return res.status(400).json({ error: 'La durée d’habilitation doit être comprise entre 1 et 365 jours.' });
+    }
+
+    const [permissionRequest] = await db.select().from(personnelPermissionRequests).where(and(
+      eq(personnelPermissionRequests.id, req.params.requestId),
+      eq(personnelPermissionRequests.organizationId, orgId),
+    )).limit(1);
+    if (!permissionRequest) return res.status(404).json({ error: 'Demande introuvable dans cet établissement.' });
+    if (permissionRequest.status !== 'PENDING') return res.status(409).json({ error: 'Cette demande a déjà été traitée.' });
+    if (permissionRequest.requestedByUserId === req.user!.id) return res.status(403).json({ error: 'Un administrateur ne peut pas approuver sa propre demande.' });
+
+    const [director] = await db.select({ id: personnel.id, status: personnel.status, userId: personnel.userId })
+      .from(personnel).where(and(
+        eq(personnel.id, permissionRequest.personnelId),
+        eq(personnel.organizationId, orgId),
+      )).limit(1);
+    if (!director || director.status !== 'ACTIVE' || director.userId !== permissionRequest.requestedByUserId) {
+      return res.status(409).json({ error: 'Le compte Direction lié à cette demande n’est plus actif ou valide.' });
+    }
+
+    const now = new Date();
+    const expiresAt = decision === 'APPROVED' ? new Date(now.getTime() + expiresInDays * 24 * 60 * 60 * 1000) : null;
+    await db.transaction(async (tx: any) => {
+      await tx.update(personnelPermissionRequests).set({
+        status: decision,
+        decidedByUserId: req.user!.id,
+        decisionReason,
+        decidedAt: now,
+        expiresAt,
+        updatedAt: now,
+      }).where(and(
+        eq(personnelPermissionRequests.id, permissionRequest.id),
+        eq(personnelPermissionRequests.organizationId, orgId),
+        eq(personnelPermissionRequests.status, 'PENDING'),
+      ));
+
+      if (decision === 'APPROVED') {
         await tx.insert(personnelPermissions).values({
           id: 'ppm_' + crypto.randomUUID(),
           organizationId: orgId,
-          personnelId: id,
-          permission: p,
+          personnelId: permissionRequest.personnelId,
+          permission: permissionRequest.permission,
           grantedByUserId: req.user!.id,
+          approvedByUserId: req.user!.id,
+          grantReason: permissionRequest.reason,
+          expiresAt,
         });
       }
 
       await tx.insert(personnelHistory).values({
         id: 'ph_' + crypto.randomUUID(),
         organizationId: orgId,
-        personnelId: id,
-        action: 'PERMISSIONS_MODIFIED',
+        personnelId: permissionRequest.personnelId,
+        action: decision === 'APPROVED' ? 'PERMISSION_APPROVED' : 'PERMISSION_REJECTED',
         performedByUserId: req.user!.id,
-        details: `Mise à jour des privilèges fonctionnels (${permissions.length} accordés)`,
+        details: `Demande ${permissionRequest.permission} : ${decision}. ${decisionReason}`.slice(0, 1000),
       });
     });
+    await logAudit({ organizationId: orgId, userId: req.user!.id, action: `DIRECTION_PERMISSION_${decision}`, entity: 'PERSONNEL_PERMISSION_REQUEST', entityId: permissionRequest.id, details: `Décision ${decision} pour ${permissionRequest.permission}.` });
+    return res.json({ success: true, status: decision, expiresAt });
+  } catch (error) {
+    console.error('[ADMIN_DIRECTION_PERMISSION_DECISION] Failed:', error);
+    return res.status(500).json({ error: 'Impossible d’enregistrer la décision.' });
+  }
+});
 
-    res.json({ success: true, message: 'Permissions mises à jour avec succès.' });
-  } catch (err: any) {
-    res.status(500).json({ error: err.message });
+personnelRouter.post('/administration/direction-permission-requests/:requestId/revoke', requireAuth, requireRole(['ADMINISTRATION']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    if (!orgId) return res.status(403).json({ error: 'Identifiant d’établissement manquant.' });
+    const [permissionRequest] = await db.select().from(personnelPermissionRequests).where(and(
+      eq(personnelPermissionRequests.id, req.params.requestId),
+      eq(personnelPermissionRequests.organizationId, orgId),
+    )).limit(1);
+    if (!permissionRequest || permissionRequest.status !== 'APPROVED') {
+      return res.status(404).json({ error: 'Habilitation active introuvable.' });
+    }
+
+    const now = new Date();
+    await db.transaction(async (tx: any) => {
+      const [grant] = await tx.select({ id: personnelPermissions.id }).from(personnelPermissions).where(and(
+        eq(personnelPermissions.organizationId, orgId),
+        eq(personnelPermissions.personnelId, permissionRequest.personnelId),
+        eq(personnelPermissions.permission, permissionRequest.permission),
+        eq(personnelPermissions.approvedByUserId, permissionRequest.decidedByUserId!),
+        isNull(personnelPermissions.revokedAt),
+      )).orderBy(desc(personnelPermissions.createdAt)).limit(1);
+      if (grant) {
+        await tx.update(personnelPermissions).set({ revokedByUserId: req.user!.id, revokedAt: now })
+          .where(and(eq(personnelPermissions.id, grant.id), eq(personnelPermissions.organizationId, orgId)));
+      }
+      await tx.update(personnelPermissionRequests).set({
+        status: 'REVOKED',
+        revokedByUserId: req.user!.id,
+        revokedAt: now,
+        updatedAt: now,
+      }).where(and(
+        eq(personnelPermissionRequests.id, permissionRequest.id),
+        eq(personnelPermissionRequests.organizationId, orgId),
+        eq(personnelPermissionRequests.status, 'APPROVED'),
+      ));
+      await tx.insert(personnelHistory).values({
+        id: 'ph_' + crypto.randomUUID(),
+        organizationId: orgId,
+        personnelId: permissionRequest.personnelId,
+        action: 'PERMISSION_REVOKED',
+        performedByUserId: req.user!.id,
+        details: `Révocation de l’habilitation ${permissionRequest.permission}.`,
+      });
+    });
+    await logAudit({ organizationId: orgId, userId: req.user!.id, action: 'DIRECTION_PERMISSION_REVOKED', entity: 'PERSONNEL_PERMISSION_REQUEST', entityId: permissionRequest.id, details: `Révocation de ${permissionRequest.permission}.` });
+    return res.json({ success: true, status: 'REVOKED' });
+  } catch (error) {
+    console.error('[ADMIN_DIRECTION_PERMISSION_REVOKE] Failed:', error);
+    return res.status(500).json({ error: 'Impossible de révoquer cette habilitation.' });
   }
 });
 
