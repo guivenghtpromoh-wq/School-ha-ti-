@@ -829,6 +829,9 @@ personnelRouter.get('/administration/direction-permission-requests', requireAuth
       requestedAt: personnelPermissionRequests.requestedAt,
       requestedByUserId: personnelPermissionRequests.requestedByUserId,
       requesterName: users.fullName,
+      decisionReason: personnelPermissionRequests.decisionReason,
+      expiresAt: personnelPermissionRequests.expiresAt,
+      revokedAt: personnelPermissionRequests.revokedAt,
     }).from(personnelPermissionRequests)
       .innerJoin(users, and(
         eq(users.id, personnelPermissionRequests.requestedByUserId),
