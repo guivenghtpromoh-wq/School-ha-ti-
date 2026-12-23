@@ -667,10 +667,58 @@ export const ALLOWED_PERSONNEL_PERMISSIONS = new Set([
   'student.discipline.manage',
 ]);
 
-// Legacy direct permission replacement is intentionally disabled.
-// Additional access must follow a request and independent approval workflow.
-personnelRouter.post('/direction/personnel/:id/permissions', requireAuth, requireRole(['DIRECTION']), async (_req: AuthenticatedRequest, res: Response) => {
-  return res.status(410).json({ error: 'Attribution directe désactivée. Utilisez le processus de demande et d’approbation des habilitations.' });
+// Direction may assign operational permissions to other personnel profiles,
+// but cannot grant additional privileges to its own account through this legacy route.
+personnelRouter.post('/direction/personnel/:id/permissions', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const id = req.params.id;
+    const { permissions } = req.body;
+    if (!orgId) return res.status(403).json({ error: 'Identifiant d’établissement manquant.' });
+
+    const [targetStaff] = await db.select().from(personnel).where(and(
+      eq(personnel.id, id), eq(personnel.organizationId, orgId),
+    )).limit(1);
+    if (!targetStaff) return res.status(404).json({ error: 'Membre du personnel introuvable dans votre établissement.' });
+    if (targetStaff.userId === req.user!.id) {
+      return res.status(403).json({ error: 'La Direction ne peut pas modifier ses propres habilitations. Soumettez une demande à l’Administration.' });
+    }
+    if (!Array.isArray(permissions)) return res.status(400).json({ error: 'La liste des permissions doit être un tableau.' });
+    for (const permission of permissions) {
+      if (typeof permission !== 'string' || !ALLOWED_PERSONNEL_PERMISSIONS.has(permission)) {
+        return res.status(400).json({ error: `Permission non autorisée ou inconnue : '${permission}'.` });
+      }
+    }
+
+    await db.transaction(async (tx: any) => {
+      await tx.delete(personnelPermissions).where(and(
+        eq(personnelPermissions.personnelId, id),
+        eq(personnelPermissions.organizationId, orgId),
+      ));
+      for (const permission of permissions) {
+        await tx.insert(personnelPermissions).values({
+          id: 'ppm_' + crypto.randomUUID(),
+          organizationId: orgId,
+          personnelId: id,
+          permission,
+          grantedByUserId: req.user!.id,
+          grantReason: 'Attribution opérationnelle par la Direction.',
+        });
+      }
+      await tx.insert(personnelHistory).values({
+        id: 'ph_' + crypto.randomUUID(),
+        organizationId: orgId,
+        personnelId: id,
+        action: 'PERMISSIONS_MODIFIED',
+        performedByUserId: req.user!.id,
+        details: `Mise à jour des privilèges fonctionnels (${permissions.length} accordés)`,
+      });
+    });
+    return res.json({ success: true, message: 'Permissions du membre du personnel mises à jour.' });
+  } catch (error) {
+    console.error('[PERSONNEL_PERMISSION_ASSIGNMENT] Failed:', error);
+    return res.status(500).json({ error: 'Impossible de mettre à jour les permissions.' });
+  }
 });
 
 // Director requests an additional permission for their own active personnel profile.
