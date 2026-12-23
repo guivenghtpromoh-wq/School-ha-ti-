@@ -330,6 +330,11 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
       .set('Authorization', `Bearer ${directionSessionToken}`);
     expect(defaultDirectionPermissions.status).toBe(200);
     expect(defaultDirectionPermissions.body.permissions).toEqual([]);
+    const [legacyDirectGrant] = await db.select().from(personnelPermissions).where(and(
+      eq(personnelPermissions.personnelId, directionPersonnelId),
+      eq(personnelPermissions.permission, 'students.manage'),
+    )).limit(1);
+    expect(legacyDirectGrant.revokedAt).toBeTruthy();
 
     // Verify single-use token cannot be reused
     const reuseRes = await request(app)
