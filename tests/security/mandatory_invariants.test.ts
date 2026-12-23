@@ -869,6 +869,30 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
       .get('/api/documents/local/' + encodeURIComponent(filename))
       .set('Authorization', 'Bearer ' + dirTokenB);
     expect([403, 404]).toContain(foreignDownload.status);
+
+    const medicalUpload = await uploadFile({
+      fileName: 'tenant-medical-report.pdf',
+      buffer: fileContent,
+      contentType: 'application/pdf',
+      organizationId: schoolAId,
+      category: 'MEDICAL',
+    });
+    if (medicalUpload.storageType === 'LOCAL') {
+      const medicalFilename = decodeURIComponent(medicalUpload.fileUrl.split('/').pop() || '');
+      await db.insert(documents).values({
+        id: 'doc_med_local_' + crypto.randomUUID().slice(0, 8),
+        organizationId: schoolAId,
+        title: 'Dossier médical confidentiel',
+        category: 'MEDICAL',
+        fileUrl: medicalUpload.fileUrl,
+        studentId: null,
+        uploadedByUserId: dirUserA.id,
+      });
+      const deniedMedicalDownload = await request(app)
+        .get('/api/documents/local/' + encodeURIComponent(medicalFilename))
+        .set('Authorization', 'Bearer ' + dirTokenA);
+      expect(deniedMedicalDownload.status).toBe(403);
+    }
   });
 
 
