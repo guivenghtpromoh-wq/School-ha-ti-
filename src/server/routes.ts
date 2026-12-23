@@ -9473,6 +9473,8 @@ apiRouter.get('/documents', requireAuth, requireDocumentDirectoryPermission('doc
       if (!grants.has('student.discipline.read') && !grants.has('student.discipline.manage')) {
         baseDocConditions.push(sql`${normalizedDocumentCategorySql()} !~ 'DISCIPLIN'`);
       }
+    } else if (user.role === 'PROFESSEUR') {
+      baseDocConditions.push(sql`${normalizedDocumentCategorySql()} !~ '(MEDICAL|HEALTH|SANTE|DISCIPLIN)'`);
     }
 
     // If ?studentId is supplied, verify access before returning any data
@@ -9802,6 +9804,9 @@ apiRouter.get('/documents/:id/download', requireAuth, requireDocumentDirectoryPe
         });
         return res.status(403).json({ error: 'Une habilitation explicite est requise pour cette catégorie de document.' });
       }
+    }
+    if (user.role === 'PROFESSEUR' && restrictedCategory) {
+      return res.status(403).json({ error: 'Les documents médicaux et disciplinaires ne sont pas accessibles aux comptes enseignants.' });
     }
     if (user.role === 'ADMINISTRATION' && restrictedCategory) {
       await logAudit({
