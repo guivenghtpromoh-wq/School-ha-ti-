@@ -20,6 +20,7 @@ CREATE TABLE "personnel_permission_requests" (
   "decision_reason" text NOT NULL DEFAULT '',
   "requested_at" timestamp NOT NULL DEFAULT now(),
   "decided_at" timestamp,
+  "grant_id" text,
   "expires_at" timestamp,
   "revoked_by_user_id" text REFERENCES "users"("id"),
   "revoked_at" timestamp,
