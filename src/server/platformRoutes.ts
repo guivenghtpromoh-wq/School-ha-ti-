@@ -724,39 +724,51 @@ platformRouter.post('/public/student-admission-requests', publicAdmissionLimiter
     )).limit(1);
     if (!schoolClass) return res.status(400).json({ error: 'La classe sélectionnée ne correspond pas à cet établissement.' });
 
-    const [enrolled] = await db.select({ total: count() }).from(students).where(and(
-      eq(students.organizationId, data.organizationId),
-      eq(students.classId, data.classId),
-      eq(students.status, 'ENROLLED'),
-    ));
-    const [reserved] = await db.select({ total: count() }).from(studentAdmissionRequests).where(and(
-      eq(studentAdmissionRequests.organizationId, data.organizationId),
-      eq(studentAdmissionRequests.classId, data.classId),
-      ne(studentAdmissionRequests.status, 'REJECTED'),
-      ne(studentAdmissionRequests.status, 'CANCELLED'),
-      ne(studentAdmissionRequests.status, 'FINALIZED'),
-    ));
-    if (Number(enrolled?.total || 0) + Number(reserved?.total || 0) >= schoolClass.capacity) {
-      return res.status(409).json({ error: 'Cette classe ne dispose plus de place disponible.' });
-    }
-
     const trackingCode = 'SH-' + crypto.randomBytes(5).toString('hex').toUpperCase();
     const requestId = 'adm_' + crypto.randomUUID();
-    await db.insert(studentAdmissionRequests).values({
-      id: requestId,
-      organizationId: data.organizationId,
-      classId: data.classId,
-      studentFirstName: data.studentFirstName,
-      studentLastName: data.studentLastName,
-      birthDate: data.birthDate,
-      gender: data.gender,
-      guardianName: data.guardianName,
-      guardianPhone: data.guardianPhone,
-      guardianEmail: data.guardianEmail.toLowerCase(),
-      address: data.address,
-      notes: data.notes,
-      trackingCodeHash: hashAdmissionTrackingCode(trackingCode),
-      status: 'PENDING',
+    await db.transaction(async (tx: any) => {
+      // Serialize requests for the same class so simultaneous submissions cannot overbook capacity.
+      await tx.execute(sql`SELECT id FROM classes
+        WHERE id = ${data.classId} AND organization_id = ${data.organizationId}
+        FOR UPDATE`);
+      const [lockedClass] = await tx.select({
+        id: classes.id, capacity: classes.capacity,
+      }).from(classes).where(and(
+        eq(classes.id, data.classId),
+        eq(classes.organizationId, data.organizationId),
+      )).limit(1);
+      if (!lockedClass) throw new Error('La classe sélectionnée n’est plus disponible.');
+      const [enrolled] = await tx.select({ total: count() }).from(students).where(and(
+        eq(students.organizationId, data.organizationId),
+        eq(students.classId, data.classId),
+        eq(students.status, 'ENROLLED'),
+      ));
+      const [reserved] = await tx.select({ total: count() }).from(studentAdmissionRequests).where(and(
+        eq(studentAdmissionRequests.organizationId, data.organizationId),
+        eq(studentAdmissionRequests.classId, data.classId),
+        ne(studentAdmissionRequests.status, 'REJECTED'),
+        ne(studentAdmissionRequests.status, 'CANCELLED'),
+        ne(studentAdmissionRequests.status, 'FINALIZED'),
+      ));
+      if (Number(enrolled?.total || 0) + Number(reserved?.total || 0) >= lockedClass.capacity) {
+        throw new Error('CAPACITY_REACHED');
+      }
+      await tx.insert(studentAdmissionRequests).values({
+        id: requestId,
+        organizationId: data.organizationId,
+        classId: data.classId,
+        studentFirstName: data.studentFirstName,
+        studentLastName: data.studentLastName,
+        birthDate: data.birthDate,
+        gender: data.gender,
+        guardianName: data.guardianName,
+        guardianPhone: data.guardianPhone,
+        guardianEmail: data.guardianEmail.toLowerCase(),
+        address: data.address,
+        notes: data.notes,
+        trackingCodeHash: hashAdmissionTrackingCode(trackingCode),
+        status: 'PENDING',
+      });
     });
 
     return res.status(201).json({
@@ -765,6 +777,7 @@ platformRouter.post('/public/student-admission-requests', publicAdmissionLimiter
     });
   } catch (err: any) {
     if (err instanceof z.ZodError) return res.status(400).json({ error: err.issues[0]?.message || 'Données invalides.' });
+    if (err?.message === 'CAPACITY_REACHED') return res.status(409).json({ error: 'Cette classe ne dispose plus de place disponible.' });
     return res.status(500).json({ error: 'Impossible d’enregistrer la demande pour le moment.' });
   }
 });
@@ -777,7 +790,6 @@ platformRouter.get('/public/student-admission-requests/:trackingCode', publicAdm
       status: studentAdmissionRequests.status,
       createdAt: studentAdmissionRequests.createdAt,
       updatedAt: studentAdmissionRequests.updatedAt,
-      reviewNotes: studentAdmissionRequests.reviewNotes,
       schoolName: organizations.name,
     }).from(studentAdmissionRequests)
       .innerJoin(organizations, eq(organizations.id, studentAdmissionRequests.organizationId))
