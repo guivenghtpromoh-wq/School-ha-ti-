@@ -302,7 +302,7 @@ export const CashFinance: React.FC = () => {
                 <div><p className="text-[10px] text-[#69736D]">Par élève</p><p className="mt-1 font-bold tabular-nums text-[#14251C]">{installmentAmount.toFixed(2)} {installmentForm.currency}</p></div>
                 <div><p className="text-[10px] text-[#69736D]">Total estimé</p><p className="mt-1 font-bold tabular-nums text-[#0B3D2E]">{installmentEstimatedTotal.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {installmentForm.currency}</p></div>
               </div>
-              <p className="mt-2 text-[10px] leading-4 text-[#69736D]">Estimation calculée sur les élèves actuellement inscrits. Le nombre réel de factures sera confirmé à la création.</p>
+              <p className="mt-2 text-[10px] leading-4 text-[#69736D]">{enrolledStudentsCount === 0 ? 'Aucun élève actuellement inscrit : ajoutez ou activez les inscriptions avant de créer ce versement.' : 'Estimation calculée sur les élèves actuellement inscrits. Le nombre réel de factures sera confirmé à la création.'}</p>
             </div>
             <button type="submit" disabled={savingInstallment || !academicYears.length || enrolledStudentsCount === 0} className="min-h-11 rounded-lg bg-[#0B3D2E] px-4 text-xs font-bold text-white disabled:opacity-50">{savingInstallment ? 'Création…' : 'Créer le versement et les factures'}</button>
           </form>
