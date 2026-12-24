@@ -5118,7 +5118,17 @@ apiRouter.get('/assessments/:id/grades', requireAuth, requireDirectionPersonnelP
     } else if (req.user!.role === 'PARENT') {
       const childrenIds = await getGuardianChildrenIds(req.user!.id, orgId);
       if (childrenIds.length === 0) return res.json([]);
-      gradeConditions.push(inArray(grades.studentId, childrenIds));
+      const enrolledChildren = await db
+        .select({ id: students.id })
+        .from(students)
+        .where(and(
+          inArray(students.id, childrenIds),
+          eq(students.organizationId, orgId),
+          eq(students.status, 'ENROLLED'),
+        ));
+      const enrolledChildIds = enrolledChildren.map((child: { id: string }) => child.id);
+      if (enrolledChildIds.length === 0) return res.json([]);
+      gradeConditions.push(inArray(grades.studentId, enrolledChildIds));
     } else if (req.user!.role === 'PROFESSEUR') {
       const teacher = await getTeacherForUser(req.user!.id, orgId);
       if (!teacher || asmList[0].teacherId !== teacher.id) {
