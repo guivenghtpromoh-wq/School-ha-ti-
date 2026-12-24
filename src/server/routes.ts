@@ -5080,7 +5080,7 @@ apiRouter.post('/finance/installments', requireAuth, requireRole(['DIRECTION']),
       name: z.string().trim().min(1).max(120),
       installmentNumber: z.number().int().positive().max(30),
       amount: z.coerce.number().finite().positive().max(100000000),
-      currency: z.enum(['USD', 'HTG']).default('USD'),
+      currency: z.enum(['USD', 'HTG']).default('HTG'),
       dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
       requiredForReportCard: z.boolean().default(true),
     }).parse(req.body);
