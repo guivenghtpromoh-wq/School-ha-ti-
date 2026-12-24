@@ -234,6 +234,12 @@ describe('Academic role access with isolated school records', () => {
     expect(submitted.status).toBe(200);
     expect(submitted.body.status).toBe('SUBMITTED');
 
+    const lateTeacherEdit = await request(app)
+      .post(`/api/assessments/${ids.draftAssessment}/grades`)
+      .set('Authorization', `Bearer ${teacherToken}`)
+      .send({ gradesList: [{ studentId: ids.studentA, score: 18 }] });
+    expect(lateTeacherEdit.status).toBe(403);
+
     const approved = await request(app)
       .patch(`/api/assessments/${ids.draftAssessment}/status`)
       .set('Authorization', `Bearer ${directionToken}`)
