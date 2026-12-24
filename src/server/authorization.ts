@@ -129,22 +129,8 @@ export async function requireTeacherClassAccess(user: User, classId: string): Pr
   }
   if (user.role !== 'PROFESSEUR') return false;
 
-  const teacher = await getTeacherForUser(user.id, orgId);
-  if (!teacher) return false;
-
-  const assignment = await db
-    .select({ id: teacherAssignments.id })
-    .from(teacherAssignments)
-    .innerJoin(classes, and(eq(classes.id, teacherAssignments.classId), eq(classes.organizationId, orgId)))
-    .where(and(
-      eq(teacherAssignments.organizationId, orgId),
-      eq(classes.organizationId, orgId),
-      eq(teacherAssignments.teacherId, teacher.id),
-      eq(teacherAssignments.classId, classId)
-    ))
-    .limit(1);
-
-  return assignment.length > 0;
+  const assignedClassIds = await getTeacherAssignedClassIds(user.id, orgId);
+  return assignedClassIds.includes(classId);
 }
 
 /**
