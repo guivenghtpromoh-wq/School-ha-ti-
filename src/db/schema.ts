@@ -137,6 +137,22 @@ export const subjects = pgTable('subjects', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
+ 
+// Matières configurées individuellement pour chaque classe.
+export const classSubjects = pgTable('class_subjects', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  classId: text('class_id').references(() => classes.id).notNull(),
+  subjectId: text('subject_id').references(() => subjects.id).notNull(),
+  maxScore: doublePrecision('max_score').default(100).notNull(),
+  coefficient: integer('coefficient').default(1).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex('class_subjects_org_class_subject_uq').on(table.organizationId, table.classId, table.subjectId),
+  check('class_subjects_max_score_positive', sql`${table.maxScore} > 0`),
+  check('class_subjects_coefficient_positive', sql`${table.coefficient} > 0`),
+]);
+
 // 11. TEACHERS
 export const teachers = pgTable('teachers', {
   id: text('id').primaryKey(),
