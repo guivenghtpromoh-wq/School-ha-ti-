@@ -4284,7 +4284,8 @@ apiRouter.post('/attendance', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR
       .where(and(
         inArray(students.id, sentStudentIds),
         eq(students.organizationId, orgId),
-        eq(students.classId, classId)
+        eq(students.classId, classId),
+        eq(students.status, 'ENROLLED'),
       ));
 
     if (verifiedStudents.length !== sentStudentIds.length) {
