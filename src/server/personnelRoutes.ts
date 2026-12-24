@@ -21,6 +21,7 @@ import {
   type AuthenticatedRequest,
   requireAuth,
   requireRole,
+  requireSchoolPermission,
   requireOperationalPermission,
   requirePersonnelPermission,
   generateActivationCode,
@@ -966,7 +967,7 @@ personnelRouter.get('/direction/permissions', requireAuth, requireRole(['DIRECTI
 });
 
 // Authorized school administration reviews requests; the requester cannot approve their own request.
-personnelRouter.get('/administration/direction-permission-requests', requireAuth, requireRole(['ADMINISTRATION']), async (req: AuthenticatedRequest, res: Response) => {
+personnelRouter.get('/administration/direction-permission-requests', requireAuth, requireSchoolPermission(['ADMINISTRATION']), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     if (!orgId) return res.status(403).json({ error: 'Identifiant d’établissement manquant.' });
@@ -996,7 +997,7 @@ personnelRouter.get('/administration/direction-permission-requests', requireAuth
   }
 });
 
-personnelRouter.post('/administration/direction-permission-requests/:requestId/decision', requireAuth, requireRole(['ADMINISTRATION']), async (req: AuthenticatedRequest, res: Response) => {
+personnelRouter.post('/administration/direction-permission-requests/:requestId/decision', requireAuth, requireSchoolPermission(['ADMINISTRATION']), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     if (!orgId) return res.status(403).json({ error: 'Identifiant d’établissement manquant.' });
@@ -1096,7 +1097,7 @@ personnelRouter.post('/administration/direction-permission-requests/:requestId/d
   }
 });
 
-personnelRouter.post('/administration/direction-permission-requests/:requestId/revoke', requireAuth, requireRole(['ADMINISTRATION']), async (req: AuthenticatedRequest, res: Response) => {
+personnelRouter.post('/administration/direction-permission-requests/:requestId/revoke', requireAuth, requireSchoolPermission(['ADMINISTRATION']), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     if (!orgId) return res.status(403).json({ error: 'Identifiant d’établissement manquant.' });
