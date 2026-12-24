@@ -1175,7 +1175,11 @@ const updateOwnProfile = async (req: AuthenticatedRequest, res: Response) => {
     });
     const input = profileSchema.parse(req.body);
     let avatarUrl: string | undefined;
+    let previousAvatarUrl: string | null = null;
     if (input.avatarData) {
+      const [currentAccount] = await db.select({ avatarUrl: users.avatarUrl }).from(users)
+        .where(eq(users.id, req.user!.id)).limit(1);
+      previousAvatarUrl = currentAccount?.avatarUrl || null;
       const match = input.avatarData.match(/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/);
       if (!match) return res.status(400).json({ error: 'Image invalide. Formats acceptés : PNG, JPG ou WEBP.' });
       const imageBuffer = Buffer.from(match[2], 'base64');
@@ -1210,6 +1214,11 @@ const updateOwnProfile = async (req: AuthenticatedRequest, res: Response) => {
     const [updated] = await db.update(users).set(updateValues).where(eq(users.id, req.user!.id)).returning({ id: users.id });
     if (!updated) return res.status(404).json({ error: 'Profil introuvable.' });
     pendingAvatarUpload = null;
+    if (avatarUrl && previousAvatarUrl && previousAvatarUrl !== avatarUrl) {
+      await deleteFile(previousAvatarUrl, req.user!.organizationId || 'platform').catch((cleanupError: any) => {
+        console.error('[OLD_PROFILE_AVATAR_CLEANUP_FAILED]', { organizationId: req.user!.organizationId || 'platform', errorName: cleanupError?.name || 'UnknownError' });
+      });
+    }
 
     const [firstName, ...lastParts] = input.fullName.trim().split(/\s+/);
     const lastName = lastParts.join(' ');
