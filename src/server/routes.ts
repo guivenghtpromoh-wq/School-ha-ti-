@@ -4257,9 +4257,9 @@ apiRouter.get('/timetable', requireAuth, async (req: AuthenticatedRequest, res: 
 sql`EXISTS (
           SELECT 1 FROM teacher_assignments ta
           WHERE ta.organization_id = ${orgId}
-            AND ta.teacher_id = ${teacherExpr}
-            AND ta.class_id = ${classExpr}
-            AND ta.subject_id = ${subjectExpr}
+            AND ta.teacher_id = teacher.id
+            AND ta.class_id = timetables.classId
+            AND ta.subject_id = timetables.subjectId
             AND ta.created_at = (
               SELECT MAX(ta_latest.created_at) FROM teacher_assignments ta_latest
               WHERE ta_latest.organization_id = ta.organization_id
@@ -4628,9 +4628,9 @@ apiRouter.get('/assessments', requireAuth, requireDirectionPersonnelPermission('
 sql`EXISTS (
           SELECT 1 FROM teacher_assignments ta
           WHERE ta.organization_id = ${orgId}
-            AND ta.teacher_id = ${teacherExpr}
-            AND ta.class_id = ${classExpr}
-            AND ta.subject_id = ${subjectExpr}
+            AND ta.teacher_id = teacher.id
+            AND ta.class_id = assessments.classId
+            AND ta.subject_id = assessments.subjectId
             AND ta.created_at = (
               SELECT MAX(ta_latest.created_at) FROM teacher_assignments ta_latest
               WHERE ta_latest.organization_id = ta.organization_id
@@ -9532,9 +9532,9 @@ apiRouter.get('/courses', requireAuth, requireDirectionPersonnelPermission('acad
       conditions.push(eq(courses.teacherId, teacher.id), inArray(courses.classId, assignedClassIds), sql`EXISTS (
           SELECT 1 FROM teacher_assignments ta
           WHERE ta.organization_id = ${orgId}
-            AND ta.teacher_id = ${teacherExpr}
-            AND ta.class_id = ${classExpr}
-            AND ta.subject_id = ${subjectExpr}
+            AND ta.teacher_id = courses.teacherId
+            AND ta.class_id = courses.classId
+            AND ta.subject_id = courses.subjectId
             AND ta.created_at = (
               SELECT MAX(ta_latest.created_at) FROM teacher_assignments ta_latest
               WHERE ta_latest.organization_id = ta.organization_id
@@ -10021,9 +10021,9 @@ const handleGetAssignments = async (req: AuthenticatedRequest, res: Response) =>
       conditions.push(eq(assignments.teacherId, teacher.id), inArray(assignments.classId, assignedClassIds), sql`EXISTS (
           SELECT 1 FROM teacher_assignments ta
           WHERE ta.organization_id = ${orgId}
-            AND ta.teacher_id = ${teacherExpr}
-            AND ta.class_id = ${classExpr}
-            AND ta.subject_id = ${subjectExpr}
+            AND ta.teacher_id = assignments.teacherId
+            AND ta.class_id = assignments.classId
+            AND ta.subject_id = assignments.subjectId
             AND ta.created_at = (
               SELECT MAX(ta_latest.created_at) FROM teacher_assignments ta_latest
               WHERE ta_latest.organization_id = ta.organization_id
@@ -10259,9 +10259,9 @@ apiRouter.get('/dashboard/stats', requireAuth, async (req: AuthenticatedRequest,
             sql`EXISTS (
           SELECT 1 FROM teacher_assignments ta
           WHERE ta.organization_id = ${orgId}
-            AND ta.teacher_id = ${teacherExpr}
-            AND ta.class_id = ${classExpr}
-            AND ta.subject_id = ${subjectExpr}
+            AND ta.teacher_id = teacherId
+            AND ta.class_id = courses.classId
+            AND ta.subject_id = courses.subjectId
             AND ta.created_at = (
               SELECT MAX(ta_latest.created_at) FROM teacher_assignments ta_latest
               WHERE ta_latest.organization_id = ta.organization_id
@@ -10281,9 +10281,9 @@ apiRouter.get('/dashboard/stats', requireAuth, async (req: AuthenticatedRequest,
             sql`EXISTS (
           SELECT 1 FROM teacher_assignments ta
           WHERE ta.organization_id = ${orgId}
-            AND ta.teacher_id = ${teacherExpr}
-            AND ta.class_id = ${classExpr}
-            AND ta.subject_id = ${subjectExpr}
+            AND ta.teacher_id = teacherId
+            AND ta.class_id = assignments.classId
+            AND ta.subject_id = assignments.subjectId
             AND ta.created_at = (
               SELECT MAX(ta_latest.created_at) FROM teacher_assignments ta_latest
               WHERE ta_latest.organization_id = ta.organization_id
