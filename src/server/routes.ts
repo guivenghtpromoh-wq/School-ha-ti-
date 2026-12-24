@@ -4814,8 +4814,9 @@ apiRouter.patch('/assessments/:id/status', requireAuth, requireRole(['DIRECTION'
     // PUBLISHED -> LOCKED (Direction only)
     if (req.user!.role === 'PROFESSEUR') {
       const teacher = await getTeacherForUser(req.user!.id, orgId);
-      if (!teacher || currentAsm.teacherId !== teacher.id) {
-        return res.status(403).json({ error: 'Seul l’enseignant responsable peut soumettre cette évaluation.' });
+      if (!teacher || currentAsm.teacherId !== teacher.id ||
+          !(await requireTeacherSubjectAccess(req.user!, currentAsm.classId, currentAsm.subjectId))) {
+        return res.status(403).json({ error: 'Seul le professeur actuellement affecté à cette matière et à cette classe peut soumettre cette évaluation.' });
       }
 
       if (currentStatus !== 'DRAFT' || targetStatus !== 'SUBMITTED') {
