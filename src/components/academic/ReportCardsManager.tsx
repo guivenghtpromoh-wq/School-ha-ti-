@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { apiFetch } from '../../api/client';
 import { useToast } from '../../context/ToastContext';
 import { useAuth } from '../../context/AuthContext';
-import { Printer, Calculator, Users, Trophy, GraduationCap } from 'lucide-react';
+import { Printer, Calculator, Users, GraduationCap } from 'lucide-react';
 
 type Term = { id: string; name: string; termNumber: number; academicYearName?: string; isCurrentAcademicYear?: boolean };
 type ReportCardDetails = {
