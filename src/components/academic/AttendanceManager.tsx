@@ -13,7 +13,6 @@ export const AttendanceManager: React.FC = () => {
   const canTakeAttendance = user?.role === 'PROFESSEUR' || (user?.role === 'DIRECTION' && permissions.includes('academic.attendance.take'));
   const canReadAttendance = user?.role === 'PROFESSEUR' || (user?.role === 'DIRECTION' && (permissions.includes('academic.attendance.read') || canTakeAttendance));
   const [classes, setClasses] = useState<any[]>([]);
-  const [teachers, setTeachers] = useState<any[]>([]);
   const [selectedTeacherId, setSelectedTeacherId] = useState('');
   const [eligibleOptions, setEligibleOptions] = useState<any[]>([]);
   const [selectedSubjectId, setSelectedSubjectId] = useState('');
@@ -21,6 +20,7 @@ export const AttendanceManager: React.FC = () => {
   const [students, setStudents] = useState<any[]>([]);
   const [attendanceDate, setAttendanceDate] = useState(getLocalDateString());
   const [records, setRecords] = useState<Record<string, string>>({});
+  const [notes, setNotes] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [studentSearch, setStudentSearch] = useState('');
@@ -93,13 +93,16 @@ export const AttendanceManager: React.FC = () => {
         const attRes = await apiFetch<any[]>(`/attendance/records?classId=${encodeURIComponent(selectedClassId)}&date=${encodeURIComponent(attendanceDate)}&subjectId=${encodeURIComponent(selectedSubjectId)}`);
         setStudents(stRes);
         const recMap: Record<string, string> = {};
+        const noteMap: Record<string, string> = {};
         stRes.forEach((s) => {
           recMap[s.id] = 'PRESENT';
         });
         (attRes || []).forEach((a) => {
           recMap[a.studentId] = a.status === 'RETARD' ? 'LATE' : a.status === 'EXCUSE' ? 'EXCUSED' : a.status;
+          noteMap[a.studentId] = a.note || '';
         });
         setRecords(recMap);
+        setNotes(noteMap);
       } catch (err: any) {
         showToast(err.message || 'Erreur de chargement des présences.', 'error');
       } finally {
@@ -126,6 +129,7 @@ export const AttendanceManager: React.FC = () => {
         classId: selectedClassId,
         date: attendanceDate,
         status: status === 'LATE' ? 'RETARD' : status === 'EXCUSED' ? 'EXCUSE' : status,
+        note: notes[studentId]?.trim() || undefined,
       }));
       if (user?.role === 'DIRECTION' && !selectedTeacherId) {
         throw new Error('Sélectionnez l’enseignant responsable de cette séance.');
@@ -137,7 +141,7 @@ export const AttendanceManager: React.FC = () => {
           teacherId: selectedTeacherId || undefined,
           subjectId: selectedSubjectId || undefined,
           date: attendanceDate,
-          records: payload.map(({ studentId, status }) => ({ studentId, status })),
+          records: payload.map(({ studentId, status, note }) => ({ studentId, status, note })),
         }),
       });
       showToast('Feuille de présence enregistrée avec succès !', 'success');
@@ -159,14 +163,8 @@ export const AttendanceManager: React.FC = () => {
           </select>
         </div>
       )}
-      {user?.role === 'DIRECTION' && canTakeAttendance && (
-        <div className="max-w-md space-y-1">
-          <label htmlFor="attendance-teacher" className="text-xs font-semibold text-[#344054]">Enseignant responsable de l’appel</label>
-          <select id="attendance-teacher" value={selectedTeacherId} onChange={(e) => setSelectedTeacherId(e.target.value)} className="w-full rounded-lg border border-[#D0D5DD] bg-white px-3 py-2 text-sm" required disabled={!teachers.length}>
-            <option value="">Sélectionner un enseignant</option>
-            {teachers.map((teacher) => <option key={teacher.id} value={teacher.id}>{teacher.fullName}</option>)}
-          </select>
-        </div>
+      {canTakeAttendance && selectedSubjectId && (
+        <p className="text-xs text-[#526157]">Professeur responsable : <strong>{eligibleOptions.find((option) => option.subjectId === selectedSubjectId)?.teacherName || 'Non défini'}</strong></p>
       )}
       <header className="flex flex-col gap-4 rounded-2xl border border-[#DDE7E0] bg-gradient-to-br from-[#0B3D2E] to-[#145A43] p-5 text-white sm:flex-row sm:items-center sm:justify-between sm:p-6">
         <div><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/65">{canTakeAttendance ? 'Gestion scolaire' : 'Supervision scolaire'}</p><h2 className="mt-1 text-xl font-bold sm:text-2xl">{canTakeAttendance ? 'Appel et contrôle des présences' : 'Synthèse des présences'}</h2><p className="mt-2 text-sm leading-6 text-white/75">{canTakeAttendance ? 'Enregistrez le statut de chaque élève pour la classe et la date sélectionnées.' : 'Consultez les présences de la classe et de la date sélectionnées.'}</p></div>
@@ -214,6 +212,12 @@ export const AttendanceManager: React.FC = () => {
         </label>
       </div>
 
+      {canTakeAttendance && (
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => setRecords(Object.fromEntries(students.map((student) => [student.id, 'PRESENT'])))} className="min-h-10 rounded-lg border border-[#B8DCC9] px-3 text-xs font-semibold text-[#176B49]">Toute la classe présente</button>
+          <button type="button" onClick={() => setRecords(Object.fromEntries(students.map((student) => [student.id, 'ABSENT'])))} className="min-h-10 rounded-lg border border-[#E8C4C1] px-3 text-xs font-semibold text-[#A12B24]">Toute la classe absente</button>
+        </div>
+      )}
       <div className="overflow-hidden rounded-xl border border-[#E3EAE5] bg-white">
         <div className="hidden overflow-x-auto md:block">
           <table className="w-full text-left text-xs">
@@ -305,6 +309,7 @@ export const AttendanceManager: React.FC = () => {
             ];
             return <article key={st.id} className="space-y-3 border-b border-[#E8EDE9] p-4">
               <div className="flex items-center gap-2.5">{st.avatarUrl ? <img src={st.avatarUrl} alt="" className="h-10 w-10 rounded-full border border-[#E8ECEA] object-cover" loading="lazy" /> : <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#E8ECEA] bg-[#EAF0EB] text-xs font-bold text-[#315C43]">{st.firstName?.[0]}{st.lastName?.[0]}</span>}<div><p className="text-sm font-semibold text-[#17251D]">{st.name || `${st.firstName || ''} ${st.lastName || ''}`.trim()}</p><p className="text-[11px] text-[#69736D]">{st.matricule || 'Matricule non renseigné'}{st.birthDate ? ' · ' + String(st.birthDate).slice(0, 10).split('-').reverse().join('/') : ''}</p></div></div>
+              {canTakeAttendance && <input value={notes[st.id] || ''} onChange={(event) => setNotes((previous) => ({ ...previous, [st.id]: event.target.value }))} maxLength={500} placeholder="Observation (facultative)" className="min-h-10 w-full rounded-lg border border-[#E3EAE5] px-3 text-xs outline-none focus:border-[#0B3D2E]" />}
               <div className="grid grid-cols-2 gap-2">
                 {canTakeAttendance ? options.map((option) => <button key={option.value} type="button" aria-pressed={currentStatus === option.value} onClick={() => handleStatusChange(st.id, option.value)} className={'min-h-11 rounded-xl px-3 py-2 text-xs font-semibold ' + (currentStatus === option.value ? option.active : 'border border-[#E3EAE5] bg-white text-[#69766F]')}>{option.label}</button>) : <span className="col-span-2 rounded-xl bg-[#F7F8F7] px-3 py-3 text-center text-xs font-semibold text-[#46534B]">{currentStatus === 'LATE' ? 'En retard' : currentStatus === 'EXCUSED' ? 'Justifié' : currentStatus === 'ABSENT' ? 'Absent' : currentStatus === 'UNRECORDED' ? 'Non renseigné' : 'Présent'}</span>}
               </div>
