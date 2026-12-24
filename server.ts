@@ -10,7 +10,7 @@ import rateLimit from 'express-rate-limit';
 import { initDatabase, db, client } from './src/db/index.ts';
 import { apiRouter, processPendingMessagingAttachmentDeletions, processExpiredMessagingStatuses } from './src/server/routes.ts';
 import { verifySessionToken, setCsrfCookie, csrfProtection } from './src/server/auth.ts';
-import { users, organizations, sessions, conversations, conversationMembers, platformIdentities, platformBootstrapTokens, platformSystemSettings, virtualClassSessions, students, teachers, calls, callParticipants, messagingAttachments, messagingAttachmentDeletionJobs, notifications, messagingPushSubscriptions } from './src/db/schema.ts';
+import { users, organizations, sessions, conversations, conversationMembers, platformIdentities, platformBootstrapTokens, platformSystemSettings, virtualClassSessions, students, teachers, courses, teacherAssignments, classSubjects, personnel, personnelPermissions, calls, callParticipants, messagingAttachments, messagingAttachmentDeletionJobs, notifications, messagingPushSubscriptions } from './src/db/schema.ts';
 import { eq, count, isNull, and, gt, inArray, or, desc, lt, sql } from 'drizzle-orm';
 import crypto from 'crypto';
 import dotenv from 'dotenv';
@@ -626,12 +626,42 @@ async function startServer() {
         eq(virtualClassSessions.organizationId, currentOrgId),
       )).limit(1);
       if (!room || room.status !== 'IN_PROGRESS') return null;
-      if (ws.role === 'DIRECTION') return room;
+      if (ws.role === 'DIRECTION') {
+        const profiles = await db.select({ id: personnel.id }).from(personnel).where(and(
+          eq(personnel.organizationId, currentOrgId), eq(personnel.userId, currentUserId), eq(personnel.status, 'ACTIVE'),
+        ));
+        if (profiles.length !== 1) return null;
+        const grants = await db.select({ id: personnelPermissions.id }).from(personnelPermissions).where(and(
+          eq(personnelPermissions.organizationId, currentOrgId),
+          eq(personnelPermissions.personnelId, profiles[0].id),
+          eq(personnelPermissions.permission, 'academic.courses.manage'),
+          isNull(personnelPermissions.revokedAt),
+          or(isNull(personnelPermissions.expiresAt), gt(personnelPermissions.expiresAt, new Date())),
+        )).limit(1);
+        return grants.length ? room : null;
+      }
       if (ws.role === 'PROFESSEUR') {
         const [teacher] = await db.select({ id: teachers.id }).from(teachers).where(and(
           eq(teachers.id, room.teacherId), eq(teachers.organizationId, currentOrgId), eq(teachers.userId, currentUserId),
         )).limit(1);
-        return teacher ? room : null;
+        if (!teacher) return null;
+        const [course] = await db.select({ classId: courses.classId, subjectId: courses.subjectId, teacherId: courses.teacherId })
+          .from(courses).where(and(eq(courses.id, room.courseId), eq(courses.organizationId, currentOrgId))).limit(1);
+        if (!course || course.classId !== room.classId || course.teacherId !== teacher.id) return null;
+        const [assignment] = await db.select({ teacherId: teacherAssignments.teacherId }).from(teacherAssignments)
+          .innerJoin(classSubjects, and(
+            eq(classSubjects.organizationId, teacherAssignments.organizationId),
+            eq(classSubjects.classId, teacherAssignments.classId),
+            eq(classSubjects.subjectId, teacherAssignments.subjectId),
+          ))
+          .where(and(
+            eq(teacherAssignments.organizationId, currentOrgId),
+            eq(teacherAssignments.classId, course.classId),
+            eq(teacherAssignments.subjectId, course.subjectId),
+          ))
+          .orderBy(desc(teacherAssignments.createdAt), desc(teacherAssignments.id))
+          .limit(1);
+        return assignment?.teacherId === teacher.id ? room : null;
       }
       if (ws.role === 'ELEVE') {
         const [student] = await db.select({ id: students.id }).from(students).where(and(
