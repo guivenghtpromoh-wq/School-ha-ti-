@@ -59,7 +59,7 @@ export const AttendanceManager: React.FC = () => {
     setSelectedSubjectId('');
     setSelectedTeacherId('');
     async function loadEligibleOptions() {
-      if (!canTakeAttendance || !selectedClassId) return;
+      if (!canReadAttendance || !selectedClassId) return;
       try {
         const rows = await apiFetch<any[]>(`/attendance/eligible-options?classId=${encodeURIComponent(selectedClassId)}`);
         if (!active) return;
@@ -129,7 +129,7 @@ export const AttendanceManager: React.FC = () => {
         const recMap: Record<string, string> = {};
         const noteMap: Record<string, string> = {};
         stRes.forEach((s) => {
-          recMap[s.id] = 'PRESENT';
+          recMap[s.id] = canTakeAttendance ? 'PRESENT' : 'UNRECORDED';
         });
         (attRes || []).forEach((a) => {
           recMap[a.studentId] = a.status === 'RETARD' ? 'LATE' : a.status === 'EXCUSE' ? 'EXCUSED' : a.status;
@@ -147,7 +147,13 @@ export const AttendanceManager: React.FC = () => {
   }, [selectedClassId, selectedSubjectId, selectedTimetableId, attendanceDate, canReadAttendance]);
 
   const filteredStudents = useMemo(() => { const term=studentSearch.trim().toLocaleLowerCase('fr'); return students.filter((student) => !term || [student.name, student.firstName, student.lastName, student.matricule].some((value) => String(value || '').toLocaleLowerCase('fr').includes(term))); }, [students, studentSearch]);
-  const attendanceCounts = useMemo(() => ({ present:students.filter(student=>(records[student.id]||'PRESENT')==='PRESENT').length, absent:students.filter(student=>records[student.id]==='ABSENT').length, late:students.filter(student=>records[student.id]==='LATE').length, excused:students.filter(student=>records[student.id]==='EXCUSED').length }), [students, records]);
+  const attendanceCounts = useMemo(() => ({
+    present: students.filter(student => records[student.id] === 'PRESENT').length,
+    absent: students.filter(student => records[student.id] === 'ABSENT').length,
+    late: students.filter(student => records[student.id] === 'LATE').length,
+    excused: students.filter(student => records[student.id] === 'EXCUSED').length,
+    unrecorded: students.filter(student => !records[student.id] || records[student.id] === 'UNRECORDED').length,
+  }), [students, records]);
 
   const handleStatusChange = (studentId: string, status: string) => {
     if (!canTakeAttendance) return;
@@ -191,7 +197,7 @@ export const AttendanceManager: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {canTakeAttendance && (
+      {canReadAttendance && (
         <div className="max-w-md space-y-1">
           <label htmlFor="attendance-subject" className="text-xs font-semibold text-[#344054]">Matière / séance</label>
           <select id="attendance-subject" value={selectedSubjectId} onChange={(e) => setSelectedSubjectId(e.target.value)} className="w-full rounded-lg border border-[#D0D5DD] bg-white px-3 py-2 text-sm" required disabled={!eligibleOptions.length}>
@@ -214,8 +220,8 @@ export const AttendanceManager: React.FC = () => {
         </button>}
       </header>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {[{label:"Présents",value:attendanceCounts.present},{label:"Absents",value:attendanceCounts.absent},{label:"En retard",value:attendanceCounts.late},{label:"Justifiés",value:attendanceCounts.excused}].map(item=><div key={item.label} className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-[11px] font-semibold text-[#69736D]">{item.label}</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#14251C]">{item.value}</p></div>)}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+        {[{label:"Présents",value:attendanceCounts.present},{label:"Absents",value:attendanceCounts.absent},{label:"En retard",value:attendanceCounts.late},{label:"Justifiés",value:attendanceCounts.excused},{label:"Non renseignés",value:attendanceCounts.unrecorded}].map(item=><div key={item.label} className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-[11px] font-semibold text-[#69736D]">{item.label}</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#14251C]">{item.value}</p></div>)}
       </div>
 
       <div className="grid grid-cols-1 gap-3 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:grid-cols-2 lg:grid-cols-4">
