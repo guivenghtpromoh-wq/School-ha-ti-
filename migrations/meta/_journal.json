@@ -92,6 +92,13 @@
       "when": 1798070000000,
       "tag": "0037_class_subjects",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798156800000,
+      "tag": "0079_attendance_timetable_slot",
+      "breakpoints": true
     }
   ]
 }
