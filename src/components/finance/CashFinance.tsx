@@ -12,7 +12,7 @@ export const CashFinance: React.FC = () => {
   const [permissions, setPermissions] = useState<string[]>([]);
   const financeStaff = user?.role === 'DIRECTION' || user?.role === 'COMPTABILITE';
   const canManageCash = financeStaff && ['finance.cash.manage', 'finance.cash.read', 'finance.invoices.read', 'finance.payments.manage'].every((permission) => permissions.includes(permission));
-  const canManageInstallments = financeStaff && permissions.includes('finance.invoices.manage');
+  const canManageInstallments = financeStaff && permissions.includes('finance.invoices.manage') && permissions.includes('finance.invoices.read');
   const isFinanceStaffView = financeStaff && permissions.some((permission) => permission.startsWith('finance.'));
   const isDirectorFinanceView = user?.role === 'DIRECTION' && isFinanceStaffView;
   const [invoices, setInvoices] = useState<any[]>([]);
