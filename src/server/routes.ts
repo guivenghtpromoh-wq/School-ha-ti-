@@ -4068,9 +4068,15 @@ apiRouter.post('/attendance', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR
       }
 
       if (subjectId) {
+        const [configuredSubject] = await db.select({ id: classSubjects.id }).from(classSubjects)
+          .where(and(
+            eq(classSubjects.organizationId, orgId),
+            eq(classSubjects.classId, classId),
+            eq(classSubjects.subjectId, subjectId),
+          )).limit(1);
         const isSubjectAssigned = await requireTeacherSubjectAccess(req.user!, classId, subjectId);
-        if (!isSubjectAssigned) {
-          return res.status(403).json({ error: 'Accès refusé : vous n’êtes pas assigné à cette matière pour cette classe.' });
+        if (!configuredSubject || !isSubjectAssigned) {
+          return res.status(403).json({ error: 'Accès refusé : cette matière n’est pas configurée ou ne vous est pas affectée dans cette classe.' });
         }
       }
 
@@ -4087,18 +4093,37 @@ apiRouter.post('/attendance', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR
       if (!selectedTeacher) {
         return res.status(404).json({ error: 'Enseignant introuvable dans votre établissement.' });
       }
-      const assignmentConditions = [
-        eq(teacherAssignments.organizationId, orgId),
-        eq(teacherAssignments.teacherId, selectedTeacher.id),
-        eq(teacherAssignments.classId, classId),
-      ];
-      if (subjectId) assignmentConditions.push(eq(teacherAssignments.subjectId, subjectId));
-      const [teacherAssignment] = await db.select({ id: teacherAssignments.id })
-        .from(teacherAssignments)
-        .where(and(...assignmentConditions))
-        .limit(1);
-      if (!teacherAssignment) {
-        return res.status(400).json({ error: 'Cet enseignant n’est pas affecté à cette classe et à cette matière.' });
+      if (subjectId) {
+        const [configuredSubject] = await db.select({ id: classSubjects.id }).from(classSubjects)
+          .where(and(
+            eq(classSubjects.organizationId, orgId),
+            eq(classSubjects.classId, classId),
+            eq(classSubjects.subjectId, subjectId),
+          )).limit(1);
+        const [responsibleAssignment] = await db.select({ teacherId: teacherAssignments.teacherId })
+          .from(teacherAssignments)
+          .where(and(
+            eq(teacherAssignments.organizationId, orgId),
+            eq(teacherAssignments.classId, classId),
+            eq(teacherAssignments.subjectId, subjectId),
+          ))
+          .orderBy(desc(teacherAssignments.createdAt))
+          .limit(1);
+        if (!configuredSubject || responsibleAssignment?.teacherId !== selectedTeacher.id) {
+          return res.status(400).json({ error: 'Cet enseignant n’est pas le professeur responsable de cette matière dans cette classe.' });
+        }
+      } else {
+        const [teacherAssignment] = await db.select({ id: teacherAssignments.id })
+          .from(teacherAssignments)
+          .where(and(
+            eq(teacherAssignments.organizationId, orgId),
+            eq(teacherAssignments.teacherId, selectedTeacher.id),
+            eq(teacherAssignments.classId, classId),
+          ))
+          .limit(1);
+        if (!teacherAssignment) {
+          return res.status(400).json({ error: 'Cet enseignant n’est pas affecté à cette classe.' });
+        }
       }
       teacherId = selectedTeacher.id;
     }
