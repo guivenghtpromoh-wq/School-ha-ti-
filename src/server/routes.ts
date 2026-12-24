@@ -4009,14 +4009,15 @@ apiRouter.get('/attendance/records', requireAuth, requireRole(['DIRECTION', 'PRO
       if (!configuredSubject) return res.status(404).json({ error: 'Cette matière n’est pas configurée pour cette classe.' });
       if (teacher && !(await requireTeacherSubjectAccess(req.user!, classId, requestedSubjectId))) return res.status(403).json({ error: 'Accès refusé : vous n’êtes pas responsable de cette matière.' });
     }
-    const requestedTimetableId = typeof req.query.timetableId === 'string' ? req.query.timetableId.trim() : '';
+    const hasTimetableFilter = typeof req.query.timetableId === 'string';
+    const requestedTimetableId = hasTimetableFilter ? String(req.query.timetableId).trim() : '';
     const recordConditions: any[] = [
       eq(attendanceSessions.organizationId, orgId),
       eq(attendanceSessions.classId, classId),
       eq(attendanceSessions.date, date),
       requestedSubjectId ? eq(attendanceSessions.subjectId, requestedSubjectId) : isNull(attendanceSessions.subjectId),
     ];
-    if (requestedTimetableId) recordConditions.push(eq(attendanceSessions.timetableId, requestedTimetableId));
+    if (hasTimetableFilter) recordConditions.push(requestedTimetableId ? eq(attendanceSessions.timetableId, requestedTimetableId) : isNull(attendanceSessions.timetableId));
     if (teacher) recordConditions.push(eq(attendanceSessions.teacherId, teacher.id));
     const rows = await db.select({
       studentId: attendanceRecords.studentId,
