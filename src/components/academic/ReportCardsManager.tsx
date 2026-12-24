@@ -138,6 +138,22 @@ export const ReportCardsManager: React.FC = () => {
   const bestAverage = bulletins.length ? Math.max(...bulletins.map(item => Number(item.average || 0))) : null;
   const selectedClass = classes.find(item => item.id === selectedClassId);
   const selectedTerm = terms.find(item => item.id === selectedTermId);
+  const subjectResults = reportCardDetails ? Object.values(reportCardDetails.evaluations.reduce((groups, evaluation) => {
+    const key = evaluation.subjectName;
+    const group = groups[key] || { subjectName: key, evaluations: [] as typeof reportCardDetails.evaluations, weightedTotal: 0, totalWeight: 0, hasMissing: false };
+    group.evaluations.push(evaluation);
+    const score = evaluation.score === null ? null : Number(evaluation.score);
+    const max = Number(evaluation.maxScore);
+    const weight = Number(evaluation.weight);
+    if (score === null || !Number.isFinite(score) || !Number.isFinite(max) || max <= 0 || !Number.isFinite(weight) || weight <= 0) {
+      group.hasMissing = true;
+    } else {
+      group.weightedTotal += (score / max) * 100 * weight;
+      group.totalWeight += weight;
+    }
+    groups[key] = group;
+    return groups;
+  }, {} as Record<string, { subjectName: string; evaluations: ReportCardDetails['evaluations']; weightedTotal: number; totalWeight: number; hasMissing: boolean }>)) : [];
 
   return (
     <section className="space-y-6">
@@ -227,18 +243,17 @@ export const ReportCardsManager: React.FC = () => {
                 </section>
                 <section className="mt-6">
                   <h3 className="mb-2 text-sm font-bold uppercase tracking-wide">Résultats par matière</h3>
-                  {reportCardDetails.evaluations.length === 0 ? <p className="rounded border border-dashed border-[#CBD5CE] p-4 text-xs text-[#69736D]">Aucune évaluation publiée pour cette période.</p> : (
+                  {subjectResults.length === 0 ? <p className="rounded border border-dashed border-[#CBD5CE] p-4 text-xs text-[#69736D]">Aucune évaluation publiée pour cette période.</p> : (
                     <div className="overflow-hidden border border-[#DCE4DE]">
                       <table className="w-full border-collapse text-left text-xs">
-                        <thead className="bg-[#F0F4F1]"><tr><th className="p-2">Matière / Évaluation</th><th className="p-2 text-right">Note</th><th className="p-2 text-right">Coef.</th><th className="p-2">Appréciation</th></tr></thead>
-                        <tbody>{reportCardDetails.evaluations.map((evaluation, index) => {
-                          const score = evaluation.score === null ? null : Number(evaluation.score);
-                          const max = Number(evaluation.maxScore);
-                          return <tr key={evaluation.id} className={index % 2 ? 'bg-[#FAFBFA]' : ''}>
-                            <td className="border-t border-[#E5EAE6] p-2"><strong>{evaluation.subjectName}</strong><span className="mt-0.5 block text-[10px] text-[#69736D]">{evaluation.title}</span></td>
-                            <td className="border-t border-[#E5EAE6] p-2 text-right font-semibold">{score === null ? '—' : `${score.toFixed(2)} / ${max.toFixed(2)}`}</td>
-                            <td className="border-t border-[#E5EAE6] p-2 text-right">{Number(evaluation.weight).toFixed(2)}</td>
-                            <td className="border-t border-[#E5EAE6] p-2">{score === null ? 'Non évalué' : gradeAppreciation(score, max)}</td>
+                        <thead className="bg-[#F0F4F1]"><tr><th className="p-2">Matière</th><th className="p-2 text-right">Moyenne /100</th><th className="p-2 text-right">Coef.</th><th className="p-2">Appréciation</th></tr></thead>
+                        <tbody>{subjectResults.map((subject, index) => {
+                          const average = !subject.hasMissing && subject.totalWeight > 0 ? subject.weightedTotal / subject.totalWeight : null;
+                          return <tr key={subject.subjectName} className={index % 2 ? 'bg-[#FAFBFA]' : ''}>
+                            <td className="border-t border-[#E5EAE6] p-2"><strong>{subject.subjectName}</strong><span className="mt-0.5 block text-[10px] text-[#69736D]">{subject.evaluations.map(evaluation => evaluation.title).join(' · ')}</span></td>
+                            <td className="border-t border-[#E5EAE6] p-2 text-right font-semibold">{average === null ? '—' : average.toFixed(2)}</td>
+                            <td className="border-t border-[#E5EAE6] p-2 text-right">{subject.totalWeight.toFixed(2)}</td>
+                            <td className="border-t border-[#E5EAE6] p-2">{average === null ? 'Non évalué' : gradeAppreciation(average, 100)}</td>
                           </tr>;
                         })}</tbody>
                       </table>
