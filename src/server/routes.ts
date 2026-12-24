@@ -5582,14 +5582,21 @@ const handleGetReportCards = async (req: AuthenticatedRequest, res: Response) =>
       rpcConditions.push(inArray(reportCards.classId, assignedClassIds));
     } else if (userRole === 'ELEVE') {
       const student = await getStudentForUser(req.user!.id, orgId);
-      if (!student) return res.json([]);
+      if (!student || student.status !== 'ENROLLED') return res.json([]);
       rpcConditions.push(eq(reportCards.studentId, student.id));
       paymentGateStudentIds = [student.id];
     } else if (userRole === 'PARENT') {
       const childrenIds = await getGuardianChildrenIds(req.user!.id, orgId);
       if (childrenIds.length === 0) return res.json([]);
-      paymentGateStudentIds = childrenIds;
-      rpcConditions.push(inArray(reportCards.studentId, childrenIds));
+      const enrolledChildren = await db.select({ id: students.id }).from(students).where(and(
+        inArray(students.id, childrenIds),
+        eq(students.organizationId, orgId),
+        eq(students.status, 'ENROLLED'),
+      ));
+      const enrolledChildIds = enrolledChildren.map((child) => child.id);
+      if (enrolledChildIds.length === 0) return res.json([]);
+      paymentGateStudentIds = enrolledChildIds;
+      rpcConditions.push(inArray(reportCards.studentId, enrolledChildIds));
     } else {
       return res.status(403).json({ error: 'Accès non autorisé.' });
     }
@@ -5671,6 +5678,7 @@ apiRouter.get('/report-cards/:id/details', requireAuth, requireDirectionPersonne
       status: reportCards.status, generatedAt: reportCards.generatedAt,
       studentFirstName: students.firstName, studentLastName: students.lastName,
       studentMatricule: students.matricule, birthDate: students.birthDate,
+      studentStatus: students.status,
       studentAvatarUrl: users.avatarUrl, className: classes.name,
       termName: terms.name, termNumber: terms.termNumber, academicYearId: terms.academicYearId, academicYearName: academicYears.name,
       organizationName: organizations.name, organizationAddress: organizations.address,
@@ -5691,10 +5699,14 @@ apiRouter.get('/report-cards/:id/details', requireAuth, requireDirectionPersonne
       if (!assignedClassIds.includes(card.classId)) return res.status(403).json({ error: 'Accès non autorisé à ce bulletin.' });
     } else if (role === 'ELEVE') {
       const student = await getStudentForUser(req.user!.id, orgId);
-      if (!student || student.id !== card.studentId) return res.status(403).json({ error: 'Accès non autorisé à ce bulletin.' });
+      if (!student || student.status !== 'ENROLLED' || student.id !== card.studentId || card.studentStatus !== 'ENROLLED') {
+        return res.status(403).json({ error: 'Accès non autorisé à ce bulletin.' });
+      }
     } else if (role === 'PARENT') {
       const childrenIds = await getGuardianChildrenIds(req.user!.id, orgId);
-      if (!childrenIds.includes(card.studentId)) return res.status(403).json({ error: 'Accès non autorisé à ce bulletin.' });
+      if (!childrenIds.includes(card.studentId) || card.studentStatus !== 'ENROLLED') {
+        return res.status(403).json({ error: 'Accès non autorisé à ce bulletin.' });
+      }
     } else if (role !== 'DIRECTION') {
       return res.status(403).json({ error: 'Accès non autorisé à ce bulletin.' });
     }
