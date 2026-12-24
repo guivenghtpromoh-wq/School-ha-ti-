@@ -347,7 +347,7 @@ export async function authorizeMessageRelay(
 /**
  * Get all class IDs assigned to a teacher
  */
-export async function getTeacherAssignedClassIds(userId: string, orgId: string): Promise<string[]> {
+export async function getTeacherCurrentAssignments(userId: string, orgId: string): Promise<Array<{ classId: string; subjectId: string }>> {
   const teacher = await getTeacherForUser(userId, orgId);
   if (!teacher) return [];
 
@@ -377,11 +377,17 @@ export async function getTeacherAssignedClassIds(userId: string, orgId: string):
     const key = `${assignment.classId}:${assignment.subjectId}`;
     if (!latestByClassSubject.has(key)) latestByClassSubject.set(key, assignment);
   }
-  return Array.from(new Set(
-    [...latestByClassSubject.values()]
-      .filter(assignment => assignment.teacherId === teacher.id)
-      .map(assignment => assignment.classId)
-  ));
+  return [...latestByClassSubject.values()]
+    .filter(assignment => assignment.teacherId === teacher.id)
+    .map(({ classId, subjectId }) => ({ classId, subjectId }));
+}
+
+export async function getTeacherAssignedClassIds(userId: string, orgId: string): Promise<string[]> {
+  return Array.from(new Set((await getTeacherCurrentAssignments(userId, orgId)).map(assignment => assignment.classId)));
+}
+
+export async function getTeacherAssignedSubjectIds(userId: string, orgId: string): Promise<string[]> {
+  return Array.from(new Set((await getTeacherCurrentAssignments(userId, orgId)).map(assignment => assignment.subjectId)));
 }
 
 /**
