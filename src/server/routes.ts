@@ -5826,7 +5826,8 @@ apiRouter.get('/report-cards/:id/avatar', requireAuth, requireDirectionPersonnel
   try {
     const orgId = req.user!.organizationId;
     const [row] = await db.select({
-      studentId: reportCards.studentId, classId: reportCards.classId, status: reportCards.status, avatarUrl: users.avatarUrl,
+      studentId: reportCards.studentId, classId: reportCards.classId, status: reportCards.status,
+      studentStatus: students.status, avatarUrl: users.avatarUrl,
     }).from(reportCards)
       .innerJoin(students, and(eq(students.id, reportCards.studentId), eq(students.organizationId, orgId)))
       .leftJoin(users, and(eq(users.id, students.userId), eq(users.organizationId, orgId)))
@@ -5840,10 +5841,10 @@ apiRouter.get('/report-cards/:id/avatar', requireAuth, requireDirectionPersonnel
       allowed = assignedClassIds.includes(row.classId);
     } else if (role === 'ELEVE') {
       const student = await getStudentForUser(req.user!.id, orgId);
-      allowed = Boolean(student && student.id === row.studentId);
+      allowed = Boolean(student && student.status === 'ENROLLED' && student.id === row.studentId && row.studentStatus === 'ENROLLED');
     } else if (role === 'PARENT') {
       const childrenIds = await getGuardianChildrenIds(req.user!.id, orgId);
-      allowed = childrenIds.includes(row.studentId);
+      allowed = childrenIds.includes(row.studentId) && row.studentStatus === 'ENROLLED';
     }
     if (!allowed) return res.status(403).end();
     if (!row.avatarUrl) return res.status(404).end();
