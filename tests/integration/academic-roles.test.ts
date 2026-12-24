@@ -184,6 +184,18 @@ describe('Academic role access with isolated school records', () => {
     expect(sessions.status).toBe(403);
   });
 
+  it('students and parents cannot browse whole-class attendance session history', async () => {
+    const studentSessions = await request(app)
+      .get('/api/attendance')
+      .set('Authorization', `Bearer ${studentToken}`);
+    expect(studentSessions.status).toBe(403);
+
+    const parentSessions = await request(app)
+      .get('/api/attendance')
+      .set('Authorization', `Bearer ${parentToken}`);
+    expect(parentSessions.status).toBe(403);
+  });
+
   it('student can see only their own published grades and attendance', async () => {
     const results = await request(app)
       .get('/api/grades/my-results')
