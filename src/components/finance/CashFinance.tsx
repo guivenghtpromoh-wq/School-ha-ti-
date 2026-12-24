@@ -67,40 +67,58 @@ export const CashFinance: React.FC = () => {
   const loadData = async () => {
     setLoading(true);
     try {
-      // Do not turn authorization or network failures into apparently empty financial records.
-      // Keep the last successfully loaded state and surface the error through the shared handler.
-      const [invRes, recRes, registerRows, sessionRows, paymentData, refundData] = await Promise.all([
-        apiFetch<any[]>('/finance/invoices'),
-        apiFetch<any[]>('/finance/receipts'),
-        apiFetch<any[]>('/finance/registers'),
-        apiFetch<any[]>('/finance/sessions'),
-        canManageCash ? apiFetch<any[]>('/finance/payments') : Promise.resolve([]),
-        canManageCash ? apiFetch<any[]>('/finance/refunds') : Promise.resolve([]),
+      const canReadInvoices = permissions.includes('finance.invoices.read');
+      const canReadCash = permissions.includes('finance.cash.read');
+      const results = await Promise.allSettled([
+        canReadInvoices ? apiFetch<any[]>('/finance/invoices') : Promise.resolve([]),
+        canReadCash ? apiFetch<any[]>('/finance/receipts') : Promise.resolve([]),
+        canReadCash ? apiFetch<any[]>('/finance/registers') : Promise.resolve([]),
+        canReadCash ? apiFetch<any[]>('/finance/sessions') : Promise.resolve([]),
+        canReadCash ? apiFetch<any[]>('/finance/payments') : Promise.resolve([]),
+        canReadCash ? apiFetch<any[]>('/finance/refunds') : Promise.resolve([]),
       ]);
+      const failures: string[] = [];
+      const readResult = <T,>(index: number, fallback: T): T => {
+        const result = results[index];
+        if (result.status === 'fulfilled') return result.value as T;
+        failures.push(result.reason?.message || 'Une partie des données financières n’a pas pu être chargée.');
+        return fallback;
+      };
+      const invRes = readResult<any[]>(0, []);
+      const recRes = readResult<any[]>(1, []);
+      const registerRows = readResult<any[]>(2, []);
+      const sessionRows = readResult<any[]>(3, []);
+      const paymentData = readResult<any[]>(4, []);
+      const refundData = readResult<any[]>(5, []);
       setInvoices(invRes || []);
       setReceipts(recRes || []);
       setPaymentRows(Array.isArray(paymentData) ? paymentData : []);
       setRefundRows(Array.isArray(refundData) ? refundData : []);
       setCashRegisters(Array.isArray(registerRows) ? registerRows : []);
       setCashSessions(Array.isArray(sessionRows) ? sessionRows : []);
+      if (failures.length) showToast(failures.join(' '), 'error');
       const openRows = (Array.isArray(sessionRows) ? sessionRows : []).filter((session: any) => session.status === 'OPEN');
       setSelectedCashSessionId((current) => openRows.some((session: any) => session.id === current) ? current : (openRows[0]?.id || ''));
       setOpeningRegisterId((current) => current || (Array.isArray(registerRows) ? registerRows.find((register: any) => !register.isOpen)?.id : '') || '');
       if (isDirectorFinanceView && permissions.includes('finance.invoices.read')) {
-        const [feeRows, context] = await Promise.all([
+        const [feeResult, contextResult] = await Promise.allSettled([
           apiFetch<any[]>('/finance/installments'),
           apiFetch<{ academicYears?: any[]; enrolledStudentsCount?: number; currency?: string }>('/finance/installment-context'),
         ]);
-        const yearRows = Array.isArray(context.academicYears) ? context.academicYears : [];
-        setInstallments(feeRows || []);
-        setAcademicYears(yearRows);
-        setEnrolledStudentsCount(Number(context.enrolledStudentsCount || 0));
-        const current = yearRows.find((year: any) => year.isCurrent) || yearRows[0];
-        if (current) setInstallmentForm((previous) => ({
-          ...previous,
-          academicYearId: previous.academicYearId || current.id,
-          currency: previous.name || previous.amount || previous.dueDate ? previous.currency : (context.currency === 'USD' ? 'USD' : 'HTG'),
-        }));
+        if (feeResult.status === 'fulfilled') setInstallments(feeResult.value || []);
+        else showToast(feeResult.reason?.message || 'Impossible de charger les versements.', 'error');
+        if (contextResult.status === 'fulfilled') {
+          const context = contextResult.value;
+          const yearRows = Array.isArray(context.academicYears) ? context.academicYears : [];
+          setAcademicYears(yearRows);
+          setEnrolledStudentsCount(Number(context.enrolledStudentsCount || 0));
+          const current = yearRows.find((year: any) => year.isCurrent) || yearRows[0];
+          if (current) setInstallmentForm((previous) => ({
+            ...previous,
+            academicYearId: previous.academicYearId || current.id,
+            currency: previous.name || previous.amount || previous.dueDate ? previous.currency : (context.currency === 'USD' ? 'USD' : 'HTG'),
+          }));
+        } else showToast(contextResult.reason?.message || 'Impossible de charger le contexte des versements.', 'error');
       }
     } catch (err: any) {
       showToast(err.message || 'Erreur lors du chargement des données financières.', 'error');
