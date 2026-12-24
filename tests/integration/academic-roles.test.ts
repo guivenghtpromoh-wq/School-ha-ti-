@@ -430,6 +430,14 @@ describe('Academic role access with isolated school records', () => {
       .send({ gradesList: [{ studentId: ids.studentA, score: 21 }] });
     expect(outOfRangeGrade.status).toBe(400);
 
+    await db.update(students).set({ status: 'WITHDRAWN' }).where(eq(students.id, ids.outsiderStudent));
+    const withdrawnStudentGrade = await request(app)
+      .post(`/api/assessments/${ids.draftAssessment}/grades`)
+      .set('Authorization', `Bearer ${teacherToken}`)
+      .send({ gradesList: [{ studentId: ids.outsiderStudent, score: 10 }] });
+    expect(withdrawnStudentGrade.status).toBe(400);
+    await db.update(students).set({ status: 'ENROLLED' }).where(eq(students.id, ids.outsiderStudent));
+
     const savedGrades = await request(app)
       .post(`/api/assessments/${ids.draftAssessment}/grades`)
       .set('Authorization', `Bearer ${teacherToken}`)
