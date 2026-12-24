@@ -67,13 +67,15 @@ export const CashFinance: React.FC = () => {
   const loadData = async () => {
     setLoading(true);
     try {
+      // Do not turn authorization or network failures into apparently empty financial records.
+      // Keep the last successfully loaded state and surface the error through the shared handler.
       const [invRes, recRes, registerRows, sessionRows, paymentData, refundData] = await Promise.all([
-        apiFetch<any[]>('/finance/invoices').catch(() => []),
-        apiFetch<any[]>('/finance/receipts').catch(() => []),
-        apiFetch<any[]>('/finance/registers').catch(() => []),
-        apiFetch<any[]>('/finance/sessions').catch(() => []),
-        canManageCash ? apiFetch<any[]>('/finance/payments').catch(() => []) : Promise.resolve([]),
-        canManageCash ? apiFetch<any[]>('/finance/refunds').catch(() => []) : Promise.resolve([]),
+        apiFetch<any[]>('/finance/invoices'),
+        apiFetch<any[]>('/finance/receipts'),
+        apiFetch<any[]>('/finance/registers'),
+        apiFetch<any[]>('/finance/sessions'),
+        canManageCash ? apiFetch<any[]>('/finance/payments') : Promise.resolve([]),
+        canManageCash ? apiFetch<any[]>('/finance/refunds') : Promise.resolve([]),
       ]);
       setInvoices(invRes || []);
       setReceipts(recRes || []);
@@ -86,8 +88,8 @@ export const CashFinance: React.FC = () => {
       setOpeningRegisterId((current) => current || (Array.isArray(registerRows) ? registerRows.find((register: any) => !register.isOpen)?.id : '') || '');
       if (isDirectorFinanceView && permissions.includes('finance.invoices.read')) {
         const [feeRows, context] = await Promise.all([
-          apiFetch<any[]>('/finance/installments').catch(() => []),
-          apiFetch<{ academicYears?: any[]; enrolledStudentsCount?: number; currency?: string }>('/finance/installment-context').catch(() => ({ academicYears: [], enrolledStudentsCount: 0, currency: 'HTG' })),
+          apiFetch<any[]>('/finance/installments'),
+          apiFetch<{ academicYears?: any[]; enrolledStudentsCount?: number; currency?: string }>('/finance/installment-context'),
         ]);
         const yearRows = Array.isArray(context.academicYears) ? context.academicYears : [];
         setInstallments(feeRows || []);
