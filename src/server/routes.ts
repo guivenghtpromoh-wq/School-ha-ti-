@@ -2584,6 +2584,7 @@ apiRouter.get('/students/at-risk', requireAuth, requireRole(['DIRECTION']), requ
 // N02 — individual support plans. All plan content and review notes are private to direction staff.
 const supportPlanText = z.string().trim().min(1).max(3000);
 const supportPlanDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional();
+const supportPlanRequiredDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
 apiRouter.get('/students/support-responsibles', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('student.support.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
@@ -2626,8 +2627,8 @@ apiRouter.post('/students/:studentId/support-plans', requireAuth, requireRole(['
       title: supportPlanText,
       context: z.string().max(8000).optional().default(''),
       responsibleUserId: z.string().min(1).max(128),
-      startDate: supportPlanDate,
-      targetDate: supportPlanDate,
+      startDate: supportPlanRequiredDate,
+      targetDate: supportPlanRequiredDate,
     }).strict().safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: 'Informations du plan invalides.', details: parsed.error.flatten() });
     const [student] = await db.select({ id: students.id }).from(students)
@@ -2715,7 +2716,7 @@ apiRouter.patch('/students/support-plans/:planId', requireAuth, requireRole(['DI
 apiRouter.post('/students/support-plans/:planId/goals', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('student.support.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
-    const parsed = z.object({ title: supportPlanText, description: z.string().max(3000).optional().default(''), successCriteria: z.string().max(3000).optional().default(''), targetDate: supportPlanDate }).strict().safeParse(req.body);
+    const parsed = z.object({ title: supportPlanText, description: z.string().max(3000).optional().default(''), successCriteria: z.string().max(3000).optional().default(''), targetDate: supportPlanRequiredDate }).strict().safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: 'Objectif invalide.', details: parsed.error.flatten() });
     const [plan] = await db.select({ id: studentSupportPlans.id, status: studentSupportPlans.status, startDate: studentSupportPlans.startDate, targetDate: studentSupportPlans.targetDate }).from(studentSupportPlans).where(and(eq(studentSupportPlans.id, req.params.planId), eq(studentSupportPlans.organizationId, orgId))).limit(1);
     if (!plan) return res.status(404).json({ error: 'Plan introuvable.' });
@@ -2732,7 +2733,7 @@ apiRouter.post('/students/support-plans/:planId/goals', requireAuth, requireRole
 apiRouter.post('/students/support-plans/:planId/actions', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('student.support.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
-    const parsed = z.object({ title: supportPlanText, description: z.string().max(3000).optional().default(''), goalId: z.string().min(1).max(128).nullable().optional(), responsibleUserId: z.string().min(1).max(128), dueDate: supportPlanDate }).strict().safeParse(req.body);
+    const parsed = z.object({ title: supportPlanText, description: z.string().max(3000).optional().default(''), goalId: z.string().min(1).max(128).nullable().optional(), responsibleUserId: z.string().min(1).max(128), dueDate: supportPlanRequiredDate }).strict().safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: 'Action invalide.', details: parsed.error.flatten() });
     const [plan] = await db.select({ id: studentSupportPlans.id, status: studentSupportPlans.status, startDate: studentSupportPlans.startDate, targetDate: studentSupportPlans.targetDate }).from(studentSupportPlans).where(and(eq(studentSupportPlans.id, req.params.planId), eq(studentSupportPlans.organizationId, orgId))).limit(1);
     if (!plan) return res.status(404).json({ error: 'Plan introuvable.' });
