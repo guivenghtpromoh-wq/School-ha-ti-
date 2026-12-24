@@ -222,6 +222,12 @@ describe('Academic role access with isolated school records', () => {
   });
 
   it('direction can create complete student support plans, goals and dated actions', async () => {
+    const missingPlanDates = await request(app)
+      .post(`/api/students/${ids.studentA}/support-plans`)
+      .set('Authorization', `Bearer ${directionToken}`)
+      .send({ title: 'Plan sans dates', responsibleUserId: ids.direction });
+    expect(missingPlanDates.status).toBe(400);
+
     const createdPlan = await request(app)
       .post(`/api/students/${ids.studentA}/support-plans`)
       .set('Authorization', `Bearer ${directionToken}`)
