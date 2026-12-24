@@ -5142,6 +5142,7 @@ apiRouter.get('/report-cards/:id/details', requireAuth, requireDirectionPersonne
       id: assessments.id, title: assessments.title, date: assessments.date,
       maxScore: assessments.maxScore, weight: assessments.weight,
       score: grades.score, comment: grades.comment, subjectName: subjects.name,
+      subjectCoefficient: subjects.coefficient,
     }).from(assessments)
       .innerJoin(subjects, and(eq(subjects.id, assessments.subjectId), eq(subjects.organizationId, orgId)))
       .leftJoin(grades, and(eq(grades.assessmentId, assessments.id), eq(grades.studentId, card.studentId)))
