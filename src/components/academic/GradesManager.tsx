@@ -51,21 +51,42 @@ export const GradesManager: React.FC = () => {
     let active = true;
     Promise.all([
       apiFetch<any[]>('/classes'),
-      apiFetch<any[]>('/subjects'),
       apiFetch<Term[]>('/terms'),
-    ]).then(([classRows, subjectRows, termRows]) => {
+    ]).then(([classRows, termRows]) => {
       if (!active) return;
       setClasses(classRows || []);
-      setSubjects(subjectRows || []);
       setTerms(termRows || []);
       setSelectedClassId(classRows?.[0]?.id || '');
-      setSelectedSubjectId(subjectRows?.[0]?.id || '');
+      setSelectedSubjectId('');
       setSelectedTermId(termRows?.[0]?.id || '');
     }).catch((error: any) => {
       if (active) showToast(error.message || 'Impossible de charger les données académiques.', 'error');
     });
     return () => { active = false; };
   }, [showToast]);
+
+  useEffect(() => {
+    let active = true;
+    setSubjects([]);
+    setSelectedSubjectId('');
+    async function loadClassSubjects() {
+      if (!selectedClassId) return;
+      try {
+        const rows = await apiFetch<any[]>(`/academic/eligible-subjects?classId=${encodeURIComponent(selectedClassId)}`);
+        if (!active) return;
+        const available = Array.isArray(rows) ? rows : [];
+        setSubjects(available);
+        setSelectedSubjectId(current => available.some(item => item.id === current) ? current : (available[0]?.id || ''));
+      } catch (error: any) {
+        if (active) {
+          setSubjects([]);
+          showToast(error.message || 'Impossible de charger les matières de cette classe.', 'error');
+        }
+      }
+    }
+    loadClassSubjects();
+    return () => { active = false; };
+  }, [selectedClassId, showToast]);
 
   useEffect(() => {
     let active = true;
@@ -328,7 +349,8 @@ export const GradesManager: React.FC = () => {
           </select>
         </label>
         <label className="text-xs font-semibold text-[#46534B]">Matière
-          <select value={selectedSubjectId} onChange={event => setSelectedSubjectId(event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm">
+          <select value={selectedSubjectId} onChange={event => setSelectedSubjectId(event.target.value)} disabled={!subjects.length} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm disabled:bg-[#F5F7F5]">
+            {!subjects.length && <option value="">Aucune matière affectée à cette classe</option>}
             {subjects.map(item => <option key={item.id} value={item.id}>{item.name} ({item.code})</option>)}
           </select>
         </label>
