@@ -4017,6 +4017,33 @@ apiRouter.get('/attendance/records', requireAuth, requireRole(['DIRECTION', 'PRO
   }
 });
 
+// Direction can select only teachers assigned to the selected class for a general attendance register.
+apiRouter.get('/attendance/eligible-teachers', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('academic.attendance.take'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const classId = typeof req.query.classId === 'string' ? req.query.classId.trim() : '';
+    if (!classId) return res.status(400).json({ error: 'Classe requise.' });
+    const [classRow] = await db.select({ id: classes.id }).from(classes)
+      .where(and(eq(classes.id, classId), eq(classes.organizationId, orgId))).limit(1);
+    if (!classRow) return res.status(404).json({ error: 'Classe introuvable.' });
+
+    const rows = await db.select({
+      id: teachers.id,
+      fullName: sql<string>`COALESCE(NULLIF(${users.fullName}, ''), ${teachers.matricule})`,
+    }).from(teacherAssignments)
+      .innerJoin(teachers, and(eq(teachers.id, teacherAssignments.teacherId), eq(teachers.organizationId, orgId)))
+      .leftJoin(users, and(eq(users.id, teachers.userId), eq(users.organizationId, orgId)))
+      .where(and(
+        eq(teacherAssignments.organizationId, orgId),
+        eq(teacherAssignments.classId, classId),
+      ))
+      .orderBy(sql`COALESCE(NULLIF(${users.fullName}, ''), ${teachers.matricule})`);
+    return res.json([...new Map(rows.map(row => [row.id, row])).values()]);
+  } catch (err: any) {
+    return sendError(res, err, req, 'GET_ATTENDANCE_ELIGIBLE_TEACHERS');
+  }
+});
+
 // Record Attendance Session (Strict authorization, student integrity check, and atomic transaction)
 apiRouter.post('/attendance', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), requireDirectionOrTeacherPermission('academic.attendance.take'), async (req: AuthenticatedRequest, res: Response) => {
   try {
