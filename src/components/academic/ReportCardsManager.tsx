@@ -151,9 +151,6 @@ export const ReportCardsManager: React.FC = () => {
           {canGenerate && <button type="button" onClick={handleGenerateBulletins} disabled={generating || !selectedClassId || !selectedTermId} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-[#0B3D2E] disabled:opacity-50">
             <Calculator className="h-4 w-4" />{generating ? 'Calcul en cours…' : 'Calculer les bulletins'}
           </button>}
-          <button type="button" onClick={() => window.print()} disabled={bulletins.length === 0} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-white/40 px-4 py-2.5 text-sm font-semibold disabled:opacity-40">
-            <Printer className="h-4 w-4" />Imprimer
-          </button>
         </div>
       </header>
 
