@@ -3995,17 +3995,21 @@ apiRouter.get('/attendance/records', requireAuth, requireRole(['DIRECTION', 'PRO
       teacher = await getTeacherForUser(req.user!.id, orgId);
       if (!teacher) return res.json([]);
     }
+    const requestedSubjectId = typeof req.query.subjectId === 'string' ? req.query.subjectId.trim() : '';
+    if (requestedSubjectId) {
+      const [configuredSubject] = await db.select({ id: classSubjects.id }).from(classSubjects).where(and(
+        eq(classSubjects.organizationId, orgId), eq(classSubjects.classId, classId), eq(classSubjects.subjectId, requestedSubjectId),
+      )).limit(1);
+      if (!configuredSubject) return res.status(404).json({ error: 'Cette matière n’est pas configurée pour cette classe.' });
+      if (teacher && !(await requireTeacherSubjectAccess(req.user!, classId, requestedSubjectId))) return res.status(403).json({ error: 'Accès refusé : vous n’êtes pas responsable de cette matière.' });
+    }
     const recordConditions: any[] = [
       eq(attendanceSessions.organizationId, orgId),
       eq(attendanceSessions.classId, classId),
       eq(attendanceSessions.date, date),
-      isNull(attendanceSessions.subjectId),
+      requestedSubjectId ? eq(attendanceSessions.subjectId, requestedSubjectId) : isNull(attendanceSessions.subjectId),
     ];
-    if (teacher) {
-      // Only general (subject-less) registers are queried here; the teacher ID
-      // and class access check above define ownership for these records.
-      recordConditions.push(eq(attendanceSessions.teacherId, teacher.id));
-    }
+    if (teacher) recordConditions.push(eq(attendanceSessions.teacherId, teacher.id));
     const rows = await db.select({
       studentId: attendanceRecords.studentId,
       status: attendanceRecords.status,
@@ -4019,6 +4023,33 @@ apiRouter.get('/attendance/records', requireAuth, requireRole(['DIRECTION', 'PRO
   } catch (err: any) {
     return sendError(res, err, req, 'GET_ATTENDANCE_RECORDS');
   }
+});
+
+// Return current class-subject assignments for attendance, limited to the teacher's own subjects.
+apiRouter.get('/attendance/eligible-options', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), requireDirectionOrTeacherPermission('academic.attendance.take'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const classId = typeof req.query.classId === 'string' ? req.query.classId.trim() : '';
+    if (!classId) return res.status(400).json({ error: 'Classe requise.' });
+    const [classRow] = await db.select({ id: classes.id }).from(classes).where(and(eq(classes.id, classId), eq(classes.organizationId, orgId))).limit(1);
+    if (!classRow) return res.status(404).json({ error: 'Classe introuvable.' });
+    const rows = await db.select({
+      subjectId: subjects.id, subjectName: subjects.name, subjectCode: subjects.code,
+      teacherId: teachers.id,
+      teacherName: sql<string>`COALESCE(NULLIF(${users.fullName}, ''), ${teachers.matricule})`,
+      createdAt: teacherAssignments.createdAt,
+    }).from(teacherAssignments)
+      .innerJoin(classSubjects, and(eq(classSubjects.organizationId, teacherAssignments.organizationId), eq(classSubjects.classId, teacherAssignments.classId), eq(classSubjects.subjectId, teacherAssignments.subjectId)))
+      .innerJoin(subjects, and(eq(subjects.id, teacherAssignments.subjectId), eq(subjects.organizationId, orgId)))
+      .innerJoin(teachers, and(eq(teachers.id, teacherAssignments.teacherId), eq(teachers.organizationId, orgId)))
+      .leftJoin(users, and(eq(users.id, teachers.userId), eq(users.organizationId, orgId)))
+      .where(and(eq(teacherAssignments.organizationId, orgId), eq(teacherAssignments.classId, classId)))
+      .orderBy(subjects.name, desc(teacherAssignments.createdAt), desc(teacherAssignments.id));
+    const latestBySubject = new Map<string, typeof rows[number]>();
+    for (const row of rows) if (!latestBySubject.has(row.subjectId)) latestBySubject.set(row.subjectId, row);
+    const teacher = req.user!.role === 'PROFESSEUR' ? await getTeacherForUser(req.user!.id, orgId) : null;
+    return res.json([...latestBySubject.values()].filter(row => !teacher || row.teacherId === teacher.id).map(({ createdAt, ...row }) => row));
+  } catch (err: any) { return sendError(res, err, req, 'GET_ATTENDANCE_ELIGIBLE_OPTIONS'); }
 });
 
 // Direction can select only teachers assigned to the selected class for a general attendance register.
