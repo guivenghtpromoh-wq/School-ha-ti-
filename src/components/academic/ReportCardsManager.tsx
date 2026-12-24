@@ -141,7 +141,7 @@ export const ReportCardsManager: React.FC = () => {
   const selectedTerm = terms.find(item => item.id === selectedTermId);
   const subjectResults = reportCardDetails ? Object.values(reportCardDetails.evaluations.reduce((groups, evaluation) => {
     const key = evaluation.subjectName;
-    const group = groups[key] || { subjectName: key, evaluations: [] as typeof reportCardDetails.evaluations, weightedTotal: 0, totalWeight: 0, hasMissing: false };
+    const group = groups[key] || { subjectName: key, evaluations: [] as ReportCardDetails['evaluations'], weightedTotal: 0, totalWeight: 0, hasMissing: false };
     group.evaluations.push(evaluation);
     const score = evaluation.score === null ? null : Number(evaluation.score);
     const max = Number(evaluation.maxScore);
