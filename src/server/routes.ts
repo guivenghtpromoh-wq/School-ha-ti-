@@ -3952,8 +3952,10 @@ apiRouter.get('/attendance', requireAuth, async (req: AuthenticatedRequest, res:
         organizationId: attendanceSessions.organizationId,
         classId: attendanceSessions.classId,
         subjectId: attendanceSessions.subjectId,
+        timetableId: attendanceSessions.timetableId,
         teacherId: attendanceSessions.teacherId,
         date: attendanceSessions.date,
+        timetableId: attendanceSessions.timetableId,
         status: attendanceSessions.status,
         className: classes.name,
         subjectName: subjects.name,
@@ -4003,12 +4005,14 @@ apiRouter.get('/attendance/records', requireAuth, requireRole(['DIRECTION', 'PRO
       if (!configuredSubject) return res.status(404).json({ error: 'Cette matière n’est pas configurée pour cette classe.' });
       if (teacher && !(await requireTeacherSubjectAccess(req.user!, classId, requestedSubjectId))) return res.status(403).json({ error: 'Accès refusé : vous n’êtes pas responsable de cette matière.' });
     }
+    const requestedTimetableId = typeof req.query.timetableId === 'string' ? req.query.timetableId.trim() : '';
     const recordConditions: any[] = [
       eq(attendanceSessions.organizationId, orgId),
       eq(attendanceSessions.classId, classId),
       eq(attendanceSessions.date, date),
       requestedSubjectId ? eq(attendanceSessions.subjectId, requestedSubjectId) : isNull(attendanceSessions.subjectId),
     ];
+    if (requestedTimetableId) recordConditions.push(eq(attendanceSessions.timetableId, requestedTimetableId));
     if (teacher) recordConditions.push(eq(attendanceSessions.teacherId, teacher.id));
     const rows = await db.select({
       studentId: attendanceRecords.studentId,
@@ -4096,7 +4100,7 @@ apiRouter.post('/attendance', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR
     if (req.user!.role === 'DIRECTION' && !req.body?.teacherId) {
       return res.status(400).json({ error: 'Veuillez sélectionner l’enseignant responsable de cette séance.' });
     }
-    const { classId, teacherId: requestedTeacherId, subjectId, date, records } = attendanceSessionSchema.parse(req.body);
+    const { classId, teacherId: requestedTeacherId, subjectId, timetableId, date, records } = attendanceSessionSchema.parse(req.body);
     const orgId = req.user!.organizationId;
 
     // Verify class belongs to tenant
@@ -4105,6 +4109,16 @@ apiRouter.post('/attendance', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR
       return res.status(404).json({ error: 'Classe introuvable ou non autorisée dans votre établissement.' });
     }
 
+    let timetableSlot: typeof timetables.$inferSelect | null = null;
+    if (timetableId) {
+      if (!subjectId) return res.status(400).json({ error: 'Une matière est requise pour associer un créneau.' });
+      const [slot] = await db.select().from(timetables).where(and(eq(timetables.id, timetableId), eq(timetables.organizationId, orgId), eq(timetables.classId, classId), eq(timetables.subjectId, subjectId))).limit(1);
+      if (!slot) return res.status(400).json({ error: 'Le créneau choisi ne correspond pas à cette classe et à cette matière.' });
+      const [year, month, day] = date.split('-').map(Number);
+      const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay() || 7;
+      if (slot.dayOfWeek !== weekday) return res.status(400).json({ error: 'Ce créneau ne correspond pas au jour de la date sélectionnée.' });
+      timetableSlot = slot;
+    }
     // Role-specific class authorization for PROFESSEUR
     let teacherId: string | null = null;
     if (req.user!.role === 'PROFESSEUR') {
@@ -4190,6 +4204,7 @@ apiRouter.post('/attendance', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR
     if (!teacherId) {
       return res.status(400).json({ error: 'Un enseignant enregistré est requis pour valider une séance d’appel.' });
     }
+    if (timetableSlot && timetableSlot.teacherId !== teacherId) return res.status(403).json({ error: 'Le créneau appartient à un autre professeur.' });
 
     // Point 6: Verify student integrity in ONE single batch query
     const sentStudentIds = records.map((r) => r.studentId);
@@ -4222,6 +4237,7 @@ apiRouter.post('/attendance', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR
         eq(attendanceSessions.classId, classId),
         eq(attendanceSessions.date, date),
         subjectId ? eq(attendanceSessions.subjectId, subjectId) : isNull(attendanceSessions.subjectId),
+        timetableId ? eq(attendanceSessions.timetableId, timetableId) : isNull(attendanceSessions.timetableId),
       ];
       const existingSessions = await tx
         .select({ id: attendanceSessions.id })
@@ -4233,7 +4249,7 @@ apiRouter.post('/attendance', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR
         sessionId = existingSessions[0].id;
         updatedExistingSession = true;
         await tx.update(attendanceSessions)
-          .set({ teacherId, status: 'COMPLETED' })
+          .set({ teacherId, timetableId: timetableId || null, status: 'COMPLETED' })
           .where(and(eq(attendanceSessions.id, sessionId), eq(attendanceSessions.organizationId, orgId)));
         await tx.delete(attendanceRecords).where(eq(attendanceRecords.sessionId, sessionId));
       } else {
@@ -4242,6 +4258,7 @@ apiRouter.post('/attendance', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR
           organizationId: orgId,
           classId,
           subjectId: subjectId || null,
+          timetableId: timetableId || null,
           teacherId,
           date,
           status: 'COMPLETED',
