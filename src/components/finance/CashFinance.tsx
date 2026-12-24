@@ -525,6 +525,10 @@ export const CashFinance: React.FC = () => {
             </div>
           </div>
         </div>
+        ) : !canReadInvoices ? (
+        <div className="rounded-xl border border-dashed border-[#D8E1DA] bg-white p-8 text-center text-sm text-[#69736D]">
+          Votre habilitation actuelle ne permet pas de consulter les factures de l’établissement.
+        </div>
         ) : (
         <div className="space-y-4 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:p-5">
           <div><h3 className="text-sm font-bold text-[#14231D]">Factures scolaires</h3><p className="mt-1 text-[11px] text-[#69736D]">Consultez les montants et le statut de chaque facture.</p></div>
