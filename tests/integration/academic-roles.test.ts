@@ -336,6 +336,17 @@ describe('Academic role access with isolated school records', () => {
         .set('Authorization', `Bearer ${studentToken}`);
       expect(withdrawnStudentGrades.status).toBe(403);
 
+      const withdrawnStudentCourses = await request(app)
+        .get('/api/courses')
+        .set('Authorization', `Bearer ${studentToken}`);
+      expect(withdrawnStudentCourses.status).toBe(200);
+      expect(withdrawnStudentCourses.body).toHaveLength(0);
+
+      const withdrawnStudentLessons = await request(app)
+        .get(`/api/courses/${ids.course}/lessons`)
+        .set('Authorization', `Bearer ${studentToken}`);
+      expect(withdrawnStudentLessons.status).toBe(403);
+
       const withdrawnStudentAttendance = await request(app)
         .get('/api/attendance/my-records')
         .set('Authorization', `Bearer ${studentToken}`);
@@ -359,6 +370,12 @@ describe('Academic role access with isolated school records', () => {
         .get(`/api/classes/${ids.class}`)
         .set('Authorization', `Bearer ${parentToken}`);
       expect(parentClassDetailWithOneEnrolledChild.status).toBe(200);
+
+      const parentCoursesWithOneEnrolledChild = await request(app)
+        .get('/api/courses')
+        .set('Authorization', `Bearer ${parentToken}`);
+      expect(parentCoursesWithOneEnrolledChild.status).toBe(200);
+      expect(parentCoursesWithOneEnrolledChild.body.map((item: any) => item.id)).toContain(ids.course);
 
       await db.update(students).set({ status: 'WITHDRAWN' }).where(eq(students.id, ids.studentB));
       const parentHomeworkWithoutEnrolledChildren = await request(app)
@@ -388,6 +405,17 @@ describe('Academic role access with isolated school records', () => {
         .get(`/api/assessments/${ids.publishedAssessment}/grades`)
         .set('Authorization', `Bearer ${parentToken}`);
       expect(parentGradesWithoutEnrolledChildren.status).toBe(403);
+
+      const parentCoursesWithoutEnrolledChildren = await request(app)
+        .get('/api/courses')
+        .set('Authorization', `Bearer ${parentToken}`);
+      expect(parentCoursesWithoutEnrolledChildren.status).toBe(200);
+      expect(parentCoursesWithoutEnrolledChildren.body).toHaveLength(0);
+
+      const parentCourseLessonsWithoutEnrolledChildren = await request(app)
+        .get(`/api/courses/${ids.course}/lessons`)
+        .set('Authorization', `Bearer ${parentToken}`);
+      expect(parentCourseLessonsWithoutEnrolledChildren.status).toBe(403);
 
       const parentAttendanceWithoutEnrolledChildren = await request(app)
         .get('/api/attendance/my-records')
