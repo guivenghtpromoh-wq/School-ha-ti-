@@ -3987,6 +3987,7 @@ apiRouter.get('/attendance/records', requireAuth, requireRole(['DIRECTION', 'PRO
       eq(attendanceSessions.organizationId, orgId),
       eq(attendanceSessions.classId, classId),
       eq(attendanceSessions.date, date),
+      isNull(attendanceSessions.subjectId),
     ];
     if (teacher) {
       recordConditions.push(
