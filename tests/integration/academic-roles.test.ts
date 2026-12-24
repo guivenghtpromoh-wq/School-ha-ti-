@@ -191,6 +191,26 @@ describe('Academic role access with isolated school records', () => {
     expect(denied.status).toBe(403);
   });
 
+  it('students and parents only see published assessments for currently enrolled children', async () => {
+    const studentAssessments = await request(app)
+      .get('/api/assessments')
+      .set('Authorization', `Bearer ${studentToken}`);
+    expect(studentAssessments.status).toBe(200);
+    expect(studentAssessments.body.map((item: any) => item.id)).toEqual([ids.publishedAssessment]);
+
+    const parentAssessments = await request(app)
+      .get('/api/assessments')
+      .set('Authorization', `Bearer ${parentToken}`);
+    expect(parentAssessments.status).toBe(200);
+    expect(parentAssessments.body.map((item: any) => item.id)).toEqual([ids.publishedAssessment]);
+
+    const directionAssessments = await request(app)
+      .get('/api/assessments')
+      .set('Authorization', `Bearer ${directionToken}`);
+    expect(directionAssessments.status).toBe(200);
+    expect(directionAssessments.body.map((item: any) => item.id)).toContain(ids.draftAssessment);
+  });
+
   it('direction cannot inspect attendance history without explicit read permission', async () => {
     const response = await request(app)
       .get('/api/attendance/my-records')
