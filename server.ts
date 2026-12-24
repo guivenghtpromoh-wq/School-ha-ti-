@@ -868,6 +868,9 @@ async function startServer() {
           }
           const room = await getAuthorizedRoom(sessionId);
           if (!room) {
+            // Revoke stale room membership immediately when enrollment, assignment,
+            // course publication, or another authorization condition changes.
+            if (ws.virtualRoomIds?.has(sessionId)) await leaveVirtualRoom(sessionId);
             await signalingBroker.sendToUser(currentUserId, { type: 'ROOM_ERROR', roomId: sessionId, code: 'SESSION_UNAVAILABLE' });
             return;
           }
