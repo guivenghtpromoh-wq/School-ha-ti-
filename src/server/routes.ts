@@ -3813,14 +3813,25 @@ apiRouter.get('/attendance/my-records', requireAuth, async (req: AuthenticatedRe
         : inArray(attendanceRecords.studentId, childIds));
     } else if (role === 'PROFESSEUR') {
       const assignedClassIds = await getTeacherAssignedClassIds(req.user!.id, orgId);
-      if (!assignedClassIds.length) return res.json([]);
+      const teacher = await getTeacherForUser(req.user!.id, orgId);
+      if (!teacher || !assignedClassIds.length) return res.json([]);
       const classId = typeof req.query.classId === 'string' ? req.query.classId.trim() : '';
       if (classId && !assignedClassIds.includes(classId)) {
         return res.status(403).json({ error: 'Accès refusé à cette classe.' });
       }
-      conditions.push(classId
-        ? eq(attendanceSessions.classId, classId)
-        : inArray(attendanceSessions.classId, assignedClassIds));
+      conditions.push(
+        classId ? eq(attendanceSessions.classId, classId) : inArray(attendanceSessions.classId, assignedClassIds),
+        eq(attendanceSessions.teacherId, teacher.id),
+        sql`(
+          ${attendanceSessions.subjectId} IS NULL OR EXISTS (
+            SELECT 1 FROM teacher_assignments ta
+            WHERE ta.organization_id = ${orgId}
+              AND ta.teacher_id = ${teacher.id}
+              AND ta.class_id = ${attendanceSessions.classId}
+              AND ta.subject_id = ${attendanceSessions.subjectId}
+          )
+        )`
+      );
     } else if (role === 'DIRECTION') {
       const classId = typeof req.query.classId === 'string' ? req.query.classId.trim() : '';
       if (classId) conditions.push(eq(attendanceSessions.classId, classId));
@@ -3964,8 +3975,32 @@ apiRouter.get('/attendance/records', requireAuth, requireRole(['DIRECTION', 'PRO
       .where(and(eq(classes.id, classId), eq(classes.organizationId, orgId)))
       .limit(1);
     if (!classRow) return res.status(404).json({ error: 'Classe introuvable dans votre établissement.' });
-    if (req.user!.role === 'PROFESSEUR' && !(await requireTeacherClassAccess(req.user!, classId))) {
-      return res.status(403).json({ error: 'Accès refusé à cette classe.' });
+    let teacher: { id: string } | null = null;
+    if (req.user!.role === 'PROFESSEUR') {
+      if (!(await requireTeacherClassAccess(req.user!, classId))) {
+        return res.status(403).json({ error: 'Accès refusé à cette classe.' });
+      }
+      teacher = await getTeacherForUser(req.user!.id, orgId);
+      if (!teacher) return res.json([]);
+    }
+    const recordConditions: any[] = [
+      eq(attendanceSessions.organizationId, orgId),
+      eq(attendanceSessions.classId, classId),
+      eq(attendanceSessions.date, date),
+    ];
+    if (teacher) {
+      recordConditions.push(
+        eq(attendanceSessions.teacherId, teacher.id),
+        sql`(
+          ${attendanceSessions.subjectId} IS NULL OR EXISTS (
+            SELECT 1 FROM teacher_assignments ta
+            WHERE ta.organization_id = ${orgId}
+              AND ta.teacher_id = ${teacher.id}
+              AND ta.class_id = ${attendanceSessions.classId}
+              AND ta.subject_id = ${attendanceSessions.subjectId}
+          )
+        )`
+      );
     }
     const rows = await db.select({
       studentId: attendanceRecords.studentId,
@@ -3975,11 +4010,7 @@ apiRouter.get('/attendance/records', requireAuth, requireRole(['DIRECTION', 'PRO
     })
       .from(attendanceRecords)
       .innerJoin(attendanceSessions, eq(attendanceSessions.id, attendanceRecords.sessionId))
-      .where(and(
-        eq(attendanceSessions.organizationId, orgId),
-        eq(attendanceSessions.classId, classId),
-        eq(attendanceSessions.date, date)
-      ));
+      .where(and(...recordConditions));
     return res.json(rows);
   } catch (err: any) {
     return sendError(res, err, req, 'GET_ATTENDANCE_RECORDS');
