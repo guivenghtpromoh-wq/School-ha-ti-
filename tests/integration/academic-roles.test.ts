@@ -511,6 +511,7 @@ describe('Academic role access with isolated school records', () => {
     expect(studentSummary.body.average).toBe(87.5);
     expect(studentSummary.body.publishedAssessments.length).toBeGreaterThan(0);
     expect(studentSummary.body.evaluations.some((item: any) => item.status === 'PUBLISHED')).toBe(true);
+    expect(studentSummary.body.evaluations.some((item: any) => item.status === 'DRAFT')).toBe(true);
 
     const profilePhoto = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/xioAAAAASUVORK5CYII=';
     const profileUpdated = await request(app)
