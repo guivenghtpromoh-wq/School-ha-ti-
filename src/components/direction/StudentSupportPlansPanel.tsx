@@ -22,6 +22,10 @@ const StudentSupportPlansPanel: React.FC<{ studentId: string; language: string }
   const [title, setTitle] = useState('');
   const [context, setContext] = useState('');
   const [responsible, setResponsible] = useState('');
+  const [startDate, setStartDate] = useState('');
+  const [targetDate, setTargetDate] = useState('');
+  const [goalTargetDate, setGoalTargetDate] = useState('');
+  const [actionDueDate, setActionDueDate] = useState('');
   const [goalTitle, setGoalTitle] = useState('');
   const [goalDescription, setGoalDescription] = useState('');
   const [actionTitle, setActionTitle] = useState('');
@@ -61,21 +65,22 @@ const StudentSupportPlansPanel: React.FC<{ studentId: string; language: string }
   };
 
   const createPlan = () => run(async () => {
-    if (!title.trim() || !responsible) throw new Error(ht ? 'Ranpli tit la epi chwazi responsab la.' : 'Saisissez un titre et choisissez un responsable.');
-    const created = await apiFetch<Plan>(`/students/${studentId}/support-plans`, { method: 'POST', body: JSON.stringify({ title, context, responsibleUserId: responsible }) });
-    setTitle(''); setContext(''); await refreshDetail(created.id);
+    if (!title.trim() || !responsible || !startDate || !targetDate) throw new Error(ht ? 'Ranpli tit, responsab ak dat plan an.' : 'Renseignez le titre, le responsable et les deux dates du plan.');
+    if (targetDate < startDate) throw new Error(ht ? 'Dat fen an pa ka anvan dat kòmansman an.' : 'La date cible ne peut pas précéder la date de début.');
+    const created = await apiFetch<Plan>(`/students/${studentId}/support-plans`, { method: 'POST', body: JSON.stringify({ title: title.trim(), context: context.trim(), responsibleUserId: responsible, startDate, targetDate }) });
+    setTitle(''); setContext(''); setStartDate(''); setTargetDate(''); await refreshDetail(created.id);
   }, ht ? 'Plan an kreye.' : 'Plan créé.');
 
   const addGoal = () => detail && run(async () => {
-    if (!goalTitle.trim()) throw new Error(ht ? 'Mete tit objektif la.' : 'Saisissez le titre de l’objectif.');
-    await apiFetch(`/students/support-plans/${detail.id}/goals`, { method: 'POST', body: JSON.stringify({ title: goalTitle, description: goalDescription }) });
-    setGoalTitle(''); setGoalDescription('');
+    if (!goalTitle.trim() || !goalTargetDate) throw new Error(ht ? 'Mete tit objektif la ak dat sib la.' : 'Saisissez le titre de l’objectif et sa date cible.');
+    await apiFetch(`/students/support-plans/${detail.id}/goals`, { method: 'POST', body: JSON.stringify({ title: goalTitle.trim(), description: goalDescription.trim(), targetDate: goalTargetDate }) });
+    setGoalTitle(''); setGoalDescription(''); setGoalTargetDate('');
   }, ht ? 'Objektif la ajoute.' : 'Objectif ajouté.');
 
   const addAction = () => detail && run(async () => {
-    if (!actionTitle.trim() || !actionResponsible) throw new Error(ht ? 'Chwazi aksyon ak responsab.' : 'Saisissez une action et choisissez son responsable.');
-    await apiFetch(`/students/support-plans/${detail.id}/actions`, { method: 'POST', body: JSON.stringify({ title: actionTitle, responsibleUserId: actionResponsible }) });
-    setActionTitle('');
+    if (!actionTitle.trim() || !actionResponsible || !actionDueDate) throw new Error(ht ? 'Mete aksyon, responsab ak dat limit.' : 'Saisissez l’action, son responsable et son échéance.');
+    await apiFetch(`/students/support-plans/${detail.id}/actions`, { method: 'POST', body: JSON.stringify({ title: actionTitle.trim(), responsibleUserId: actionResponsible, dueDate: actionDueDate }) });
+    setActionTitle(''); setActionDueDate('');
   }, ht ? 'Aksyon an ajoute.' : 'Action ajoutée.');
 
   const addReview = () => detail && run(async () => {
@@ -92,9 +97,11 @@ const StudentSupportPlansPanel: React.FC<{ studentId: string; language: string }
     {error && <p role="alert" className="mt-2 border border-[#E7B9B7] bg-[#FFF8F7] p-2 text-xs text-[#8E302D]">{error}</p>}
     {notice && <p role="status" className="mt-2 border border-[#B9DCC7] bg-[#F4FBF6] p-2 text-xs text-[#23623C]">{notice}</p>}
     <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-      <label className="text-xs font-semibold text-[#34483B]">{ht ? 'Tit plan' : 'Titre du plan'}<input className={field} value={title} onChange={e => setTitle(e.target.value)} maxLength={3000} /></label>
-      <label className="text-xs font-semibold text-[#34483B]">{ht ? 'Responsab' : 'Responsable'}<select className={field} value={responsible} onChange={e => setResponsible(e.target.value)}><option value="">{ht ? 'Chwazi' : 'Sélectionner'}</option>{staff.map(person => <option key={person.id} value={person.id}>{person.fullName} — {person.role}</option>)}</select></label>
-      <label className="text-xs font-semibold text-[#34483B] sm:col-span-2">{ht ? 'Kontèks konfidansyèl' : 'Contexte confidentiel'}<textarea className={field} rows={2} value={context} onChange={e => setContext(e.target.value)} maxLength={8000} /></label>
+      <label className="text-xs font-semibold text-[#34483B]">{ht ? 'Tit plan an *' : 'Titre du plan *'}<input required className={field} value={title} onChange={e => setTitle(e.target.value)} maxLength={3000} placeholder={ht ? 'Eg. : Sipò pou lekti' : 'Ex. : Accompagnement en lecture'} /></label>
+      <label className="text-xs font-semibold text-[#34483B]">{ht ? 'Responsab *' : 'Responsable *'}<select required className={field} value={responsible} onChange={e => setResponsible(e.target.value)}><option value="">{ht ? 'Chwazi yon responsab' : 'Choisir un responsable'}</option>{staff.map(person => <option key={person.id} value={person.id}>{person.fullName} — {person.role}</option>)}</select></label>
+      <label className="text-xs font-semibold text-[#34483B]">{ht ? 'Dat kòmansman *' : 'Date de début *'}<input required type="date" className={field} value={startDate} onChange={e => setStartDate(e.target.value)} /></label>
+      <label className="text-xs font-semibold text-[#34483B]">{ht ? 'Dat sib *' : 'Date cible *'}<input required type="date" min={startDate || undefined} className={field} value={targetDate} onChange={e => setTargetDate(e.target.value)} /></label>
+      <label className="text-xs font-semibold text-[#34483B] sm:col-span-2">{ht ? 'Kontèks konfidansyèl' : 'Contexte confidentiel'}<textarea className={field} rows={2} value={context} onChange={e => setContext(e.target.value)} maxLength={8000} placeholder={ht ? 'Dekri bezwen elèv la ak objektif swivi a…' : 'Décrivez les besoins observés et l’objectif de l’accompagnement…'} /></label>
     </div>
     <div className="mt-2 flex justify-end"><button type="button" className={button} disabled={busy || !staff.length} onClick={() => void createPlan()}>{ht ? 'Kreye plan' : 'Créer le plan'}</button></div>
     {plans.length > 0 && <div className="mt-3 space-y-2">{plans.map(plan => <div key={plan.id} className="flex flex-wrap items-center justify-between gap-2 border border-[#E3EAE5] p-3">
@@ -104,10 +111,10 @@ const StudentSupportPlansPanel: React.FC<{ studentId: string; language: string }
     {detail && <div className="mt-4 space-y-4 border border-[#DCE5DF] bg-[#FBFCFB] p-3">
       <div className="flex flex-wrap items-center justify-between gap-2"><div><h5 className="font-bold text-[#14251C]">{detail.title}</h5><p className="text-xs text-[#69736D]">{detail.responsibleName} · {detail.status}</p></div>{detail.status !== 'CLOSED' && <button type="button" className={secondary} disabled={busy} onClick={() => void run(() => apiFetch(`/students/support-plans/${detail.id}`, { method: 'PATCH', body: JSON.stringify({ status: detail.status === 'DRAFT' ? 'ACTIVE' : 'CLOSED' }) }), ht ? 'Estati plan an mete ajou.' : 'Statut du plan mis à jour.')}>{detail.status === 'DRAFT' ? (ht ? 'Aktive' : 'Activer') : (ht ? 'Fèmen plan' : 'Clôturer')}</button>}</div>
       <div><h6 className="text-xs font-bold uppercase tracking-wide text-[#69736D]">{ht ? 'Objektif' : 'Objectifs'}</h6>{detail.goals.map(g => <p key={g.id} className="mt-1 border-l-2 border-[#176B43] bg-white px-2 py-1 text-sm text-[#26372D]">{g.title} <span className="text-xs text-[#69736D]">· {g.status}</span></p>)}
-        {detail.status !== 'CLOSED' && <div className="mt-2 grid grid-cols-1 gap-2"><input className={field} value={goalTitle} onChange={e => setGoalTitle(e.target.value)} placeholder={ht ? 'Nouvo objektif' : 'Nouvel objectif'} /><textarea className={field} rows={2} value={goalDescription} onChange={e => setGoalDescription(e.target.value)} placeholder={ht ? 'Detay' : 'Description'} /><div className="flex justify-end"><button type="button" className={secondary} disabled={busy} onClick={() => void addGoal()}>{ht ? 'Ajoute objektif' : 'Ajouter un objectif'}</button></div></div>}
+        {detail.status !== 'CLOSED' && <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2"><label className="text-xs font-semibold text-[#34483B] sm:col-span-2">{ht ? 'Objektif *' : 'Objectif *'}<input required className={field} value={goalTitle} onChange={e => setGoalTitle(e.target.value)} maxLength={3000} placeholder={ht ? 'Eg. : Li yon tèks kout pou kont li' : 'Ex. : Lire un court texte de façon autonome'} /></label><label className="text-xs font-semibold text-[#34483B]">{ht ? 'Dat sib *' : 'Date cible *'}<input required type="date" min={detail.targetDate || undefined} className={field} value={goalTargetDate} onChange={e => setGoalTargetDate(e.target.value)} /></label><label className="text-xs font-semibold text-[#34483B]">{ht ? 'Detay' : 'Description'}<textarea className={field} rows={2} value={goalDescription} onChange={e => setGoalDescription(e.target.value)} maxLength={3000} placeholder={ht ? 'Kijan n ap mezire pwogrè a?' : 'Comment les progrès seront-ils observés ?'} /></label><div className="flex justify-end sm:col-span-2"><button type="button" className={secondary} disabled={busy || !goalTitle.trim() || !goalTargetDate} onClick={() => void addGoal()}>{ht ? 'Ajoute objektif' : 'Ajouter un objectif'}</button></div></div>}
       </div>
       <div><h6 className="text-xs font-bold uppercase tracking-wide text-[#69736D]">{ht ? 'Aksyon' : 'Actions'}</h6>{detail.actions.map(a => <p key={a.id} className="mt-1 border-l-2 border-[#D4A72C] bg-white px-2 py-1 text-sm text-[#26372D]">{a.title} <span className="text-xs text-[#69736D]">· {a.responsibleName} · {a.status}</span></p>)}
-        {detail.status !== 'CLOSED' && <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2"><input className={field} value={actionTitle} onChange={e => setActionTitle(e.target.value)} placeholder={ht ? 'Nouvo aksyon' : 'Nouvelle action'} /><select className={field} value={actionResponsible} onChange={e => setActionResponsible(e.target.value)}>{staff.map(person => <option key={person.id} value={person.id}>{person.fullName}</option>)}</select><div className="flex justify-end sm:col-span-2"><button type="button" className={secondary} disabled={busy} onClick={() => void addAction()}>{ht ? 'Ajoute aksyon' : 'Ajouter une action'}</button></div></div>}
+        {detail.status !== 'CLOSED' && <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2"><label className="text-xs font-semibold text-[#34483B]">{ht ? 'Aksyon *' : 'Action *'}<input required className={field} value={actionTitle} onChange={e => setActionTitle(e.target.value)} maxLength={3000} placeholder={ht ? 'Eg. : Fè de egzèsis lekti pa semèn' : 'Ex. : Prévoir deux exercices de lecture par semaine'} /></label><label className="text-xs font-semibold text-[#34483B]">{ht ? 'Responsab *' : 'Responsable *'}<select required className={field} value={actionResponsible} onChange={e => setActionResponsible(e.target.value)}><option value="">{ht ? 'Chwazi' : 'Sélectionner'}</option>{staff.map(person => <option key={person.id} value={person.id}>{person.fullName}</option>)}</select></label><label className="text-xs font-semibold text-[#34483B]">{ht ? 'Dat limit *' : 'Échéance *'}<input required type="date" min={detail.targetDate || undefined} className={field} value={actionDueDate} onChange={e => setActionDueDate(e.target.value)} /></label><div className="flex items-end justify-end"><button type="button" className={secondary} disabled={busy || !actionTitle.trim() || !actionResponsible || !actionDueDate} onClick={() => void addAction()}>{ht ? 'Ajoute aksyon' : 'Ajouter une action'}</button></div></div>}
       </div>
       <div><h6 className="text-xs font-bold uppercase tracking-wide text-[#69736D]">{ht ? 'Swivi ak reyizyon' : 'Suivis et révisions'}</h6>{detail.reviews.map(r => <article key={r.id} className="mt-2 bg-white p-2"><p className="text-xs font-semibold text-[#26372D]">{r.reviewerName} · {new Date(r.reviewedAt).toLocaleDateString()}</p><p className="mt-1 text-sm text-[#26372D]">{r.progressSummary}</p>{r.nextSteps && <p className="mt-1 text-xs text-[#69736D]">{r.nextSteps}</p>}</article>)}
         {detail.status !== 'CLOSED' && <div className="mt-2 space-y-2"><textarea className={field} rows={2} value={review} onChange={e => setReview(e.target.value)} placeholder={ht ? 'Rezime pwogrè' : 'Compte-rendu de progression'} /><textarea className={field} rows={2} value={nextSteps} onChange={e => setNextSteps(e.target.value)} placeholder={ht ? 'Pwochen etap' : 'Prochaines étapes'} /><div className="flex justify-end"><button type="button" className={secondary} disabled={busy} onClick={() => void addReview()}>{ht ? 'Anrejistre swivi' : 'Enregistrer le suivi'}</button></div></div>}
