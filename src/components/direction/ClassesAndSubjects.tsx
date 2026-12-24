@@ -11,12 +11,17 @@ type ClassSubject = {
   code: string;
   maxScore: number;
   coefficient: number;
+  teacherId: string | null;
+  teacherName: string | null;
 };
+
+type TeacherOption = { id: string; fullName: string; matricule: string; specialty?: string };
 
 export const ClassesAndSubjects: React.FC = () => {
   const { showToast } = useToast();
   const [classes, setClasses] = useState<any[]>([]);
   const [subjects, setSubjects] = useState<any[]>([]);
+  const [teachers, setTeachers] = useState<TeacherOption[]>([]);
   const [classSubjects, setClassSubjects] = useState<ClassSubject[]>([]);
   const [selectedClassId, setSelectedClassId] = useState('');
   const [loading, setLoading] = useState(false);
@@ -35,18 +40,21 @@ export const ClassesAndSubjects: React.FC = () => {
   const [classSubjectId, setClassSubjectId] = useState('');
   const [classSubjectMaxScore, setClassSubjectMaxScore] = useState(100);
   const [classSubjectCoefficient, setClassSubjectCoefficient] = useState(1);
+  const [classSubjectTeacherId, setClassSubjectTeacherId] = useState('');
 
   const selectedClass = classes.find((item) => item.id === selectedClassId);
 
   const loadData = async () => {
     setLoading(true);
     try {
-      const [classRows, subjectRows] = await Promise.all([
+      const [classRows, subjectRows, teacherRows] = await Promise.all([
         apiFetch<any[]>('/classes'),
         apiFetch<any[]>('/subjects'),
+        apiFetch<any[]>('/teachers?limit=100'),
       ]);
       setClasses(classRows || []);
       setSubjects(subjectRows || []);
+      setTeachers(teacherRows || []);
       if (!selectedClassId && classRows?.length) setSelectedClassId(classRows[0].id);
     } catch (err: any) {
       showToast(err.message || 'Erreur de chargement.', 'error');
@@ -119,9 +127,9 @@ export const ClassesAndSubjects: React.FC = () => {
 
   const handleSaveClassSubject = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (saving || !selectedClassId || !classSubjectId) return;
+    if (saving || !selectedClassId || !classSubjectId || !classSubjectTeacherId) return;
     if (!Number.isFinite(classSubjectMaxScore) || classSubjectMaxScore <= 0 || !Number.isInteger(classSubjectCoefficient) || classSubjectCoefficient < 1) {
-      showToast('Le barème doit être positif et le coefficient doit être un entier positif.', 'error');
+      showToast('Sélectionnez un professeur et vérifiez le barème et le coefficient.', 'error');
       return;
     }
     setSaving(true);
@@ -132,12 +140,14 @@ export const ClassesAndSubjects: React.FC = () => {
           subjectId: classSubjectId,
           maxScore: classSubjectMaxScore,
           coefficient: classSubjectCoefficient,
+          teacherId: classSubjectTeacherId,
         }),
       });
       showToast('Configuration de la matière enregistrée.', 'success');
       setClassSubjectId('');
       setClassSubjectMaxScore(100);
       setClassSubjectCoefficient(1);
+      setClassSubjectTeacherId('');
       await loadClassSubjects(selectedClassId);
     } catch (err: any) {
       showToast(err.message || 'Erreur lors de la configuration de la matière.', 'error');
@@ -150,6 +160,7 @@ export const ClassesAndSubjects: React.FC = () => {
     setClassSubjectId(item.subjectId);
     setClassSubjectMaxScore(Number(item.maxScore));
     setClassSubjectCoefficient(Number(item.coefficient));
+    setClassSubjectTeacherId(item.teacherId || '');
   };
 
   const availableSubjects = subjects.filter((subject) =>
@@ -213,12 +224,19 @@ export const ClassesAndSubjects: React.FC = () => {
                     <span className="rounded-lg bg-[#EEF4F0] px-3 py-2 text-xs font-bold text-[#17633D]">{classSubjects.length} matière(s)</span>
                   </div>
 
-                  <form onSubmit={handleSaveClassSubject} className="grid grid-cols-1 gap-3 rounded-xl border border-[#E3EAE5] bg-[#F8FAF8] p-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <form onSubmit={handleSaveClassSubject} className="grid grid-cols-1 gap-3 rounded-xl border border-[#E3EAE5] bg-[#F8FAF8] p-3 sm:grid-cols-2 lg:grid-cols-5">
                     <label className="text-xs font-semibold text-[#46534B] sm:col-span-2 lg:col-span-2">Matière
                       <select required value={classSubjectId} onChange={(event) => setClassSubjectId(event.target.value)} className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D8E1DA] bg-white px-3 text-sm">
                         <option value="">Sélectionner une matière</option>
                         {availableSubjects.map((subject) => <option key={subject.id} value={subject.id}>{subject.name} ({subject.code})</option>)}
                       </select>
+                    </label>
+                    <label className="text-xs font-semibold text-[#46534B] sm:col-span-2 lg:col-span-2">Professeur responsable
+                      <select required value={classSubjectTeacherId} onChange={(event) => setClassSubjectTeacherId(event.target.value)} className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D8E1DA] bg-white px-3 text-sm">
+                        <option value="">Sélectionner le professeur</option>
+                        {teachers.map((teacher) => <option key={teacher.id} value={teacher.id}>{teacher.fullName || teacher.matricule}{teacher.specialty ? ` · ${teacher.specialty}` : ''}</option>)}
+                      </select>
+                      {teachers.length === 0 && <span className="mt-1 block text-[11px] font-normal text-[#A15C19]">Aucun professeur enregistré dans cet établissement.</span>}
                     </label>
                     <label className="text-xs font-semibold text-[#46534B]">Barème maximal
                       <input type="number" required min="0.01" step="0.01" value={classSubjectMaxScore} onChange={(event) => setClassSubjectMaxScore(Number(event.target.value))} className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D8E1DA] bg-white px-3 text-sm" />
@@ -226,9 +244,9 @@ export const ClassesAndSubjects: React.FC = () => {
                     <label className="text-xs font-semibold text-[#46534B]">Coefficient
                       <input type="number" required min="1" max="1000" step="1" value={classSubjectCoefficient} onChange={(event) => setClassSubjectCoefficient(Number(event.target.value))} className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D8E1DA] bg-white px-3 text-sm" />
                     </label>
-                    <div className="flex flex-wrap items-center gap-2 sm:col-span-2 lg:col-span-4">
-                      <button type="submit" disabled={saving || !classSubjectId} className="min-h-10 rounded-lg bg-[#0B3D2E] px-4 text-xs font-bold text-white disabled:opacity-50">{saving ? 'Enregistrement…' : classSubjects.some((item) => item.subjectId === classSubjectId) ? 'Mettre à jour la matière' : 'Ajouter à cette classe'}</button>
-                      {classSubjectId && <button type="button" onClick={() => { setClassSubjectId(''); setClassSubjectMaxScore(100); setClassSubjectCoefficient(1); }} className="inline-flex min-h-10 items-center gap-1 rounded-lg border border-[#D8E1DA] px-3 text-xs font-semibold text-[#46534B]"><X className="h-3.5 w-3.5" />Réinitialiser</button>}
+                    <div className="flex flex-wrap items-center gap-2 sm:col-span-2 lg:col-span-5">
+                      <button type="submit" disabled={saving || !classSubjectId || !classSubjectTeacherId} className="min-h-10 rounded-lg bg-[#0B3D2E] px-4 text-xs font-bold text-white disabled:opacity-50">{saving ? 'Enregistrement…' : classSubjects.some((item) => item.subjectId === classSubjectId) ? 'Mettre à jour la matière' : 'Ajouter à cette classe'}</button>
+                      {classSubjectId && <button type="button" onClick={() => { setClassSubjectId(''); setClassSubjectMaxScore(100); setClassSubjectCoefficient(1); setClassSubjectTeacherId(''); }} className="inline-flex min-h-10 items-center gap-1 rounded-lg border border-[#D8E1DA] px-3 text-xs font-semibold text-[#46534B]"><X className="h-3.5 w-3.5" />Réinitialiser</button>}
                     </div>
                   </form>
 
@@ -236,8 +254,8 @@ export const ClassesAndSubjects: React.FC = () => {
                     <div className="rounded-xl border border-dashed border-[#C9D6CD] px-4 py-8 text-center"><BookOpen className="mx-auto h-7 w-7 text-[#9BAAA0]" /><p className="mt-2 text-sm font-semibold text-[#46534B]">Aucune matière affectée à cette classe</p><p className="mt-1 text-xs text-[#69736D]">Sélectionnez une matière du catalogue et définissez son barème.</p></div>
                   ) : (
                     <div className="overflow-hidden rounded-xl border border-[#E3EAE5]">
-                      <div className="hidden overflow-x-auto sm:block"><table className="w-full text-left text-sm"><thead className="bg-[#F4F7F4] text-[10px] uppercase tracking-wide text-[#69736D]"><tr><th className="px-4 py-3">Matière</th><th className="px-4 py-3">Code</th><th className="px-4 py-3">Barème</th><th className="px-4 py-3">Coefficient</th><th className="px-4 py-3 text-right">Action</th></tr></thead><tbody className="divide-y divide-[#EDF1ED]">{classSubjects.map((item) => <tr key={item.id}><td className="px-4 py-3 font-semibold text-[#14251C]">{item.name}</td><td className="px-4 py-3 font-mono text-xs text-[#69736D]">{item.code}</td><td className="px-4 py-3 font-semibold text-[#14251C]">/{item.maxScore}</td><td className="px-4 py-3">{item.coefficient}</td><td className="px-4 py-3 text-right"><button type="button" onClick={() => editClassSubject(item)} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[#D8E1DA] px-3 text-xs font-semibold text-[#17633D]"><Pencil className="h-3.5 w-3.5" />Modifier</button></td></tr>)}</tbody></table></div>
-                      <div className="space-y-2 p-3 sm:hidden">{classSubjects.map((item) => <article key={item.id} className="flex items-center justify-between gap-3 rounded-lg border border-[#E3EAE5] p-3"><div className="min-w-0"><h4 className="truncate text-sm font-bold text-[#14251C]">{item.name}</h4><p className="mt-1 text-[11px] text-[#69736D]">{item.code} · Barème /{item.maxScore} · Coef. {item.coefficient}</p></div><button type="button" onClick={() => editClassSubject(item)} aria-label={`Modifier ${item.name}`} className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-lg border border-[#D8E1DA] px-2.5 text-xs font-semibold text-[#17633D]"><Pencil className="h-3.5 w-3.5" />Modifier</button></article>)}</div>
+                      <div className="hidden overflow-x-auto sm:block"><table className="w-full text-left text-sm"><thead className="bg-[#F4F7F4] text-[10px] uppercase tracking-wide text-[#69736D]"><tr><th className="px-4 py-3">Matière</th><th className="px-4 py-3">Code</th><th className="px-4 py-3">Barème</th><th className="px-4 py-3">Coefficient</th><th className="px-4 py-3">Professeur responsable</th><th className="px-4 py-3 text-right">Action</th></tr></thead><tbody className="divide-y divide-[#EDF1ED]">{classSubjects.map((item) => <tr key={item.id}><td className="px-4 py-3 font-semibold text-[#14251C]">{item.name}</td><td className="px-4 py-3 font-mono text-xs text-[#69736D]">{item.code}</td><td className="px-4 py-3 font-semibold text-[#14251C]">/{item.maxScore}</td><td className="px-4 py-3">{item.coefficient}</td><td className="px-4 py-3">{item.teacherName || 'Non affecté'}</td><td className="px-4 py-3 text-right"><button type="button" onClick={() => editClassSubject(item)} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[#D8E1DA] px-3 text-xs font-semibold text-[#17633D]"><Pencil className="h-3.5 w-3.5" />Modifier</button></td></tr>)}</tbody></table></div>
+                      <div className="space-y-2 p-3 sm:hidden">{classSubjects.map((item) => <article key={item.id} className="flex items-center justify-between gap-3 rounded-lg border border-[#E3EAE5] p-3"><div className="min-w-0"><h4 className="truncate text-sm font-bold text-[#14251C]">{item.name}</h4><p className="mt-1 text-[11px] text-[#69736D]">{item.code} · Barème /{item.maxScore} · Coef. {item.coefficient}</p><p className="mt-1 text-[11px] font-medium text-[#17633D]">Professeur : {item.teacherName || 'Non affecté'}</p></div><button type="button" onClick={() => editClassSubject(item)} aria-label={`Modifier ${item.name}`} className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-lg border border-[#D8E1DA] px-2.5 text-xs font-semibold text-[#17633D]"><Pencil className="h-3.5 w-3.5" />Modifier</button></article>)}</div>
                     </div>
                   )}
                 </section>
