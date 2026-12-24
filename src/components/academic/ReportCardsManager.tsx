@@ -14,6 +14,15 @@ type ReportCardDetails = {
   academicYearName?: string;
   evaluations: { id: string; title: string; date: string; maxScore: number; weight: number; score: number | null; comment?: string | null; subjectId: string; subjectName: string; subjectCoefficient: number }[];
 };
+const formatReportCardDate = (value?: string | null) => {
+  if (!value) return '—';
+  const dateOnly = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const date = dateOnly
+    ? new Date(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3]))
+    : new Date(value);
+  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleDateString('fr-FR');
+};
+
 type ReportCard = {
   id: string;
   studentId: string;
@@ -237,7 +246,7 @@ export const ReportCardsManager: React.FC = () => {
                     <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
                       <p><span className="text-[#69736D]">Matricule :</span> <strong>{reportCardDetails.student.matricule || '—'}</strong></p>
                       <p><span className="text-[#69736D]">Classe :</span> <strong>{reportCardDetails.className}</strong></p>
-                      <p><span className="text-[#69736D]">Date de naissance :</span> <strong>{reportCardDetails.student.birthDate ? new Date(reportCardDetails.student.birthDate).toLocaleDateString('fr-FR') : '—'}</strong></p>
+                      <p><span className="text-[#69736D]">Date de naissance :</span> <strong>{formatReportCardDate(reportCardDetails.student.birthDate)}</strong></p>
                       <p><span className="text-[#69736D]">Période :</span> <strong>{reportCardDetails.termName}</strong></p>
                     </div>
                   </div>
