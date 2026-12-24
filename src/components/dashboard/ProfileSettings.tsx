@@ -108,7 +108,7 @@ export const ProfileSettings: React.FC = () => {
       {message && <div role="status" className="rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-800">{message}</div>}
       <form onSubmit={save} className="space-y-5 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:p-6">
         <section className="flex flex-col gap-4 border-b border-[#E8ECEA] pb-5 sm:flex-row sm:items-center">
-          {avatarData || profile.avatarUrl ? <img src={avatarData || profile.avatarUrl} alt="Photo de profil" className="h-24 w-24 rounded-full border border-[#D8E2DC] bg-[#F1F4F1] object-cover" /> : <span aria-hidden="true" className="flex h-24 w-24 items-center justify-center rounded-full border border-[#D8E2DC] bg-[#EAF0EB] text-2xl font-bold text-[#315C43]">{profile.fullName.split(/\\s+/).map(part => part[0]).slice(0,2).join('').toUpperCase()}</span>}
+          {avatarData || profile.avatarUrl ? <img src={avatarData || profile.avatarUrl} alt="Photo de profil" className="h-24 w-24 rounded-full border border-[#D8E2DC] bg-[#F1F4F1] object-cover" /> : <span aria-hidden="true" className="flex h-24 w-24 items-center justify-center rounded-full border border-[#D8E2DC] bg-[#EAF0EB] text-2xl font-bold text-[#315C43]">{profile.fullName.split(/\s+/).map(part => part[0]).slice(0,2).join('').toUpperCase()}</span>}
           <div className="min-w-0 flex-1">
             <h2 className="text-sm font-semibold text-[#26352E]">Photo de profil</h2>
             <p className="mt-1 text-xs text-[#69736D]">Cette photo sera réutilisée dans les espaces scolaires où votre compte est visible.</p>
