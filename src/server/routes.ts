@@ -3776,7 +3776,7 @@ apiRouter.post('/competency-evaluations/:evaluationId/evidence', requireAuth, re
 // ============================================================
 
 // Student/guardian attendance history is scoped to the authenticated student's linked records.
-apiRouter.get('/attendance/my-records', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.get('/attendance/my-records', requireAuth, requireDirectionPersonnelPermission('academic.attendance.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const role = req.user!.role;
     const orgId = req.user!.organizationId;
