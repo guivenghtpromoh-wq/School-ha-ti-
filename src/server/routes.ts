@@ -188,6 +188,8 @@ import {
   getGuardianForUser,
   getStudentForUser,
   getTeacherAssignedClassIds,
+  getTeacherCurrentAssignments,
+  getTeacherAssignedSubjectIds,
   getGuardianChildrenIds,
 } from './authorization.ts';
 import { computeKeyFingerprint } from '../utils/crypto.ts';
@@ -3574,11 +3576,8 @@ apiRouter.get('/competency-frameworks', requireAuth, requireRole(['DIRECTION', '
     if (req.user!.role === 'DIRECTION') return res.json(rows);
     const teacher = await getTeacherForUser(req.user!.id, orgId);
     if (!teacher) return res.json([]);
-    const assigned = await db.select({ subjectId: teacherAssignments.subjectId })
-      .from(teacherAssignments)
-      .where(and(eq(teacherAssignments.organizationId, orgId), eq(teacherAssignments.teacherId, teacher.id)));
-    const subjectIds = [...new Set(assigned.map(row => row.subjectId))];
-    return res.json(rows.filter(row => row.subjectId && subjectIds.includes(row.subjectId) && row.status === 'ACTIVE'));
+    const subjectIds = new Set(await getTeacherAssignedSubjectIds(req.user!.id, orgId));
+    return res.json(rows.filter(row => row.subjectId && subjectIds.has(row.subjectId) && row.status === 'ACTIVE'));
   } catch (err: any) {
     return sendError(res, err, req, 'GET_COMPETENCY_FRAMEWORKS');
   }
@@ -3612,10 +3611,8 @@ apiRouter.get('/competency-frameworks/:frameworkId', requireAuth, requireRole(['
     if (req.user!.role === 'PROFESSEUR') {
       const teacher = await getTeacherForUser(req.user!.id, orgId);
       if (!teacher || !framework.subjectId || framework.status !== 'ACTIVE') return res.status(403).json({ error: 'Accès non autorisé à ce référentiel.' });
-      const [assignment] = await db.select({ id: teacherAssignments.id }).from(teacherAssignments).where(and(
-        eq(teacherAssignments.organizationId, orgId), eq(teacherAssignments.teacherId, teacher.id), eq(teacherAssignments.subjectId, framework.subjectId)
-      )).limit(1);
-      if (!assignment) return res.status(403).json({ error: 'Vous n’êtes pas affecté à cette matière.' });
+      const subjectIds = await getTeacherAssignedSubjectIds(req.user!.id, orgId);
+      if (!subjectIds.includes(framework.subjectId)) return res.status(403).json({ error: 'Vous n’êtes pas affecté à cette matière.' });
     }
     const [domains, levels, evaluations] = await Promise.all([
       db.select().from(competencyDomains).where(and(eq(competencyDomains.organizationId, orgId), eq(competencyDomains.frameworkId, frameworkId))).orderBy(asc(competencyDomains.orderIndex)),
@@ -3636,12 +3633,10 @@ apiRouter.get('/competency-frameworks/:frameworkId', requireAuth, requireRole(['
     ]);
     let visibleEvaluations = evaluations;
     if (req.user!.role === 'PROFESSEUR') {
-      const teacher = await getTeacherForUser(req.user!.id, orgId);
-      const assignedRows = teacher ? await db.select({ classId: teacherAssignments.classId }).from(teacherAssignments).where(and(
-        eq(teacherAssignments.organizationId, orgId), eq(teacherAssignments.teacherId, teacher.id),
-        eq(teacherAssignments.subjectId, framework.subjectId)
-      )) : [];
-      const classIds: string[] = Array.from(new Set<string>(assignedRows.map(row => String(row.classId))));
+      const currentAssignments = await getTeacherCurrentAssignments(req.user!.id, orgId);
+      const classIds = [...new Set(currentAssignments
+        .filter(assignment => assignment.subjectId === framework.subjectId)
+        .map(assignment => assignment.classId))];
       const visibleStudents = classIds.length ? await db.select({ id: students.id }).from(students).where(and(
         eq(students.organizationId, orgId), inArray(students.classId, classIds)
       )) : [];
@@ -3745,12 +3740,9 @@ apiRouter.post('/competency-evaluations', requireAuth, requireRole(['DIRECTION',
     }
     if (req.user!.role === 'PROFESSEUR') {
       if (!framework.subjectId || framework.status !== 'ACTIVE') return res.status(403).json({ error: 'Ce référentiel n’est pas accessible aux enseignants.' });
-      const teacher = await getTeacherForUser(req.user!.id, orgId);
-      const [assignment] = teacher ? await db.select({ id: teacherAssignments.id }).from(teacherAssignments).where(and(
-        eq(teacherAssignments.organizationId, orgId), eq(teacherAssignments.teacherId, teacher.id),
-        eq(teacherAssignments.classId, student.classId), eq(teacherAssignments.subjectId, framework.subjectId)
-      )).limit(1) : [];
-      if (!assignment) return res.status(403).json({ error: 'Affectation pédagogique requise.' });
+      if (!(await requireTeacherSubjectAccess(req.user!, student.classId, framework.subjectId))) {
+        return res.status(403).json({ error: 'Affectation pédagogique requise.' });
+      }
     }
     const id = 'ce_' + crypto.randomUUID();
     await db.insert(competencyEvaluations).values({
@@ -3774,8 +3766,9 @@ apiRouter.post('/competency-evaluations/:evaluationId/evidence', requireAuth, re
       const [framework] = await db.select().from(competencyFrameworks).where(and(eq(competencyFrameworks.id, evaluation.frameworkId), eq(competencyFrameworks.organizationId, orgId))).limit(1);
       if (!framework?.subjectId) return res.status(403).json({ error: 'Accès non autorisé.' });
       const [student] = await db.select().from(students).where(and(eq(students.id, evaluation.studentId), eq(students.organizationId, orgId))).limit(1);
-      const teacher = await getTeacherForUser(req.user!.id, orgId);
-      if (!student?.classId || !teacher || !(await db.select({ id: teacherAssignments.id }).from(teacherAssignments).where(and(eq(teacherAssignments.organizationId, orgId), eq(teacherAssignments.teacherId, teacher.id), eq(teacherAssignments.classId, student.classId), eq(teacherAssignments.subjectId, framework.subjectId))).limit(1)).length) return res.status(403).json({ error: 'Affectation pédagogique requise.' });
+      if (!student?.classId || !(await requireTeacherSubjectAccess(req.user!, student.classId, framework.subjectId))) {
+        return res.status(403).json({ error: 'Affectation pédagogique requise.' });
+      }
     }
     const title = typeof req.body?.title === 'string' ? req.body.title.trim() : '';
     const sourceType = req.body?.sourceType;
