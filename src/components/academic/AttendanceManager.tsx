@@ -39,6 +39,11 @@ export const AttendanceManager: React.FC = () => {
   }, [user?.role]);
 
   useEffect(() => {
+    if (!canReadAttendance) {
+      setClasses([]);
+      setSelectedClassId('');
+      return;
+    }
     async function loadClasses() {
       try {
         const data = await apiFetch<any[]>('/classes');
@@ -51,7 +56,7 @@ export const AttendanceManager: React.FC = () => {
       }
     }
     loadClasses();
-  }, [user?.role, canTakeAttendance]);
+  }, [user?.role, canReadAttendance]);
 
   useEffect(() => {
     let active = true;
