@@ -228,6 +228,7 @@ export const AttendanceManager: React.FC = () => {
           <label htmlFor="attendance-subject" className="text-xs font-semibold text-[#344054]">Matière / séance</label>
           <select id="attendance-subject" value={selectedSubjectId} onChange={(e) => setSelectedSubjectId(e.target.value)} className="w-full rounded-lg border border-[#D0D5DD] bg-white px-3 py-2 text-sm" required disabled={!eligibleOptions.length}>
             {!eligibleOptions.length && <option value="">Aucune matière affectée</option>}
+            {selectedSubjectId && !eligibleOptions.some(option => option.subjectId === selectedSubjectId) && attendanceSessions.some(session => session.subjectId === selectedSubjectId) && <option value={selectedSubjectId}>{attendanceSessions.find(session => session.subjectId === selectedSubjectId)?.subjectName || 'Matière historique'} — archive</option>}
             {eligibleOptions.map((option) => <option key={option.subjectId} value={option.subjectId}>{option.subjectName} — {option.teacherName}</option>)}
           </select>
         </div>
