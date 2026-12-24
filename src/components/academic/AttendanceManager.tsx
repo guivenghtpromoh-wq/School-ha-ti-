@@ -141,7 +141,7 @@ export const AttendanceManager: React.FC = () => {
       }
     }
     loadStudentsAndAttendance();
-  }, [selectedClassId, selectedSubjectId, attendanceDate, canReadAttendance]);
+  }, [selectedClassId, selectedSubjectId, selectedTimetableId, attendanceDate, canReadAttendance]);
 
   const filteredStudents = useMemo(() => { const term=studentSearch.trim().toLocaleLowerCase('fr'); return students.filter((student) => !term || [student.name, student.firstName, student.lastName, student.matricule].some((value) => String(value || '').toLocaleLowerCase('fr').includes(term))); }, [students, studentSearch]);
   const attendanceCounts = useMemo(() => ({ present:students.filter(student=>(records[student.id]||'PRESENT')==='PRESENT').length, absent:students.filter(student=>records[student.id]==='ABSENT').length, late:students.filter(student=>records[student.id]==='LATE').length, excused:students.filter(student=>records[student.id]==='EXCUSED').length }), [students, records]);
@@ -176,6 +176,8 @@ export const AttendanceManager: React.FC = () => {
           records: payload.map(({ studentId, status, note }) => ({ studentId, status, note })),
         }),
       });
+      const refreshedSessions = await apiFetch<any[]>(`/attendance?classId=${encodeURIComponent(selectedClassId)}`);
+      setAttendanceSessions(Array.isArray(refreshedSessions) ? refreshedSessions : []);
       showToast('Feuille de présence enregistrée avec succès !', 'success');
     } catch (err: any) {
       showToast(err.message || 'Erreur lors de l’enregistrement.', 'error');
