@@ -4,6 +4,21 @@ import { useToast } from '../../context/ToastContext';
 import { useAuth } from '../../context/AuthContext';
 import { Banknote, Receipt, Plus, Printer, CheckCircle2, History } from 'lucide-react';
 
+const fetchAllFinancePages = async <T,>(path: string): Promise<T[]> => {
+  const rows: T[] = [];
+  let page = 1;
+  while (page <= 10000) {
+    const response = await apiFetch<any>(`${path}?limit=100&page=${page}&paginated=true`);
+    if (Array.isArray(response)) return page === 1 ? response : rows.concat(response);
+    const pageRows = Array.isArray(response?.data) ? response.data as T[] : [];
+    rows.push(...pageRows);
+    if (!response?.pagination?.hasMore) return rows;
+    if (pageRows.length === 0) throw new Error('La pagination financière a renvoyé une page vide avant la fin des résultats.');
+    page += 1;
+  }
+  throw new Error('Le nombre de pages financières dépasse la limite de sécurité.');
+};
+
 export const CashFinance: React.FC = () => {
   const { showToast } = useToast();
   const { user, organization } = useAuth();
@@ -70,11 +85,11 @@ export const CashFinance: React.FC = () => {
       const canReadInvoices = permissions.includes('finance.invoices.read');
       const canReadCash = permissions.includes('finance.cash.read');
       const results = await Promise.allSettled([
-        canReadInvoices ? apiFetch<any[]>('/finance/invoices') : Promise.resolve([]),
+        canReadInvoices ? fetchAllFinancePages<any>('/finance/invoices') : Promise.resolve([]),
         canReadCash ? apiFetch<any[]>('/finance/receipts') : Promise.resolve([]),
         canReadCash ? apiFetch<any[]>('/finance/registers') : Promise.resolve([]),
         canReadCash ? apiFetch<any[]>('/finance/sessions') : Promise.resolve([]),
-        canReadCash ? apiFetch<any[]>('/finance/payments') : Promise.resolve([]),
+        canReadCash ? fetchAllFinancePages<any>('/finance/payments') : Promise.resolve([]),
         canReadCash ? apiFetch<any[]>('/finance/refunds') : Promise.resolve([]),
       ]);
       const failures: string[] = [];
