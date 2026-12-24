@@ -147,7 +147,7 @@ export const TimetableManager: React.FC = () => {
     }
     setSaving(true);
     try {
-      await apiFetch('/timetable', { method: 'POST', body: JSON.stringify({ classId: selectedClassId, subjectId: form.subjectId, teacherId: isProfessor ? null : (form.teacherId || null), dayOfWeek: Number(form.dayOfWeek), startTime: form.startTime, endTime: form.endTime, room: form.room }) });
+      await apiFetch('/timetable', { method: 'POST', body: JSON.stringify({ classId: selectedClassId, subjectId: form.subjectId, ...(!isProfessor ? { teacherId: form.teacherId } : {}), dayOfWeek: Number(form.dayOfWeek), startTime: form.startTime, endTime: form.endTime, room: form.room }) });
       const refreshed = await apiFetch<any[]>('/timetable?classId=' + encodeURIComponent(selectedClassId));
       setSchedule(refreshed || []);
       showToast('Cours ajouté à l’emploi du temps.', 'success');
