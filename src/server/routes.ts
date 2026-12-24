@@ -1905,7 +1905,25 @@ apiRouter.get('/classes/:id/subjects', requireAuth, requireRole(['DIRECTION']), 
       .innerJoin(subjects, and(eq(subjects.id, classSubjects.subjectId), eq(subjects.organizationId, orgId)))
       .where(and(eq(classSubjects.organizationId, orgId), eq(classSubjects.classId, classId)))
       .orderBy(subjects.name);
-    return res.json(rows);
+    const assignmentRows = rows.length ? await db.select({
+      id: teacherAssignments.id,
+      teacherId: teacherAssignments.teacherId,
+      subjectId: teacherAssignments.subjectId,
+      createdAt: teacherAssignments.createdAt,
+      teacherName: sql<string>`COALESCE(${users.fullName}, ${teachers.matricule})`,
+    }).from(teacherAssignments)
+      .innerJoin(teachers, and(eq(teachers.id, teacherAssignments.teacherId), eq(teachers.organizationId, orgId)))
+      .leftJoin(users, and(eq(users.id, teachers.userId), eq(users.organizationId, orgId)))
+      .where(and(eq(teacherAssignments.organizationId, orgId), eq(teacherAssignments.classId, classId)))
+      .orderBy(desc(teacherAssignments.createdAt)) : [];
+    const assignmentBySubject = new Map<string, any>();
+    for (const assignment of assignmentRows) {
+      if (!assignmentBySubject.has(assignment.subjectId)) assignmentBySubject.set(assignment.subjectId, assignment);
+    }
+    return res.json(rows.map((row: any) => {
+      const assigned = assignmentBySubject.get(row.subjectId);
+      return { ...row, teacherId: assigned?.teacherId || null, teacherName: assigned?.teacherName || null };
+    }));
   } catch (err: any) {
     return sendError(res, err, req, 'GET_CLASS_SUBJECTS');
   }
@@ -1919,8 +1937,9 @@ apiRouter.post('/classes/:id/subjects', requireAuth, requireRole(['DIRECTION']),
     const subjectId = typeof req.body.subjectId === 'string' ? req.body.subjectId.trim() : '';
     const maxScore = Number(req.body.maxScore);
     const coefficient = Number(req.body.coefficient ?? 1);
-    if (!subjectId || !Number.isFinite(maxScore) || maxScore <= 0 || !Number.isInteger(coefficient) || coefficient < 1 || coefficient > 1000) {
-      return res.status(400).json({ error: 'Matière, barème positif et coefficient entier valide requis.' });
+    const teacherId = typeof req.body.teacherId === 'string' ? req.body.teacherId.trim() : '';
+    if (!subjectId || !teacherId || !Number.isFinite(maxScore) || maxScore <= 0 || !Number.isInteger(coefficient) || coefficient < 1 || coefficient > 1000) {
+      return res.status(400).json({ error: 'Matière, professeur, barème positif et coefficient entier valide requis.' });
     }
 
     const [classRow] = await db.select({ id: classes.id }).from(classes)
@@ -1929,8 +1948,12 @@ apiRouter.post('/classes/:id/subjects', requireAuth, requireRole(['DIRECTION']),
     const [subjectRow] = await db.select({ id: subjects.id }).from(subjects)
       .where(and(eq(subjects.id, subjectId), eq(subjects.organizationId, orgId))).limit(1);
     if (!subjectRow) return res.status(404).json({ error: 'Matière introuvable dans cet établissement.' });
+    const [teacherRow] = await db.select({ id: teachers.id }).from(teachers)
+      .where(and(eq(teachers.id, teacherId), eq(teachers.organizationId, orgId))).limit(1);
+    if (!teacherRow) return res.status(404).json({ error: 'Professeur introuvable dans cet établissement.' });
 
-    const [saved] = await db.insert(classSubjects).values({
+    const saved = await db.transaction(async (tx: any) => {
+      const [classSubject] = await tx.insert(classSubjects).values({
       id: 'cls_sbj_' + crypto.randomUUID(),
       organizationId: orgId,
       classId,
@@ -1940,17 +1963,33 @@ apiRouter.post('/classes/:id/subjects', requireAuth, requireRole(['DIRECTION']),
     }).onConflictDoUpdate({
       target: [classSubjects.organizationId, classSubjects.classId, classSubjects.subjectId],
       set: { maxScore, coefficient },
-    }).returning();
+      }).returning();
+
+      // Une seule personne est responsable d'une matière dans une classe.
+      await tx.delete(teacherAssignments).where(and(
+        eq(teacherAssignments.organizationId, orgId),
+        eq(teacherAssignments.classId, classId),
+        eq(teacherAssignments.subjectId, subjectId),
+      ));
+      const [assignment] = await tx.insert(teacherAssignments).values({
+        id: 'tch_asg_' + crypto.randomUUID(),
+        organizationId: orgId,
+        teacherId,
+        classId,
+        subjectId,
+      }).returning();
+      return { classSubject, assignment };
+    });
 
     await logAudit({
       organizationId: orgId,
       userId: req.user!.id,
       action: 'UPSERT_CLASS_SUBJECT',
       entity: 'CLASS_SUBJECT',
-      entityId: saved.id,
+      entityId: saved.classSubject.id,
       details: `Configuration de la matière ${subjectId} pour la classe ${classId} : barème ${maxScore}, coefficient ${coefficient}.`,
     });
-    return res.status(200).json(saved);
+    return res.status(200).json({ ...saved.classSubject, teacherId: saved.assignment.teacherId });
   } catch (err: any) {
     return sendError(res, err, req, 'UPSERT_CLASS_SUBJECT');
   }
