@@ -35,8 +35,6 @@ export const AttendanceManager: React.FC = () => {
     apiFetch<{ permissions: string[] }>('/auth/permissions')
       .then(data => { if (!cancelled) setPermissions(Array.isArray(data.permissions) ? data.permissions : []); })
       .catch(() => { if (!cancelled) setPermissions([]); });
-    const attendanceCompletion = students.length ? Math.round(((students.length - attendanceCounts.unrecorded) / students.length) * 100) : 0;
-
   return () => { cancelled = true; };
   }, [user?.role]);
 
@@ -205,6 +203,8 @@ export const AttendanceManager: React.FC = () => {
       setSaving(false);
     }
   };
+
+  const attendanceCompletion = students.length ? Math.round(((students.length - attendanceCounts.unrecorded) / students.length) * 100) : 0;
 
   return (
     <div className="attendance-workspace space-y-6">
