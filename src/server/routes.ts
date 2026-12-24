@@ -5204,11 +5204,15 @@ apiRouter.post('/assessments/:id/grades', requireAuth, requireRole(['DIRECTION',
         const stdList = await tx
           .select()
           .from(students)
-          .where(and(eq(students.id, g.studentId), eq(students.organizationId, orgId)))
+          .where(and(
+            eq(students.id, g.studentId),
+            eq(students.organizationId, orgId),
+            eq(students.status, 'ENROLLED'),
+          ))
           .limit(1);
 
         if (stdList.length === 0) {
-          throw { status: 400, message: `Élève ID ${g.studentId} introuvable dans cet établissement.` };
+          throw { status: 400, message: `Élève ID ${g.studentId} introuvable ou non inscrit dans cet établissement.` };
         }
 
         const student = stdList[0];
