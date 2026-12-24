@@ -30,15 +30,26 @@ export const StudentAcademicRecords: React.FC<Props> = ({ initialView = 'grades'
 
   useEffect(() => {
     let active = true;
-    apiFetch<Child[]>('/students?limit=100')
-      .then(rows => {
+    async function loadChildren() {
+      try {
+        const available: Child[] = [];
+        let page = 1;
+        let hasMore = true;
+        while (hasMore) {
+          const result = await apiFetch<any>(`/students?limit=100&page=${page}&paginated=true`);
+          available.push(...(Array.isArray(result?.data) ? result.data : []));
+          hasMore = Boolean(result?.pagination?.hasMore);
+          page += 1;
+        }
         if (!active) return;
-        const available = rows || [];
         setChildren(available);
         if (user?.role === 'ELEVE') setSelectedStudentId(available[0]?.id || '');
         else setSelectedStudentId(current => current && available.some(item => item.id === current) ? current : '');
-      })
-      .catch((error: any) => { if (active) showToast(error.message || 'Impossible de charger les élèves liés au compte.', 'error'); });
+      } catch (error: any) {
+        if (active) showToast(error.message || 'Impossible de charger les élèves liés au compte.', 'error');
+      }
+    }
+    loadChildren();
     return () => { active = false; };
   }, [user?.role, showToast]);
 
