@@ -403,7 +403,7 @@ export const StudentsManager: React.FC = () => {
                 </div>
               </fieldset>
               <div className="flex items-start gap-3 rounded-xl border border-[#DCE8DF] bg-[#F3F8F4] p-3">
-                <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-[#315C43]">ID</span>
+                <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-[#315C43]"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 7h3l1.5-2h7L17 7h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="3.2"/></svg></span>
                 <div><p className="text-xs font-semibold text-[#26372E]">Photo de profil de l’élève</p><p className="mt-1 text-[11px] leading-5 text-[#69736D]">Après l’activation de son compte, l’élève pourra ajouter sa photo depuis ses paramètres. Elle apparaîtra automatiquement dans les listes, les présences, les notes et son dossier à la Direction.</p></div>
               </div>
               <div className="flex justify-end gap-2 border-t border-[#E8ECEA] pt-3">
