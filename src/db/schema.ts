@@ -229,13 +229,14 @@ export const attendanceSessions = pgTable('attendance_sessions', {
   organizationId: text('organization_id').references(() => organizations.id).notNull(),
   classId: text('class_id').references(() => classes.id).notNull(),
   subjectId: text('subject_id').references(() => subjects.id),
+  timetableId: text('timetable_id').references(() => timetables.id),
   teacherId: text('teacher_id').references(() => teachers.id).notNull(),
   date: text('date').notNull(), // "YYYY-MM-DD"
   status: text('status').default('COMPLETED').notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 }, (table) => [
   uniqueIndex('attendance_sessions_org_class_date_subject_uq').on(
-    table.organizationId, table.classId, table.date, sql`COALESCE(${table.subjectId}, '')`
+    table.organizationId, table.classId, table.date, sql`COALESCE(${table.subjectId}, '')`, sql`COALESCE(${table.timetableId}, '')`
   ),
 ]);
 
