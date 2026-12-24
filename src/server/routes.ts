@@ -1849,6 +1849,24 @@ apiRouter.get('/classes/:id', requireAuth, async (req: AuthenticatedRequest, res
       return res.status(403).json({ error: 'Accès interdit aux classes d’un autre établissement.' });
     }
 
+    if (req.user!.role === 'ELEVE') {
+      const student = await getStudentForUser(req.user!.id, orgId);
+      if (!student || student.status !== 'ENROLLED' || student.classId !== classId) {
+        return res.status(403).json({ error: 'Cette classe n’est pas accessible à votre compte élève.' });
+      }
+    } else if (req.user!.role === 'PARENT') {
+      const childIds = await getGuardianChildrenIds(req.user!.id, orgId);
+      const [enrolledChild] = childIds.length ? await db.select({ id: students.id }).from(students).where(and(
+        inArray(students.id, childIds),
+        eq(students.organizationId, orgId),
+        eq(students.classId, classId),
+        eq(students.status, 'ENROLLED'),
+      )).limit(1) : [];
+      if (!enrolledChild) {
+        return res.status(403).json({ error: 'Cette classe n’est associée à aucun enfant actuellement inscrit.' });
+      }
+    }
+
     const cls = await db
       .select()
       .from(classes)
