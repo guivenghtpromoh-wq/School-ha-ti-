@@ -93,7 +93,7 @@ export async function requireStudentAccess(user: User, studentId: string): Promi
   }
 
   if (user.role === 'PROFESSEUR') {
-    if (!student.classId) return false;
+    if (student.status !== 'ENROLLED' || !student.classId) return false;
     return await requireTeacherClassAccess(user, student.classId);
   }
 
