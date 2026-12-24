@@ -3786,7 +3786,7 @@ apiRouter.get('/attendance/my-records', requireAuth, requireDirectionPersonnelPe
 
     if (role === 'ELEVE') {
       const student = await getStudentForUser(req.user!.id, orgId);
-      if (!student) return res.json([]);
+      if (!student || student.status !== 'ENROLLED') return res.json([]);
       if (requestedStudentId && requestedStudentId !== student.id) {
         return res.status(403).json({ error: 'Accès refusé aux présences d’un autre élève.' });
       }
@@ -3797,9 +3797,19 @@ apiRouter.get('/attendance/my-records', requireAuth, requireDirectionPersonnelPe
       if (requestedStudentId && !childIds.includes(requestedStudentId)) {
         return res.status(403).json({ error: 'Cet élève n’est pas lié à votre compte parent.' });
       }
+      const enrolledChildren = await db.select({ id: students.id }).from(students).where(and(
+        inArray(students.id, childIds),
+        eq(students.organizationId, orgId),
+        eq(students.status, 'ENROLLED'),
+      ));
+      const enrolledChildIds = enrolledChildren.map((child) => child.id);
+      if (requestedStudentId && !enrolledChildIds.includes(requestedStudentId)) {
+        return res.status(403).json({ error: 'Les présences de cet élève ne sont pas accessibles.' });
+      }
+      if (!enrolledChildIds.length) return res.json([]);
       conditions.push(requestedStudentId
         ? eq(attendanceRecords.studentId, requestedStudentId)
-        : inArray(attendanceRecords.studentId, childIds));
+        : inArray(attendanceRecords.studentId, enrolledChildIds));
     } else if (role === 'PROFESSEUR') {
       const assignedClassIds = await getTeacherAssignedClassIds(req.user!.id, orgId);
       const teacher = await getTeacherForUser(req.user!.id, orgId);
