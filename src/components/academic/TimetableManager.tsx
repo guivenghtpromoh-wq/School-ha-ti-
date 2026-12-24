@@ -17,6 +17,7 @@ const PERIODS = [
 export const TimetableManager: React.FC = () => {
   const { showToast } = useToast();
   const { user } = useAuth();
+  const canViewStudentRecords = user?.role === 'DIRECTION';
   const [permissions, setPermissions] = useState<string[]>([]);
   const isDirection = user?.role === 'DIRECTION';
   const canManage = !isDirection || permissions.includes('academic.timetables.manage');
@@ -28,6 +29,11 @@ export const TimetableManager: React.FC = () => {
   const [teachers, setTeachers] = useState<any[]>([]);
   const [form, setForm] = useState({ subjectId: '', teacherId: '', dayOfWeek: '1', startTime: '08:00', endTime: '09:00', room: '' });
   const [saving, setSaving] = useState(false);
+  const [rosterSlot, setRosterSlot] = useState<any | null>(null);
+  const [classStudents, setClassStudents] = useState<any[]>([]);
+  const [rosterLoading, setRosterLoading] = useState(false);
+  const [studentSummary, setStudentSummary] = useState<any | null>(null);
+  const [summaryLoading, setSummaryLoading] = useState(false);
   const displayPeriods = Array.from(new Set([
     ...PERIODS,
     ...schedule.map((entry) => `${entry.startTime} - ${entry.endTime}`),
@@ -83,6 +89,42 @@ export const TimetableManager: React.FC = () => {
     }
     loadSchedule();
   }, [selectedClassId, canManage]);
+
+  const openClassRoster = async (entry: any) => {
+    if (!canViewStudentRecords || !entry.classId) return;
+    setRosterSlot(entry);
+    setStudentSummary(null);
+    setClassStudents([]);
+    setRosterLoading(true);
+    try {
+      const rows = await apiFetch<any[]>(`/students?classId=${encodeURIComponent(entry.classId)}`);
+      setClassStudents(Array.isArray(rows) ? rows : []);
+    } catch (err: any) {
+      showToast(err.message || 'Impossible de charger les élèves de cette classe.', 'error');
+      setRosterSlot(null);
+    } finally {
+      setRosterLoading(false);
+    }
+  };
+
+  const openStudentSummary = async (student: any) => {
+    setSummaryLoading(true);
+    setStudentSummary(null);
+    try {
+      const summary = await apiFetch<any>(`/students/${encodeURIComponent(student.id)}/academic-summary`);
+      setStudentSummary(summary);
+    } catch (err: any) {
+      showToast(err.message || 'Impossible de charger le dossier de cet élève.', 'error');
+    } finally {
+      setSummaryLoading(false);
+    }
+  };
+
+  const formatDateOnly = (value?: string) => {
+    if (!value) return '—';
+    const [year, month, day] = String(value).slice(0, 10).split('-');
+    return year && month && day ? `${day}/${month}/${year}` : '—';
+  };
 
   const createSlot = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -180,7 +222,14 @@ export const TimetableManager: React.FC = () => {
                       key={day}
                       className="p-2.5 rounded-xl border border-dashed border-[#E8ECEA] min-h-[56px] flex flex-col justify-center items-center text-center hover:border-[#18A66A] transition bg-[#F7F8F7]/40"
                     >
-                      {entries.length ? entries.map((entry) => (
+                      {entries.length ? entries.map((entry) => canViewStudentRecords ? (
+                        <button type="button" key={entry.id} onClick={() => void openClassRoster(entry)} className="w-full space-y-0.5 rounded-lg border-t border-[#E8ECEA] px-1 pt-2 text-center first:border-0 first:pt-0 hover:bg-[#EAF7EF] focus:outline-none focus:ring-2 focus:ring-[#0B3D2E]">
+                          <div className="font-bold text-[#0B3D2E]">{entry.subjectName}</div>
+                          {!canManage && <div className="text-[10px] font-semibold text-[#69736D]">{entry.className}</div>}
+                          <div className="text-[10px] text-[#69736D]">{entry.teacherName || 'Enseignant non affecté'}{entry.room ? ' · ' + entry.room : ''}</div>
+                          <span className="text-[9px] font-semibold text-[#0B3D2E]">Voir les élèves</span>
+                        </button>
+                      ) : (
                         <div key={entry.id} className="space-y-0.5 border-t border-[#E8ECEA] pt-2 first:border-0 first:pt-0">
                           <div className="font-bold text-[#0B3D2E]">{entry.subjectName}</div>
                           {!canManage && <div className="text-[10px] font-semibold text-[#69736D]">{entry.className}</div>}
@@ -211,7 +260,7 @@ export const TimetableManager: React.FC = () => {
                 return <div key={period} className="flex gap-3 px-4 py-3">
                   <span className="w-24 shrink-0 pt-0.5 font-mono text-[10px] font-semibold text-[#78857D]">{period}</span>
                   <div className="min-w-0 flex-1">
-                    {entry ? <><p className="text-sm font-semibold text-[#173D2C]">{entry.subjectName}</p><p className="mt-1 text-xs text-[#69766F]">{entry.teacherName || 'Enseignant non affecté'}{entry.room ? ' · ' + entry.room : ''}</p></> : <p className="text-xs text-[#A0AAA4]">Libre</p>}
+                    {entry ? (canViewStudentRecords ? <button type="button" onClick={() => void openClassRoster(entry)} className="w-full rounded-lg py-1 text-left hover:bg-[#EAF7EF]"><p className="text-sm font-semibold text-[#173D2C]">{entry.subjectName}</p><p className="mt-1 text-xs text-[#69766F]">{entry.teacherName || 'Enseignant non affecté'}{entry.room ? ' · ' + entry.room : ''}</p><p className="mt-1 text-[10px] font-semibold text-[#0B3D2E]">Voir les élèves</p></button> : <><p className="text-sm font-semibold text-[#173D2C]">{entry.subjectName}</p><p className="mt-1 text-xs text-[#69766F]">{entry.teacherName || 'Enseignant non affecté'}{entry.room ? ' · ' + entry.room : ''}</p></>) : <p className="text-xs text-[#A0AAA4]">Libre</p>}
                   </div>
                   {entry && <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-[#F2C94C]" />}
                 </div>;
@@ -219,9 +268,7 @@ export const TimetableManager: React.FC = () => {
                 <div key={entry.id} className="flex gap-3 px-4 py-3">
                   <span className="w-24 shrink-0 pt-0.5 font-mono text-[10px] font-semibold text-[#78857D]">{entry.startTime}–{entry.endTime}</span>
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold text-[#173D2C]">{entry.subjectName}</p>
-                    <p className="mt-1 text-xs font-semibold text-[#69766F]">{entry.className}</p>
-                    <p className="mt-1 text-xs text-[#69766F]">{entry.teacherName || 'Enseignant non affecté'}{entry.room ? ' · ' + entry.room : ''}</p>
+                    {canViewStudentRecords ? <button type="button" onClick={() => void openClassRoster(entry)} className="w-full rounded-lg py-1 text-left hover:bg-[#EAF7EF]"><p className="text-sm font-semibold text-[#173D2C]">{entry.subjectName}</p><p className="mt-1 text-xs font-semibold text-[#69766F]">{entry.className}</p><p className="mt-1 text-xs text-[#69766F]">{entry.teacherName || 'Enseignant non affecté'}{entry.room ? ' · ' + entry.room : ''}</p><p className="mt-1 text-[10px] font-semibold text-[#0B3D2E]">Voir les élèves</p></button> : <><p className="text-sm font-semibold text-[#173D2C]">{entry.subjectName}</p><p className="mt-1 text-xs font-semibold text-[#69766F]">{entry.className}</p><p className="mt-1 text-xs text-[#69766F]">{entry.teacherName || 'Enseignant non affecté'}{entry.room ? ' · ' + entry.room : ''}</p></>}
                   </div>
                 </div>
               ))}
@@ -230,6 +277,28 @@ export const TimetableManager: React.FC = () => {
         })}
         {!loading && schedule.length === 0 && <p className="rounded-2xl border border-dashed border-[#D8E2DB] bg-white p-8 text-center text-sm text-[#69766F]">Aucun cours planifié pour cette classe.</p>}
       </section>
+
+      {rosterSlot && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-3 sm:p-5" role="dialog" aria-modal="true" aria-labelledby="class-roster-title">
+          <section className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-[#E3EAE5] bg-white p-4 shadow-xl sm:p-6">
+            <header className="flex items-start justify-between gap-4"><div><p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#0B3D2E]">Emploi du temps · {rosterSlot.subjectName}</p><h2 id="class-roster-title" className="mt-1 text-xl font-bold text-[#14251C]">Élèves de {rosterSlot.className || 'la classe'}</h2><p className="mt-1 text-xs text-[#69736D]">Sélectionnez un élève pour consulter son dossier scolaire.</p></div><button type="button" onClick={() => { setRosterSlot(null); setStudentSummary(null); }} className="rounded-lg border border-[#D8DED9] px-3 py-2 text-sm">Fermer</button></header>
+            {rosterLoading ? <p className="py-12 text-center text-sm text-[#69736D]">Chargement des élèves…</p> : classStudents.length ? <div className="mt-4 divide-y divide-[#E8ECEA] rounded-xl border border-[#E3EAE5]">{classStudents.map(student => <div key={student.id} className="flex items-center gap-3 p-3"><div className="flex min-w-0 flex-1 items-center gap-3">{student.avatarUrl ? <img src={student.avatarUrl} alt="" className="h-11 w-11 rounded-full border border-[#E3EAE5] object-cover" /> : <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#EAF0EB] text-xs font-bold text-[#315C43]">{student.firstName?.[0]}{student.lastName?.[0]}</span>}<div className="min-w-0"><p className="truncate text-sm font-semibold text-[#14251C]">{student.firstName} {student.lastName}</p><p className="mt-1 text-[11px] text-[#69736D]">{student.matricule || 'Matricule non renseigné'} · Né(e) le {formatDateOnly(student.birthDate)}</p></div></div><button type="button" onClick={() => void openStudentSummary(student)} className="shrink-0 rounded-lg border border-[#0B3D2E] px-3 py-2 text-[11px] font-semibold text-[#0B3D2E]">Voir la fiche</button></div>)}</div> : <p className="mt-4 rounded-xl border border-dashed border-[#D8E2DC] p-8 text-center text-sm text-[#69736D]">Aucun élève n’est inscrit dans cette classe.</p>}
+          </section>
+        </div>
+      )}
+
+      {(summaryLoading || studentSummary) && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-3 sm:p-5" role="dialog" aria-modal="true" aria-labelledby="timetable-student-summary-title">
+          <section className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-4 shadow-xl sm:p-6">
+            <header className="flex items-start justify-between gap-3"><div><p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#0B3D2E]">Dossier scolaire</p><h2 id="timetable-student-summary-title" className="mt-1 text-lg font-bold text-[#14251C]">Fiche de l’élève</h2></div><button type="button" onClick={() => setStudentSummary(null)} className="rounded-lg border border-[#D8DED9] px-3 py-2 text-sm">Retour</button></header>
+            {summaryLoading ? <p className="py-10 text-center text-sm text-[#69736D]">Chargement du dossier…</p> : studentSummary && <>
+              <div className="mt-4 flex items-center gap-3 rounded-xl bg-[#F8FAF8] p-3">{studentSummary.student.avatarUrl ? <img src={studentSummary.student.avatarUrl} alt="" className="h-16 w-16 rounded-full object-cover" /> : <span className="flex h-16 w-16 items-center justify-center rounded-full bg-[#EAF0EB] font-bold text-[#315C43]">{studentSummary.student.firstName?.[0]}{studentSummary.student.lastName?.[0]}</span>}<div className="min-w-0"><p className="font-bold text-[#14251C]">{studentSummary.student.firstName} {studentSummary.student.lastName}</p><p className="text-xs text-[#69736D]">{studentSummary.student.matricule} · {studentSummary.student.className || 'Classe non affectée'}</p><p className="mt-1 text-xs text-[#69736D]">Date de naissance : {formatDateOnly(studentSummary.student.birthDate)}</p></div></div>
+              <div className="mt-3 rounded-xl border border-[#E3EAE5] p-3"><p className="text-xs text-[#69736D]">Moyenne des résultats publiés</p>{studentSummary.average === null ? <span className="mt-1 inline-flex rounded-full bg-[#F1F3F1] px-2.5 py-1 text-xs font-semibold text-[#69736D]">Non disponible</span> : <span className="mt-1 inline-flex rounded-full bg-[#EAF7EF] px-2.5 py-1 text-sm font-bold text-[#087C4B]">{Number(studentSummary.average).toFixed(2)} / {studentSummary.averageScale}</span>}</div>
+              <section className="mt-4"><div className="flex items-center justify-between"><h3 className="text-sm font-bold text-[#14251C]">Évaluations publiées</h3><span className="rounded-full bg-[#EEF2EF] px-2 py-1 text-[10px] font-semibold text-[#46534B]">{studentSummary.publishedAssessments.length}</span></div>{studentSummary.publishedAssessments.length ? <div className="mt-2 space-y-2">{studentSummary.publishedAssessments.map((item: any) => <article key={item.id} className="flex items-center justify-between gap-3 rounded-lg border border-[#E3EAE5] p-3"><div className="min-w-0"><p className="text-xs font-semibold text-[#14251C]">{item.subjectName} · {item.assessmentTitle}</p><p className="mt-1 text-[10px] text-[#69736D]">{item.termName} · {formatDateOnly(item.assessmentDate)}</p></div><div className="text-right"><span className="rounded-full bg-[#EAF7EF] px-2 py-1 text-[10px] font-semibold text-[#087C4B]">{item.status === 'LOCKED' ? 'Verrouillée' : 'Publiée'}</span><p className="mt-1 text-xs font-bold tabular-nums text-[#14251C]">{Number(item.score).toFixed(2)} / {Number(item.maxScore).toFixed(2)}</p></div></article>)}</div> : <p className="mt-2 rounded-lg border border-dashed border-[#D8E2DC] p-5 text-center text-xs text-[#69736D]">Aucun résultat publié.</p>}</section>
+            </>}
+          </section>
+        </div>
+      )}
     </div>
   );
 };
