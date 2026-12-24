@@ -320,6 +320,11 @@ describe('Academic role access with isolated school records', () => {
       expect(withdrawnStudentClasses.status).toBe(200);
       expect(withdrawnStudentClasses.body).toHaveLength(0);
 
+      const withdrawnStudentClassDetail = await request(app)
+        .get(`/api/classes/${ids.class}`)
+        .set('Authorization', `Bearer ${studentToken}`);
+      expect(withdrawnStudentClassDetail.status).toBe(403);
+
       const withdrawnStudentTimetable = await request(app)
         .get('/api/timetable')
         .set('Authorization', `Bearer ${studentToken}`);
@@ -350,6 +355,11 @@ describe('Academic role access with isolated school records', () => {
       expect(parentHomeworkWithOneEnrolledChild.status).toBe(200);
       expect(parentHomeworkWithOneEnrolledChild.body.map((item: any) => item.id)).toContain(homeworkId);
 
+      const parentClassDetailWithOneEnrolledChild = await request(app)
+        .get(`/api/classes/${ids.class}`)
+        .set('Authorization', `Bearer ${parentToken}`);
+      expect(parentClassDetailWithOneEnrolledChild.status).toBe(200);
+
       await db.update(students).set({ status: 'WITHDRAWN' }).where(eq(students.id, ids.studentB));
       const parentHomeworkWithoutEnrolledChildren = await request(app)
         .get('/api/assignments')
@@ -362,6 +372,11 @@ describe('Academic role access with isolated school records', () => {
         .set('Authorization', `Bearer ${parentToken}`);
       expect(parentClassesWithoutEnrolledChildren.status).toBe(200);
       expect(parentClassesWithoutEnrolledChildren.body).toHaveLength(0);
+
+      const parentClassDetailWithoutEnrolledChildren = await request(app)
+        .get(`/api/classes/${ids.class}`)
+        .set('Authorization', `Bearer ${parentToken}`);
+      expect(parentClassDetailWithoutEnrolledChildren.status).toBe(403);
 
       const parentTimetableWithoutEnrolledChildren = await request(app)
         .get('/api/timetable')
