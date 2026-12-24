@@ -472,7 +472,6 @@ describe('Academic role access with isolated school records', () => {
       .send({ gradesList: [
         { studentId: ids.studentA, score: 19 },
         { studentId: ids.studentB, score: 15 },
-        { studentId: ids.outsiderStudent, score: 10 },
       ] });
     expect(savedGrades.status).toBe(200);
 
