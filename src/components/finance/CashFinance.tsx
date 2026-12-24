@@ -99,7 +99,7 @@ export const CashFinance: React.FC = () => {
         canReadCashOperations ? apiFetch<any[]>('/finance/registers') : Promise.resolve([]),
         canReadCashOperations ? apiFetch<any[]>('/finance/sessions') : Promise.resolve([]),
         canReadCash ? fetchAllFinancePages<any>('/finance/payments') : Promise.resolve([]),
-        canReadCashOperations ? apiFetch<any[]>('/finance/refunds') : Promise.resolve([]),
+        canReadCashOperations ? fetchAllFinancePages<any>('/finance/refunds') : Promise.resolve([]),
       ]);
       const failures: string[] = [];
       const readResult = <T,>(index: number, fallback: T): T => {
