@@ -372,29 +372,29 @@ export const StudentsManager: React.FC = () => {
             </div>
             <form onSubmit={saveStudent} className="mt-5 space-y-5">
               <fieldset className="space-y-3">
-                <legend className="text-xs font-bold uppercase tracking-[0.12em] text-[#315C43]">Identité et état civil</legend>
+                <legend className="text-xs font-bold uppercase tracking-[0.12em] text-[#315C43]">{ht ? 'Idantite ak eta sivil' : 'Identité et état civil'}</legend>
                 <div className="grid grid-cols-1 gap-3 rounded-xl border border-[#E3EAE5] bg-[#FAFBFA] p-3 sm:grid-cols-2">
-                  <label className="text-xs font-semibold">Prénom *
+                  <label className="text-xs font-semibold">{ht ? 'Prenon *' : 'Prénom *'}
                     <input required maxLength={100} autoComplete="given-name" value={form.firstName} onChange={(event) => setForm((current) => ({ ...current, firstName: event.target.value }))} className={inputClass} />
                   </label>
-                  <label className="text-xs font-semibold">Nom *
+                  <label className="text-xs font-semibold">{ht ? 'Siyati *' : 'Nom *'}
                     <input required maxLength={100} autoComplete="family-name" value={form.lastName} onChange={(event) => setForm((current) => ({ ...current, lastName: event.target.value }))} className={inputClass} />
                   </label>
-                  <label className="text-xs font-semibold">Genre *
+                  <label className="text-xs font-semibold">{ht ? 'Sèks *' : 'Genre *'}
                     <select value={form.gender} onChange={(event) => setForm((current) => ({ ...current, gender: event.target.value as 'F' | 'M' }))} className={inputClass}><option value="F">{ht ? 'Fi' : 'Féminin'}</option><option value="M">{ht ? 'Gason' : 'Masculin'}</option></select>
                   </label>
-                  <label className="text-xs font-semibold">Date de naissance *
+                  <label className="text-xs font-semibold">{ht ? 'Dat nesans *' : 'Date de naissance *'}
                     <input required type="date" max={new Date().toISOString().slice(0, 10)} value={form.birthDate} onChange={(event) => setForm((current) => ({ ...current, birthDate: event.target.value }))} className={inputClass} />
                   </label>
                 </div>
               </fieldset>
               <fieldset className="space-y-3">
-                <legend className="text-xs font-bold uppercase tracking-[0.12em] text-[#315C43]">Inscription scolaire</legend>
+                <legend className="text-xs font-bold uppercase tracking-[0.12em] text-[#315C43]">{ht ? 'Enskripsyon nan lekòl' : 'Inscription scolaire'}</legend>
                 <div className="grid grid-cols-1 gap-3 rounded-xl border border-[#E3EAE5] bg-[#FAFBFA] p-3 sm:grid-cols-2">
-                  {!editingId && <label className="text-xs font-semibold">Matricule (facultatif)
-                    <input maxLength={80} autoComplete="off" value={form.matricule} onChange={(event) => setForm((current) => ({ ...current, matricule: event.target.value }))} placeholder="Attribué automatiquement si vide" className={inputClass} />
+                  {!editingId && <label className="text-xs font-semibold">{ht ? 'Matrikil (opsyonèl)' : 'Matricule (facultatif)'}
+                    <input maxLength={80} autoComplete="off" value={form.matricule} onChange={(event) => setForm((current) => ({ ...current, matricule: event.target.value }))} placeholder={ht ? 'Li ap jenere otomatikman si li vid' : 'Attribué automatiquement si vide'} className={inputClass} />
                   </label>}
-                  <label className="text-xs font-semibold">Classe d’affectation
+                  <label className="text-xs font-semibold">{ht ? 'Klas' : 'Classe d’affectation'}
                     <select value={form.classId} onChange={(event) => setForm((current) => ({ ...current, classId: event.target.value }))} className={inputClass}>
                       <option value="">{ht ? 'Pa gen klas pou kounye a' : 'En attente d’affectation'}</option>
                       {classes.map((schoolClass) => <option key={schoolClass.id} value={schoolClass.id}>{schoolClass.name}{schoolClass.level ? ` — ${schoolClass.level}` : ''}</option>)}
@@ -404,7 +404,7 @@ export const StudentsManager: React.FC = () => {
               </fieldset>
               <div className="flex items-start gap-3 rounded-xl border border-[#DCE8DF] bg-[#F3F8F4] p-3">
                 <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-[#315C43]"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 7h3l1.5-2h7L17 7h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="3.2"/></svg></span>
-                <div><p className="text-xs font-semibold text-[#26372E]">Photo de profil de l’élève</p><p className="mt-1 text-[11px] leading-5 text-[#69736D]">Après l’activation de son compte, l’élève pourra ajouter sa photo depuis ses paramètres. Elle apparaîtra automatiquement dans les listes, les présences, les notes et son dossier à la Direction.</p></div>
+                <div><p className="text-xs font-semibold text-[#26372E]">{ht ? 'Foto pwofil elèv la' : 'Photo de profil de l’élève'}</p><p className="mt-1 text-[11px] leading-5 text-[#69736D]">{ht ? 'Apre kont li aktive, elèv la ap kapab ajoute foto li nan paramèt kont li. Foto a ap parèt otomatikman nan lis yo, prezans yo, nòt yo ak dosye Direksyon an.' : 'Après l’activation de son compte, l’élève pourra ajouter sa photo depuis ses paramètres. Elle apparaîtra automatiquement dans les listes, les présences, les notes et son dossier à la Direction.'}</p></div>
               </div>
               <div className="flex justify-end gap-2 border-t border-[#E8ECEA] pt-3">
                 <button type="button" onClick={() => setModalOpen(false)} className="rounded-lg border border-[#D8DED9] px-4 py-2 text-xs font-semibold">{ht ? 'Anile' : 'Annuler'}</button>
