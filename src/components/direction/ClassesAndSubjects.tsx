@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { apiFetch } from '../../api/client';
 import { useToast } from '../../context/ToastContext';
-import { Plus, Layers, BookOpen, GraduationCap, RefreshCw, Settings2, Pencil, X } from 'lucide-react';
+import { Plus, Layers, BookOpen, GraduationCap, RefreshCw, Pencil, X } from 'lucide-react';
 
 type ClassSubject = {
   id: string;
