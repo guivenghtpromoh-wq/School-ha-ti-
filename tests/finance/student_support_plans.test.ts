@@ -68,6 +68,7 @@ describe('Individual student support plans (N02)', () => {
   it('creates, tracks and closes a private plan with tenant isolation', async () => {
     const cross = await auth().post(`/api/students/${crossStudentId}/support-plans`).send({
       title: 'Plan interdit', responsibleUserId: 'usr_support_plan_assignee',
+      startDate: '2026-12-18', targetDate: '2027-01-20',
     });
     expect(cross.status).toBe(404);
 
