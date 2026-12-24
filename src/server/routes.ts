@@ -4039,7 +4039,7 @@ apiRouter.get('/attendance/records', requireAuth, requireRole(['DIRECTION', 'PRO
 });
 
 // Return current class-subject assignments for attendance, limited to the teacher's own subjects.
-apiRouter.get('/attendance/eligible-options', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), requireDirectionOrTeacherPermission('academic.attendance.take'), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.get('/attendance/eligible-options', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), requireDirectionPersonnelPermission('academic.attendance.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const classId = typeof req.query.classId === 'string' ? req.query.classId.trim() : '';
