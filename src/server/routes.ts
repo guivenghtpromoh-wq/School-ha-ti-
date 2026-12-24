@@ -3840,34 +3840,52 @@ apiRouter.get('/attendance/my-records', requireAuth, requireDirectionPersonnelPe
     }
 
     const limit = Math.min(200, Math.max(1, Number.parseInt(String(req.query.limit || '100'), 10) || 100));
-    const rows = await db.select({
-      id: attendanceRecords.id,
-      sessionId: attendanceSessions.id,
-      studentId: attendanceRecords.studentId,
-      status: attendanceRecords.status,
-      note: attendanceRecords.note,
-      date: attendanceSessions.date,
-      classId: attendanceSessions.classId,
-      className: classes.name,
-      subjectName: subjects.name,
-      timetableId: attendanceSessions.timetableId,
-      startTime: timetables.startTime,
-      endTime: timetables.endTime,
-      room: timetables.room,
-      studentFirstName: students.firstName,
-      studentLastName: students.lastName,
-      studentMatricule: students.matricule,
-    })
-      .from(attendanceRecords)
-      .innerJoin(attendanceSessions, eq(attendanceSessions.id, attendanceRecords.sessionId))
-      .innerJoin(students, and(eq(students.id, attendanceRecords.studentId), eq(students.organizationId, orgId)))
-      .innerJoin(classes, and(eq(classes.id, attendanceSessions.classId), eq(classes.organizationId, orgId)))
-      .leftJoin(subjects, and(eq(subjects.id, attendanceSessions.subjectId), eq(subjects.organizationId, orgId)))
-      .leftJoin(timetables, and(eq(timetables.id, attendanceSessions.timetableId), eq(timetables.organizationId, orgId)))
-      .where(and(...conditions))
-      .orderBy(desc(attendanceSessions.date), desc(timetables.startTime))
-      .limit(limit);
+    const page = Math.max(1, Number.parseInt(String(req.query.page || '1'), 10) || 1);
+    const offset = (page - 1) * limit;
+    const [countResult, rows] = await Promise.all([
+      db.select({ count: count() })
+        .from(attendanceRecords)
+        .innerJoin(attendanceSessions, eq(attendanceSessions.id, attendanceRecords.sessionId))
+        .innerJoin(students, and(eq(students.id, attendanceRecords.studentId), eq(students.organizationId, orgId)))
+        .innerJoin(classes, and(eq(classes.id, attendanceSessions.classId), eq(classes.organizationId, orgId)))
+        .where(and(...conditions)),
+      db.select({
+        id: attendanceRecords.id,
+        sessionId: attendanceSessions.id,
+        studentId: attendanceRecords.studentId,
+        status: attendanceRecords.status,
+        note: attendanceRecords.note,
+        date: attendanceSessions.date,
+        classId: attendanceSessions.classId,
+        className: classes.name,
+        subjectName: subjects.name,
+        timetableId: attendanceSessions.timetableId,
+        startTime: timetables.startTime,
+        endTime: timetables.endTime,
+        room: timetables.room,
+        studentFirstName: students.firstName,
+        studentLastName: students.lastName,
+        studentMatricule: students.matricule,
+      })
+        .from(attendanceRecords)
+        .innerJoin(attendanceSessions, eq(attendanceSessions.id, attendanceRecords.sessionId))
+        .innerJoin(students, and(eq(students.id, attendanceRecords.studentId), eq(students.organizationId, orgId)))
+        .innerJoin(classes, and(eq(classes.id, attendanceSessions.classId), eq(classes.organizationId, orgId)))
+        .leftJoin(subjects, and(eq(subjects.id, attendanceSessions.subjectId), eq(subjects.organizationId, orgId)))
+        .leftJoin(timetables, and(eq(timetables.id, attendanceSessions.timetableId), eq(timetables.organizationId, orgId)))
+        .where(and(...conditions))
+        .orderBy(desc(attendanceSessions.date), desc(timetables.startTime), desc(attendanceRecords.id))
+        .limit(limit)
+        .offset(offset),
+    ]);
 
+    const total = Number(countResult[0]?.count || 0);
+    if (req.query.paginated === 'true' || req.query.page !== undefined) {
+      return res.json({
+        data: rows,
+        pagination: { total, page, limit, totalPages: Math.ceil(total / limit), hasMore: offset + rows.length < total },
+      });
+    }
     return res.json(rows);
   } catch (err: any) {
     return sendError(res, err, req, 'GET_MY_ATTENDANCE_RECORDS');
