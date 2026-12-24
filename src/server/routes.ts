@@ -5040,7 +5040,7 @@ apiRouter.get('/grades/my-results', requireAuth, requireRole(['ELEVE', 'PARENT']
 
     if (req.user!.role === 'ELEVE') {
       const student = await getStudentForUser(req.user!.id, orgId);
-      if (!student) return res.json([]);
+      if (!student || student.status !== 'ENROLLED') return res.json([]);
       if (requestedStudentId && requestedStudentId !== student.id) {
         return res.status(403).json({ error: 'Accès refusé aux résultats d’un autre élève.' });
       }
@@ -5050,7 +5050,17 @@ apiRouter.get('/grades/my-results', requireAuth, requireRole(['ELEVE', 'PARENT']
       if (requestedStudentId && !childIds.includes(requestedStudentId)) {
         return res.status(403).json({ error: 'Cet élève n’est pas lié à votre compte parent.' });
       }
-      visibleStudentIds = requestedStudentId ? [requestedStudentId] : childIds;
+      if (!childIds.length) return res.json([]);
+      const enrolledChildren = await db.select({ id: students.id }).from(students).where(and(
+        inArray(students.id, childIds),
+        eq(students.organizationId, orgId),
+        eq(students.status, 'ENROLLED'),
+      ));
+      const enrolledChildIds = enrolledChildren.map((child) => child.id);
+      if (requestedStudentId && !enrolledChildIds.includes(requestedStudentId)) {
+        return res.status(403).json({ error: 'Les résultats de cet élève ne sont pas accessibles.' });
+      }
+      visibleStudentIds = requestedStudentId ? [requestedStudentId] : enrolledChildIds;
     }
 
     if (!visibleStudentIds.length) return res.json([]);
@@ -5080,6 +5090,7 @@ apiRouter.get('/grades/my-results', requireAuth, requireRole(['ELEVE', 'PARENT']
       .innerJoin(academicYears, and(eq(academicYears.id, terms.academicYearId), eq(academicYears.organizationId, orgId)))
       .where(and(
         inArray(grades.studentId, visibleStudentIds),
+        eq(students.status, 'ENROLLED'),
         inArray(assessments.status, ['PUBLISHED', 'LOCKED'])
       ))
       .orderBy(desc(assessments.date))
