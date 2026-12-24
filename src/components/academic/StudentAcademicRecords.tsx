@@ -61,7 +61,21 @@ export const StudentAcademicRecords: React.FC<Props> = ({ initialView = 'grades'
         const suffix = selectedStudentId ? `?studentId=${encodeURIComponent(selectedStudentId)}` : '';
         const [gradeRows, attendanceRows] = await Promise.all([
           apiFetch<GradeRow[]>(`/grades/my-results${suffix}`),
-          apiFetch<AttendanceRow[]>(`/attendance/my-records${suffix}`),
+          (async () => {
+            const allRows: AttendanceRow[] = [];
+            let page = 1;
+            let hasMore = true;
+            while (hasMore) {
+              const query = selectedStudentId ? `studentId=${encodeURIComponent(selectedStudentId)}&` : '';
+              const result = await apiFetch<{ data: AttendanceRow[]; pagination?: { hasMore?: boolean } }>(
+                `/attendance/my-records?${query}limit=200&page=${page}&paginated=true`,
+              );
+              allRows.push(...(Array.isArray(result?.data) ? result.data : []));
+              hasMore = Boolean(result?.pagination?.hasMore);
+              page += 1;
+            }
+            return allRows;
+          })(),
         ]);
         if (!active) return;
         setGrades(gradeRows || []);
