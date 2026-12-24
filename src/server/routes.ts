@@ -5791,25 +5791,38 @@ apiRouter.post('/finance/payments', requireAuth, requireRole(['DIRECTION', 'COMP
 // List immutable cash refunds for the current establishment.
 apiRouter.get('/finance/refunds', requireAuth, requireRole(['DIRECTION', 'COMPTABILITE']), requireFinanceStaffPermission('finance.cash.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const rows = await db.select({
-      id: paymentRefunds.id,
-      refundNumber: paymentRefunds.refundNumber,
-      paymentId: paymentRefunds.paymentId,
-      invoiceId: paymentRefunds.invoiceId,
-      amount: paymentRefunds.amount,
-      currency: paymentRefunds.currency,
-      reason: paymentRefunds.reason,
-      cashierId: paymentRefunds.cashierId,
-      cashSessionId: paymentRefunds.cashSessionId,
-      originalJournalEntryId: paymentRefunds.originalJournalEntryId,
-      reversalJournalEntryId: paymentRefunds.reversalJournalEntryId,
-      createdAt: paymentRefunds.createdAt,
-      receiptNumber: payments.receiptNumber,
-    }).from(paymentRefunds)
-      .innerJoin(payments, eq(payments.id, paymentRefunds.paymentId))
-      .where(eq(paymentRefunds.organizationId, req.user!.organizationId))
-      .orderBy(desc(paymentRefunds.createdAt))
-      .limit(100);
+    const page = Math.max(1, Number.parseInt(String(req.query.page || '1'), 10) || 1);
+    const limit = Math.min(100, Math.max(1, Number.parseInt(String(req.query.limit || '100'), 10) || 100));
+    const offset = (page - 1) * limit;
+    const organizationId = req.user!.organizationId;
+    const conditions = eq(paymentRefunds.organizationId, organizationId);
+    const [countResult, rows] = await Promise.all([
+      db.select({ count: count() }).from(paymentRefunds).where(conditions),
+      db.select({
+        id: paymentRefunds.id,
+        refundNumber: paymentRefunds.refundNumber,
+        paymentId: paymentRefunds.paymentId,
+        invoiceId: paymentRefunds.invoiceId,
+        amount: paymentRefunds.amount,
+        currency: paymentRefunds.currency,
+        reason: paymentRefunds.reason,
+        cashierId: paymentRefunds.cashierId,
+        cashSessionId: paymentRefunds.cashSessionId,
+        originalJournalEntryId: paymentRefunds.originalJournalEntryId,
+        reversalJournalEntryId: paymentRefunds.reversalJournalEntryId,
+        createdAt: paymentRefunds.createdAt,
+        receiptNumber: payments.receiptNumber,
+      }).from(paymentRefunds)
+        .innerJoin(payments, eq(payments.id, paymentRefunds.paymentId))
+        .where(conditions)
+        .orderBy(desc(paymentRefunds.createdAt))
+        .limit(limit)
+        .offset(offset),
+    ]);
+    const total = Number(countResult[0]?.count || 0);
+    if (req.query.paginated === 'true' || req.query.page !== undefined) {
+      return res.json({ data: rows, pagination: { total, page, limit, totalPages: Math.ceil(total / limit), hasMore: page * limit < total } });
+    }
     return res.json(rows);
   } catch (err: any) {
     return sendError(res, err, req, 'GET_FINANCE_REFUNDS');
