@@ -2380,9 +2380,9 @@ apiRouter.get('/students', requireAuth, requireStudentDirectoryPermission('stude
       if (childrenIds.length === 0) {
         return res.json([]);
       }
-      studentConditions.push(inArray(students.id, childrenIds));
+      studentConditions.push(inArray(students.id, childrenIds), eq(students.status, 'ENROLLED'));
     } else if (userRole === 'ELEVE') {
-      studentConditions.push(eq(students.userId, req.user!.id));
+      studentConditions.push(eq(students.userId, req.user!.id), eq(students.status, 'ENROLLED'));
     } else {
       return res.status(403).json({ error: 'Accès non autorisé.' });
     }
