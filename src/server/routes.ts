@@ -5178,7 +5178,7 @@ apiRouter.get('/report-cards/:id/details', requireAuth, requireDirectionPersonne
         const result = resultsByTerm.get(number);
         return result && result.status === 'PUBLISHED';
       }).length;
-      if (annualTermsCompleted === 4) {
+      if (annualResults.length === 4 && annualTermsCompleted === 4) {
         const total = [1, 2, 3, 4].reduce(
           (sum, number) => sum + Number(resultsByTerm.get(number)!.average),
           0,
