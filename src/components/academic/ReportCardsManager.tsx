@@ -6,7 +6,7 @@ import { Printer, Calculator, Users, Trophy, GraduationCap } from 'lucide-react'
 
 type Term = { id: string; name: string; termNumber: number; academicYearName?: string; isCurrentAcademicYear?: boolean };
 type ReportCardDetails = {
-  reportCard: { id: string; average: number; totalAbsences: number; rank: number; classSize: number; mention: string; status: string; generatedAt?: string };
+  reportCard: { id: string; average: number; annualAverage: number | null; annualTermsCompleted: number; isFinalTerm: boolean; totalAbsences: number; rank: number; classSize: number; mention: string; status: string; generatedAt?: string };
   student: { id: string; firstName: string; lastName: string; matricule: string; birthDate?: string | null; avatarUrl?: string };
   organization: { name: string; address?: string | null; phone?: string | null; email?: string | null };
   className: string;
@@ -270,8 +270,13 @@ export const ReportCardsManager: React.FC = () => {
                     </div>
                   )}
                 </section>
-                <section className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
-                  <div className="border border-[#DCE4DE] p-3"><p className="text-[10px] text-[#69736D]">Moyenne générale</p><p className="mt-1 text-xl font-black">{Number(reportCardDetails.reportCard.average).toFixed(2)}<span className="text-xs font-medium"> /100</span></p><p className="text-xs text-[#69736D]">{(Number(reportCardDetails.reportCard.average) / 5).toFixed(2)} /20</p></div>
+                <section className={`mt-5 grid grid-cols-2 gap-3 ${reportCardDetails.reportCard.isFinalTerm ? 'sm:grid-cols-4' : 'sm:grid-cols-3'}`}>
+                  {reportCardDetails.reportCard.isFinalTerm && <div className="border border-[#DCE4DE] p-3">
+                    <p className="text-[10px] text-[#69736D]">Moyenne générale annuelle</p>
+                    {reportCardDetails.reportCard.annualAverage === null
+                      ? <><p className="mt-1 text-sm font-bold">En attente</p><p className="text-xs text-[#69736D]">{reportCardDetails.reportCard.annualTermsCompleted}/4 trimestres disponibles</p></>
+                      : <><p className="mt-1 text-xl font-black">{reportCardDetails.reportCard.annualAverage.toFixed(2)}<span className="text-xs font-medium"> /100</span></p><p className="text-xs text-[#69736D]">{(reportCardDetails.reportCard.annualAverage / 5).toFixed(2)} /20 · 4 trimestres</p></>}
+                  </div>}
                   <div className="border border-[#DCE4DE] p-3"><p className="text-[10px] text-[#69736D]">Rang</p><p className="mt-1 text-xl font-black">#{reportCardDetails.reportCard.rank}</p><p className="text-xs text-[#69736D]">sur {reportCardDetails.reportCard.classSize} élèves</p></div>
                   <div className="border border-[#DCE4DE] p-3"><p className="text-[10px] text-[#69736D]">Absences</p><p className="mt-1 text-xl font-black">{reportCardDetails.reportCard.totalAbsences}</p></div>
                   <div className="border border-[#DCE4DE] p-3"><p className="text-[10px] text-[#69736D]">Mention</p><p className="mt-1 text-base font-bold">{reportCardDetails.reportCard.mention}</p></div>
