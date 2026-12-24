@@ -470,6 +470,13 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     expect(personnelDetailWithHrRead.status).toBe(200);
     expect(personnelDetailWithHrRead.body.personnel).toHaveProperty('contractType');
 
+    // Revoke the temporary HR read grant before asserting that unrelated operational modules remain denied.
+    await db.update(personnelPermissions).set({ revokedAt: new Date() }).where(and(
+      eq(personnelPermissions.organizationId, approvedOrgId),
+      eq(personnelPermissions.personnelId, directionPersonnelId),
+      eq(personnelPermissions.permission, 'hr.records.read'),
+    ));
+
     const deniedPersonnelDocuments = await request(app)
       .get(`/api/direction/personnel/${personnelId}/documents`)
       .set('Authorization', `Bearer ${directionSessionToken}`);
