@@ -257,8 +257,12 @@ describe('Academic role access with isolated school records', () => {
       .set('Authorization', `Bearer ${directionToken}`);
     expect(studentSummary.status).toBe(200);
     expect(studentSummary.body.student.matricule).toBeTruthy();
+    expect(studentSummary.body.student.birthDate).toBe('2012-01-10');
+    expect(studentSummary.body.student.className).toBe('9e ACR');
     expect(studentSummary.body.average).toBe(87.5);
     expect(studentSummary.body.publishedAssessments.length).toBeGreaterThan(0);
+    expect(studentSummary.body.evaluations.some((item: any) => item.status === 'PUBLISHED')).toBe(true);
+    expect(studentSummary.body.evaluations.some((item: any) => item.status === 'DRAFT')).toBe(true);
 
     const profilePhoto = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/xioAAAAASUVORK5CYII=';
     const profileUpdated = await request(app)
@@ -283,6 +287,8 @@ describe('Academic role access with isolated school records', () => {
     expect(rosterPageOne.body.pagination.totalPages).toBe(2);
     expect(rosterPageOne.body.data[0]).toHaveProperty('birthDate');
     expect(rosterPageOne.body.data[0]).toHaveProperty('className', '9e ACR');
+    const rosterStudentA = rosterPageOne.body.data.find((student: any) => student.id === ids.studentA);
+    expect(rosterStudentA?.avatarUrl).toBe(`/api/students/${ids.studentA}/avatar`);
 
     const rosterPageTwo = await request(app)
       .get(`/api/students?classId=${ids.class}&page=2&limit=2&paginated=true`)
