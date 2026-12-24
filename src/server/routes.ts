@@ -1,4 +1,4 @@
-import { unlink } from 'node:fs/promises';
+import { readFile, unlink } from 'node:fs/promises';
 import express, { Router, Response, NextFunction } from 'express';
 import crypto from 'crypto';
 import { z } from 'zod';
@@ -1122,9 +1122,39 @@ apiRouter.get('/auth/profile', requireAuth, async (req: AuthenticatedRequest, re
     const [profile] = await db.select(profileFields).from(users).where(eq(users.id, req.user!.id)).limit(1);
     if (!profile) return res.status(404).json({ error: 'Profil introuvable.' });
     res.setHeader('Cache-Control', 'private, no-store');
-    return res.json({ profile, user: profile });
+    const visibleProfile = { ...profile, avatarUrl: profile.avatarUrl ? '/api/auth/profile/avatar' : '' };
+    return res.json({ profile: visibleProfile, user: visibleProfile });
   } catch (err: any) {
     return sendError(res, err, req, 'GET_PROFILE');
+  }
+});
+
+const sendProfileAvatar = async (res: Response, fileUrl: string, organizationId: string) => {
+  const delivery = await getDocumentDownload(fileUrl, undefined, organizationId);
+  res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  if (delivery.type === 'REDIRECT') return res.redirect(302, delivery.target);
+  try {
+    const bytes = await readFile(delivery.target);
+    const isPng = bytes.length >= 8 && bytes.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+    const isJpeg = bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+    const isWebp = bytes.length >= 12 && bytes.slice(0, 4).toString('ascii') === 'RIFF' && bytes.slice(8, 12).toString('ascii') === 'WEBP';
+    if (!isPng && !isJpeg && !isWebp) return res.status(415).end();
+    res.type(isPng ? 'image/png' : isWebp ? 'image/webp' : 'image/jpeg');
+    return res.send(bytes);
+  } finally {
+    if (delivery.temporary) await unlink(delivery.target).catch(() => undefined);
+  }
+};
+
+apiRouter.get('/auth/profile/avatar', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const [account] = await db.select({ avatarUrl: users.avatarUrl, organizationId: users.organizationId })
+      .from(users).where(eq(users.id, req.user!.id)).limit(1);
+    if (!account?.avatarUrl) return res.status(404).end();
+    return await sendProfileAvatar(res, account.avatarUrl, account.organizationId || 'platform');
+  } catch (err: any) {
+    return sendError(res, err, req, 'GET_OWN_PROFILE_AVATAR');
   }
 });
 
@@ -1196,7 +1226,8 @@ const updateOwnProfile = async (req: AuthenticatedRequest, res: Response) => {
     });
     const [profile] = await db.select(profileFields).from(users).where(eq(users.id, req.user!.id)).limit(1);
     res.setHeader('Cache-Control', 'private, no-store');
-    return res.json({ success: true, profile, user: profile });
+    const visibleProfile = profile ? { ...profile, avatarUrl: profile.avatarUrl ? '/api/auth/profile/avatar' : '' } : profile;
+    return res.json({ success: true, profile: visibleProfile, user: visibleProfile });
   } catch (err: any) {
     return sendError(res, err, req, 'UPDATE_PROFILE');
   }
@@ -1752,6 +1783,10 @@ apiRouter.get('/classes', requireAuth, async (req: AuthenticatedRequest, res: Re
 
     const total = Number(countResult[0]?.count || 0);
     const totalPages = Math.ceil(total / limit);
+    const visibleStudentList = studentList.map((student: any) => ({
+      ...student,
+      avatarUrl: student.avatarUrl ? `/api/students/${encodeURIComponent(student.id)}/avatar` : '',
+    }));
 
     res.setHeader('X-Total-Count', total);
     res.setHeader('X-Page', page);
@@ -2253,14 +2288,32 @@ apiRouter.get('/students', requireAuth, requireStudentDirectoryPermission('stude
 
     if (req.query.paginated === 'true' || req.query.page !== undefined) {
       return res.json({
-        data: studentList,
+        data: visibleStudentList,
         pagination: { total, page, limit, totalPages, hasMore: page * limit < total },
       });
     }
 
-    res.json(studentList);
+    res.json(visibleStudentList);
   } catch (err: any) {
     return sendError(res, err, req, 'GET_STUDENTS');
+  }
+});
+
+apiRouter.get('/students/:id/avatar', requireAuth, requireStudentDirectoryPermission('students.read'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const [student] = await db.select({
+      id: students.id, userId: students.userId, avatarUrl: users.avatarUrl,
+    }).from(students)
+      .leftJoin(users, and(eq(users.id, students.userId), eq(users.organizationId, orgId)))
+      .where(and(eq(students.id, req.params.id), eq(students.organizationId, orgId))).limit(1);
+    if (!student) return res.status(404).end();
+    const hasAccess = req.user!.role === 'ADMINISTRATION' || await requireStudentAccess(req.user!, student.id);
+    if (!hasAccess) return res.status(403).end();
+    if (!student.avatarUrl) return res.status(404).end();
+    return await sendProfileAvatar(res, student.avatarUrl, orgId);
+  } catch (err: any) {
+    return sendError(res, err, req, 'GET_STUDENT_AVATAR');
   }
 });
 
