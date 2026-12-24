@@ -8,6 +8,7 @@ type Term = { id: string; name: string; termNumber: number; academicYearName?: s
 type ReportCardDetails = {
   reportCard: { id: string; average: number; totalAbsences: number; rank: number; classSize: number; mention: string; status: string; generatedAt?: string };
   student: { id: string; firstName: string; lastName: string; matricule: string; birthDate?: string | null; avatarUrl?: string };
+  organization: { name: string; address?: string | null; phone?: string | null; email?: string | null };
   className: string;
   termName: string;
   academicYearName?: string;
@@ -225,7 +226,8 @@ export const ReportCardsManager: React.FC = () => {
                   }
                 `}</style>
                 <header className="border-b-2 border-[#0B3D2E] pb-4 text-center">
-                  <p className="text-xs font-bold uppercase tracking-[0.22em] text-[#0B3D2E]">Établissement scolaire</p>
+                  <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#0B3D2E]">{reportCardDetails.organization.name}</p>
+                  {(reportCardDetails.organization.address || reportCardDetails.organization.phone || reportCardDetails.organization.email) && <p className="mt-1 text-[10px] text-[#69736D]">{[reportCardDetails.organization.address, reportCardDetails.organization.phone, reportCardDetails.organization.email].filter(Boolean).join(" · ")}</p>}
                   <h1 className="mt-2 text-2xl font-black tracking-wide">BULLETIN DE NOTES</h1>
                   <p className="mt-1 text-sm font-semibold">{reportCardDetails.academicYearName || 'Année scolaire'} · {reportCardDetails.termName}</p>
                 </header>
@@ -250,7 +252,7 @@ export const ReportCardsManager: React.FC = () => {
                         <tbody>{subjectResults.map((subject, index) => {
                           const average = !subject.hasMissing && subject.totalWeight > 0 ? subject.weightedTotal / subject.totalWeight : null;
                           return <tr key={subject.subjectName} className={index % 2 ? 'bg-[#FAFBFA]' : ''}>
-                            <td className="border-t border-[#E5EAE6] p-2"><strong>{subject.subjectName}</strong><span className="mt-0.5 block text-[10px] text-[#69736D]">{subject.evaluations.map(evaluation => evaluation.title).join(' · ')}</span></td>
+                            <td className="border-t border-[#E5EAE6] p-2"><strong>{subject.subjectName}</strong><span className="mt-0.5 block text-[10px] text-[#69736D]">{subject.evaluations.map(evaluation => evaluation.comment ? evaluation.title + ' — ' + evaluation.comment : evaluation.title).join(' · ')}</span></td>
                             <td className="border-t border-[#E5EAE6] p-2 text-right font-semibold">{average === null ? '—' : average.toFixed(2)}</td>
                             <td className="border-t border-[#E5EAE6] p-2 text-right">{subject.totalWeight.toFixed(2)}</td>
                             <td className="border-t border-[#E5EAE6] p-2">{average === null ? 'Non évalué' : gradeAppreciation(average, 100)}</td>
