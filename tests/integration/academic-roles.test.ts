@@ -22,6 +22,7 @@ import {
   students,
   subjects,
   teacherAssignments,
+  timetables,
   teachers,
   terms,
   users,
@@ -280,6 +281,18 @@ describe('Academic role access with isolated school records', () => {
 
   it('withdrawn students and parents cannot see published homework', async () => {
     const homeworkId = 'academic_roles_published_homework';
+    const timetableId = 'academic_roles_enrolled_timetable';
+    await db.insert(timetables).values({
+      id: timetableId,
+      organizationId: ids.org,
+      classId: ids.class,
+      subjectId: ids.subject,
+      teacherId: ids.teacher,
+      dayOfWeek: 1,
+      startTime: '08:00',
+      endTime: '09:00',
+      room: 'Salle 1',
+    }).onConflictDoNothing();
     await db.insert(assignments).values({
       id: homeworkId,
       organizationId: ids.org,
@@ -306,6 +319,12 @@ describe('Academic role access with isolated school records', () => {
         .set('Authorization', `Bearer ${studentToken}`);
       expect(withdrawnStudentClasses.status).toBe(200);
       expect(withdrawnStudentClasses.body).toHaveLength(0);
+
+      const withdrawnStudentTimetable = await request(app)
+        .get('/api/timetable')
+        .set('Authorization', `Bearer ${studentToken}`);
+      expect(withdrawnStudentTimetable.status).toBe(200);
+      expect(withdrawnStudentTimetable.body).toHaveLength(0);
 
       const withdrawnStudentGrades = await request(app)
         .get(`/api/assessments/${ids.publishedAssessment}/grades`)
@@ -344,6 +363,12 @@ describe('Academic role access with isolated school records', () => {
       expect(parentClassesWithoutEnrolledChildren.status).toBe(200);
       expect(parentClassesWithoutEnrolledChildren.body).toHaveLength(0);
 
+      const parentTimetableWithoutEnrolledChildren = await request(app)
+        .get('/api/timetable')
+        .set('Authorization', `Bearer ${parentToken}`);
+      expect(parentTimetableWithoutEnrolledChildren.status).toBe(200);
+      expect(parentTimetableWithoutEnrolledChildren.body).toHaveLength(0);
+
       const parentGradesWithoutEnrolledChildren = await request(app)
         .get(`/api/assessments/${ids.publishedAssessment}/grades`)
         .set('Authorization', `Bearer ${parentToken}`);
@@ -357,6 +382,7 @@ describe('Academic role access with isolated school records', () => {
     } finally {
       await db.update(students).set({ status: 'ENROLLED' }).where(inArray(students.id, [ids.studentA, ids.studentB]));
       await db.delete(assignments).where(eq(assignments.id, homeworkId));
+      await db.delete(timetables).where(eq(timetables.id, timetableId));
     }
   });
 
