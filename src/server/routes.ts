@@ -1140,13 +1140,42 @@ const updateOwnProfile = async (req: AuthenticatedRequest, res: Response) => {
       city: z.string().trim().max(120).optional().default(''),
       country: z.string().trim().max(120).optional().default(''),
       emergencyContact: z.string().trim().max(40).optional().default(''),
+      avatarData: z.string().max(2_500_000).optional(),
     });
     const input = profileSchema.parse(req.body);
-    const [updated] = await db.update(users).set({
+    let avatarUrl: string | undefined;
+    if (input.avatarData) {
+      const match = input.avatarData.match(/^data:(image\\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/);
+      if (!match) return res.status(400).json({ error: 'Image invalide. Formats acceptés : PNG, JPG ou WEBP.' });
+      const imageBuffer = Buffer.from(match[2], 'base64');
+      if (!imageBuffer.length || imageBuffer.length > 1_500_000) {
+        return res.status(400).json({ error: 'La photo doit faire 1,5 Mo maximum.' });
+      }
+      const mime = match[1];
+      const validSignature = mime === 'image/png'
+        ? imageBuffer.length >= 8 && imageBuffer.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+        : mime === 'image/jpeg'
+          ? imageBuffer.length >= 3 && imageBuffer[0] === 0xff && imageBuffer[1] === 0xd8 && imageBuffer[2] === 0xff
+          : imageBuffer.length >= 12 && imageBuffer.slice(0, 4).toString('ascii') === 'RIFF' && imageBuffer.slice(8, 12).toString('ascii') === 'WEBP';
+      if (!validSignature) return res.status(400).json({ error: 'Le contenu du fichier ne correspond pas au format image annoncé.' });
+      const orgId = req.user!.organizationId || 'platform';
+      const extension = mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : 'jpg';
+      const uploaded = await uploadFile({
+        fileName: 'profile-avatar.' + extension,
+        buffer: imageBuffer,
+        contentType: mime,
+        organizationId: orgId,
+        category: 'PROFILE_AVATAR',
+      });
+      avatarUrl = uploaded.fileUrl;
+    }
+    const updateValues: Record<string, any> = {
       fullName: input.fullName, phone: input.phone, bio: input.bio,
       birthDate: input.birthDate || '', gender: input.gender || '', address: input.address,
       city: input.city, country: input.country, emergencyContact: input.emergencyContact,
-    }).where(eq(users.id, req.user!.id)).returning({ id: users.id });
+    };
+    if (avatarUrl) updateValues.avatarUrl = avatarUrl;
+    const [updated] = await db.update(users).set(updateValues).where(eq(users.id, req.user!.id)).returning({ id: users.id });
     if (!updated) return res.status(404).json({ error: 'Profil introuvable.' });
 
     const [firstName, ...lastParts] = input.fullName.trim().split(/\s+/);
