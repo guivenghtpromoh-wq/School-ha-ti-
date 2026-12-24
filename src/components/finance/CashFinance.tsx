@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { apiFetch } from '../../api/client';
 import { useToast } from '../../context/ToastContext';
 import { useAuth } from '../../context/AuthContext';
@@ -6,7 +6,8 @@ import { Banknote, Receipt, Plus, Printer, CheckCircle2, History } from 'lucide-
 
 export const CashFinance: React.FC = () => {
   const { showToast } = useToast();
-  const { user } = useAuth();
+  const { user, organization } = useAuth();
+  const paymentAttemptKey = useRef('');
   const [permissions, setPermissions] = useState<string[]>([]);
   const financeStaff = user?.role === 'DIRECTION' || user?.role === 'COMPTABILITE';
   const canManageCash = financeStaff && ['finance.cash.manage', 'finance.cash.read', 'finance.invoices.read', 'finance.payments.manage'].every((permission) => permissions.includes(permission));
@@ -42,7 +43,7 @@ export const CashFinance: React.FC = () => {
   const [showInstallmentSetup, setShowInstallmentSetup] = useState(false);
   const [academicYears, setAcademicYears] = useState<any[]>([]);
   const [installments, setInstallments] = useState<any[]>([]);
-  const [installmentForm, setInstallmentForm] = useState({ academicYearId: '', name: '', installmentNumber: '1', amount: '', currency: 'USD', dueDate: '', requiredForReportCard: true });
+  const [installmentForm, setInstallmentForm] = useState({ academicYearId: '', name: '', installmentNumber: '1', amount: '', currency: 'HTG', dueDate: '', requiredForReportCard: true });
   const [savingInstallment, setSavingInstallment] = useState(false);
 
 
@@ -102,6 +103,11 @@ export const CashFinance: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    const schoolCurrency = organization?.currency === 'USD' ? 'USD' : 'HTG';
+    setInstallmentForm(current => current.name || current.amount || current.dueDate ? current : { ...current, currency: schoolCurrency });
+  }, [organization?.currency]);
+
+  useEffect(() => {
     void loadData();
   }, [canManageCash, isDirectorFinanceView, permissions]);
 
@@ -114,11 +120,14 @@ export const CashFinance: React.FC = () => {
 
     setProcessing(true);
     try {
+      const idempotencyKey = paymentAttemptKey.current || `cash-payment-${crypto.randomUUID()}`;
+      paymentAttemptKey.current = idempotencyKey;
       const res = await apiFetch<any>('/finance/payments', {
         method: 'POST',
         body: JSON.stringify({
           invoiceId: selectedInvoiceId,
           amountReceived: cashAmount,
+          idempotencyKey,
           ...(selectedCashSessionId ? { cashSessionId: selectedCashSessionId } : {}),
         }),
       });
@@ -127,6 +136,7 @@ export const CashFinance: React.FC = () => {
         : null;
       showToast('Encaissement en espèces enregistré et quittance générée.', 'success');
       setLastReceipt(receipt);
+      paymentAttemptKey.current = '';
       setCashAmount(0);
       await loadData();
     } catch (err: any) {
