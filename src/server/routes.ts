@@ -4245,12 +4245,24 @@ apiRouter.get('/timetable', requireAuth, async (req: AuthenticatedRequest, res: 
       // subjects this teacher is explicitly responsible for in that class.
       timetableConditions.push(
         eq(timetables.teacherId, teacher.id),
-        sql`EXISTS (
+sql`EXISTS (
           SELECT 1 FROM teacher_assignments ta
           WHERE ta.organization_id = ${orgId}
-            AND ta.teacher_id = ${teacher.id}
-            AND ta.class_id = ${timetables.classId}
-            AND ta.subject_id = ${timetables.subjectId}
+            AND ta.teacher_id = ${teacherExpr}
+            AND ta.class_id = ${classExpr}
+            AND ta.subject_id = ${subjectExpr}
+            AND ta.created_at = (
+              SELECT MAX(ta_latest.created_at) FROM teacher_assignments ta_latest
+              WHERE ta_latest.organization_id = ta.organization_id
+                AND ta_latest.class_id = ta.class_id
+                AND ta_latest.subject_id = ta.subject_id
+            )
+            AND EXISTS (
+              SELECT 1 FROM class_subjects cs
+              WHERE cs.organization_id = ta.organization_id
+                AND cs.class_id = ta.class_id
+                AND cs.subject_id = ta.subject_id
+            )
         )`
       );
     } else if (userRole === 'ELEVE') {
@@ -4604,12 +4616,24 @@ apiRouter.get('/assessments', requireAuth, requireDirectionPersonnelPermission('
       if (!teacher) return res.json([]);
       assessmentConditions.push(
         eq(assessments.teacherId, teacher.id),
-        sql`EXISTS (
+sql`EXISTS (
           SELECT 1 FROM teacher_assignments ta
           WHERE ta.organization_id = ${orgId}
-            AND ta.teacher_id = ${teacher.id}
-            AND ta.class_id = ${assessments.classId}
-            AND ta.subject_id = ${assessments.subjectId}
+            AND ta.teacher_id = ${teacherExpr}
+            AND ta.class_id = ${classExpr}
+            AND ta.subject_id = ${subjectExpr}
+            AND ta.created_at = (
+              SELECT MAX(ta_latest.created_at) FROM teacher_assignments ta_latest
+              WHERE ta_latest.organization_id = ta.organization_id
+                AND ta_latest.class_id = ta.class_id
+                AND ta_latest.subject_id = ta.subject_id
+            )
+            AND EXISTS (
+              SELECT 1 FROM class_subjects cs
+              WHERE cs.organization_id = ta.organization_id
+                AND cs.class_id = ta.class_id
+                AND cs.subject_id = ta.subject_id
+            )
         )`
       );
     } else if (userRole === 'ELEVE') {
@@ -9496,7 +9520,25 @@ apiRouter.get('/courses', requireAuth, requireDirectionPersonnelPermission('acad
         .where(and(eq(teachers.userId, req.user!.id), eq(teachers.organizationId, orgId))).limit(1);
       const assignedClassIds = await getTeacherAssignedClassIds(req.user!.id, orgId);
       if (!teacher || !assignedClassIds.length) return res.json([]);
-      conditions.push(eq(courses.teacherId, teacher.id), inArray(courses.classId, assignedClassIds), sql`EXISTS (SELECT 1 FROM teacher_assignments ta WHERE ta.organization_id = ${orgId} AND ta.teacher_id = ${courses.teacherId} AND ta.class_id = ${courses.classId} AND ta.subject_id = ${courses.subjectId})`);
+      conditions.push(eq(courses.teacherId, teacher.id), inArray(courses.classId, assignedClassIds), sql`EXISTS (
+          SELECT 1 FROM teacher_assignments ta
+          WHERE ta.organization_id = ${orgId}
+            AND ta.teacher_id = ${teacherExpr}
+            AND ta.class_id = ${classExpr}
+            AND ta.subject_id = ${subjectExpr}
+            AND ta.created_at = (
+              SELECT MAX(ta_latest.created_at) FROM teacher_assignments ta_latest
+              WHERE ta_latest.organization_id = ta.organization_id
+                AND ta_latest.class_id = ta.class_id
+                AND ta_latest.subject_id = ta.subject_id
+            )
+            AND EXISTS (
+              SELECT 1 FROM class_subjects cs
+              WHERE cs.organization_id = ta.organization_id
+                AND cs.class_id = ta.class_id
+                AND cs.subject_id = ta.subject_id
+            )
+        )`);
     } else if (req.user!.role === 'ELEVE') {
       const [student] = await db.select({ classId: students.classId }).from(students)
         .where(and(eq(students.userId, req.user!.id), eq(students.organizationId, orgId))).limit(1);
@@ -9967,7 +10009,25 @@ const handleGetAssignments = async (req: AuthenticatedRequest, res: Response) =>
       )).limit(1);
       const assignedClassIds = await getTeacherAssignedClassIds(req.user!.id, orgId);
       if (!teacher || !assignedClassIds.length) return res.json([]);
-      conditions.push(eq(assignments.teacherId, teacher.id), inArray(assignments.classId, assignedClassIds), sql`EXISTS (SELECT 1 FROM teacher_assignments ta WHERE ta.organization_id = ${orgId} AND ta.teacher_id = ${assignments.teacherId} AND ta.class_id = ${assignments.classId} AND ta.subject_id = ${assignments.subjectId})`);
+      conditions.push(eq(assignments.teacherId, teacher.id), inArray(assignments.classId, assignedClassIds), sql`EXISTS (
+          SELECT 1 FROM teacher_assignments ta
+          WHERE ta.organization_id = ${orgId}
+            AND ta.teacher_id = ${teacherExpr}
+            AND ta.class_id = ${classExpr}
+            AND ta.subject_id = ${subjectExpr}
+            AND ta.created_at = (
+              SELECT MAX(ta_latest.created_at) FROM teacher_assignments ta_latest
+              WHERE ta_latest.organization_id = ta.organization_id
+                AND ta_latest.class_id = ta.class_id
+                AND ta_latest.subject_id = ta.subject_id
+            )
+            AND EXISTS (
+              SELECT 1 FROM class_subjects cs
+              WHERE cs.organization_id = ta.organization_id
+                AND cs.class_id = ta.class_id
+                AND cs.subject_id = ta.subject_id
+            )
+        )`);
       if (requestedClassId) {
         if (!assignedClassIds.includes(requestedClassId)) return res.status(403).json({ error: 'Cette classe ne vous est pas attribuée.' });
         conditions.push(eq(assignments.classId, requestedClassId));
@@ -10187,11 +10247,47 @@ apiRouter.get('/dashboard/stats', requireAuth, async (req: AuthenticatedRequest,
             .where(and(eq(teacherAssignments.organizationId, orgId), eq(teacherAssignments.teacherId, teacherId))),
           db.select({ count: count() }).from(courses).where(and(
             eq(courses.organizationId, orgId), eq(courses.teacherId, teacherId),
-            sql`EXISTS (SELECT 1 FROM teacher_assignments ta WHERE ta.organization_id = ${orgId} AND ta.teacher_id = ${teacherId} AND ta.class_id = ${courses.classId} AND ta.subject_id = ${courses.subjectId})`
+            sql`EXISTS (
+          SELECT 1 FROM teacher_assignments ta
+          WHERE ta.organization_id = ${orgId}
+            AND ta.teacher_id = ${teacherExpr}
+            AND ta.class_id = ${classExpr}
+            AND ta.subject_id = ${subjectExpr}
+            AND ta.created_at = (
+              SELECT MAX(ta_latest.created_at) FROM teacher_assignments ta_latest
+              WHERE ta_latest.organization_id = ta.organization_id
+                AND ta_latest.class_id = ta.class_id
+                AND ta_latest.subject_id = ta.subject_id
+            )
+            AND EXISTS (
+              SELECT 1 FROM class_subjects cs
+              WHERE cs.organization_id = ta.organization_id
+                AND cs.class_id = ta.class_id
+                AND cs.subject_id = ta.subject_id
+            )
+        )`
           )),
           db.select({ count: count() }).from(assignments).where(and(
             eq(assignments.organizationId, orgId), eq(assignments.teacherId, teacherId),
-            sql`EXISTS (SELECT 1 FROM teacher_assignments ta WHERE ta.organization_id = ${orgId} AND ta.teacher_id = ${teacherId} AND ta.class_id = ${assignments.classId} AND ta.subject_id = ${assignments.subjectId})`
+            sql`EXISTS (
+          SELECT 1 FROM teacher_assignments ta
+          WHERE ta.organization_id = ${orgId}
+            AND ta.teacher_id = ${teacherExpr}
+            AND ta.class_id = ${classExpr}
+            AND ta.subject_id = ${subjectExpr}
+            AND ta.created_at = (
+              SELECT MAX(ta_latest.created_at) FROM teacher_assignments ta_latest
+              WHERE ta_latest.organization_id = ta.organization_id
+                AND ta_latest.class_id = ta.class_id
+                AND ta_latest.subject_id = ta.subject_id
+            )
+            AND EXISTS (
+              SELECT 1 FROM class_subjects cs
+              WHERE cs.organization_id = ta.organization_id
+                AND cs.class_id = ta.class_id
+                AND cs.subject_id = ta.subject_id
+            )
+        )`
           )),
           db.select({ count: count() }).from(attendanceSessions).where(and(
             eq(attendanceSessions.organizationId, orgId), eq(attendanceSessions.teacherId, teacherId),
