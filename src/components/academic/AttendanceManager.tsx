@@ -116,7 +116,14 @@ export const AttendanceManager: React.FC = () => {
   }, [selectedClassId, canReadAttendance, showToast]);
 
   useEffect(() => {
-    if (!canReadAttendance || !selectedClassId) return;
+    let active = true;
+    if (!canReadAttendance || !selectedClassId) {
+      setStudents([]);
+      setRecords({});
+      setNotes({});
+      setLoading(false);
+      return () => { active = false; };
+    }
     async function loadStudentsAndAttendance() {
       setLoading(true);
       try {
@@ -125,31 +132,34 @@ export const AttendanceManager: React.FC = () => {
         let hasMore = true;
         while (hasMore) {
           const pageResult = await apiFetch<any>(`/students?classId=${encodeURIComponent(selectedClassId)}&limit=100&page=${page}&paginated=true`);
+          if (!active) return;
           stRes.push(...(pageResult?.data || []));
           hasMore = Boolean(pageResult?.pagination?.hasMore);
           page += 1;
         }
         const attRes = await apiFetch<any[]>(`/attendance/records?classId=${encodeURIComponent(selectedClassId)}&date=${encodeURIComponent(attendanceDate)}&subjectId=${encodeURIComponent(selectedSubjectId)}&timetableId=${encodeURIComponent(selectedTimetableId)}`);
+        if (!active) return;
         setStudents(stRes);
         const recMap: Record<string, string> = {};
         const noteMap: Record<string, string> = {};
         const hasSavedRecords = Array.isArray(attRes) && attRes.length > 0;
-        stRes.forEach((s) => {
-          recMap[s.id] = canTakeAttendance && !hasSavedRecords ? 'PRESENT' : 'UNRECORDED';
+        stRes.forEach((student) => {
+          recMap[student.id] = canTakeAttendance && !hasSavedRecords ? 'PRESENT' : 'UNRECORDED';
         });
-        (attRes || []).forEach((a) => {
-          recMap[a.studentId] = a.status === 'RETARD' ? 'LATE' : a.status === 'EXCUSE' ? 'EXCUSED' : a.status;
-          noteMap[a.studentId] = a.note || '';
+        (attRes || []).forEach((record) => {
+          recMap[record.studentId] = record.status === 'RETARD' ? 'LATE' : record.status === 'EXCUSE' ? 'EXCUSED' : record.status;
+          noteMap[record.studentId] = record.note || '';
         });
         setRecords(recMap);
         setNotes(noteMap);
       } catch (err: any) {
-        showToast(err.message || 'Erreur de chargement des présences.', 'error');
+        if (active) showToast(err.message || 'Erreur de chargement des présences.', 'error');
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     }
     loadStudentsAndAttendance();
+    return () => { active = false; };
   }, [selectedClassId, selectedSubjectId, selectedTimetableId, attendanceDate, canReadAttendance]);
 
   const filteredStudents = useMemo(() => { const term=studentSearch.trim().toLocaleLowerCase('fr'); return students.filter((student) => !term || [student.name, student.firstName, student.lastName, student.matricule].some((value) => String(value || '').toLocaleLowerCase('fr').includes(term))); }, [students, studentSearch]);
@@ -292,8 +302,8 @@ export const AttendanceManager: React.FC = () => {
 
       {canTakeAttendance && (
         <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={() => setRecords(Object.fromEntries(students.map((student) => [student.id, 'PRESENT'])))} className="min-h-10 rounded-lg border border-[#B8DCC9] px-3 text-xs font-semibold text-[#176B49]">Toute la classe présente</button>
-          <button type="button" onClick={() => setRecords(Object.fromEntries(students.map((student) => [student.id, 'ABSENT'])))} className="min-h-10 rounded-lg border border-[#E8C4C1] px-3 text-xs font-semibold text-[#A12B24]">Toute la classe absente</button>
+          <button type="button" onClick={() => setRecords(Object.fromEntries(students.map((student) => [student.id, 'PRESENT'])))} className="attendance-action min-h-10 rounded-lg border border-[#B8DCC9] px-3 text-xs font-semibold text-[#176B49] hover:-translate-y-0.5 hover:bg-[#F0FAF4]">Toute la classe présente</button>
+          <button type="button" onClick={() => setRecords(Object.fromEntries(students.map((student) => [student.id, 'ABSENT'])))} className="attendance-action min-h-10 rounded-lg border border-[#E8C4C1] px-3 text-xs font-semibold text-[#A12B24] hover:-translate-y-0.5 hover:bg-[#FFF5F4]">Toute la classe absente</button>
         </div>
       )}
       <div className="attendance-reveal overflow-hidden rounded-2xl border border-[#E3EAE5] bg-white shadow-[0_8px_30px_rgba(16,38,24,.035)]">
@@ -337,7 +347,7 @@ export const AttendanceManager: React.FC = () => {
                             type="button"
                             onClick={() => handleStatusChange(st.id, 'ABSENT')}
                             aria-pressed={currentStatus === 'ABSENT'}
-                            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1 cursor-pointer ${
+                            className={`attendance-action px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1 cursor-pointer ${
                               currentStatus === 'ABSENT'
                                 ? 'bg-red-600 text-white shadow-xs'
                                 : 'bg-[#F7F8F7] text-[#69736D] hover:bg-[#E8ECEA]'
@@ -349,7 +359,7 @@ export const AttendanceManager: React.FC = () => {
                             type="button"
                             onClick={() => handleStatusChange(st.id, 'LATE')}
                             aria-pressed={currentStatus === 'LATE'}
-                            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1 cursor-pointer ${
+                            className={`attendance-action px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1 cursor-pointer ${
                               currentStatus === 'LATE'
                                 ? 'bg-amber-500 text-white shadow-xs'
                                 : 'bg-[#F7F8F7] text-[#69736D] hover:bg-[#E8ECEA]'
@@ -361,7 +371,7 @@ export const AttendanceManager: React.FC = () => {
                             type="button"
                             onClick={() => handleStatusChange(st.id, 'EXCUSED')}
                             aria-pressed={currentStatus === 'EXCUSED'}
-                            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1 cursor-pointer ${
+                            className={`attendance-action px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1 cursor-pointer ${
                               currentStatus === 'EXCUSED'
                                 ? 'bg-blue-600 text-white shadow-xs'
                                 : 'bg-[#F7F8F7] text-[#69736D] hover:bg-[#E8ECEA]'
