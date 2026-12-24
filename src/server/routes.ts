@@ -5077,9 +5077,20 @@ apiRouter.get('/bulletins', requireAuth, requireDirectionPersonnelPermission('ac
 
 apiRouter.get('/finance/installment-context', requireAuth, requireRole(['DIRECTION']), requireFinanceStaffPermission('finance.invoices.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const rows = await db.select({ id: academicYears.id, name: academicYears.name, isCurrent: academicYears.isCurrent })
-      .from(academicYears).where(eq(academicYears.organizationId, req.user!.organizationId));
-    return res.json(rows);
+    const orgId = req.user!.organizationId;
+    const [academicYearRows, enrolledCountRows, organizationRows] = await Promise.all([
+      db.select({ id: academicYears.id, name: academicYears.name, isCurrent: academicYears.isCurrent })
+        .from(academicYears).where(eq(academicYears.organizationId, orgId)),
+      db.select({ count: count() }).from(students)
+        .where(and(eq(students.organizationId, orgId), eq(students.status, 'ENROLLED'))),
+      db.select({ currency: organizations.currency }).from(organizations)
+        .where(eq(organizations.id, orgId)).limit(1),
+    ]);
+    return res.json({
+      academicYears: academicYearRows,
+      enrolledStudentsCount: Number(enrolledCountRows[0]?.count || 0),
+      currency: organizationRows[0]?.currency || 'HTG',
+    });
   } catch (err: any) { return sendError(res, err, req, 'GET_INSTALLMENT_CONTEXT'); }
 });
 
