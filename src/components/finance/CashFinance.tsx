@@ -96,7 +96,7 @@ export const CashFinance: React.FC = () => {
     try {
       const results = await Promise.allSettled([
         canReadInvoices ? fetchAllFinancePages<any>('/finance/invoices') : Promise.resolve([]),
-        canReadCash ? apiFetch<any[]>('/finance/receipts') : Promise.resolve([]),
+        canReadCash ? fetchAllFinancePages<any>('/finance/receipts') : Promise.resolve([]),
         canReadCashOperations ? apiFetch<any[]>('/finance/registers') : Promise.resolve([]),
         canReadCashOperations ? apiFetch<any[]>('/finance/sessions') : Promise.resolve([]),
         canReadCash ? fetchAllFinancePages<any>('/finance/payments') : Promise.resolve([]),
