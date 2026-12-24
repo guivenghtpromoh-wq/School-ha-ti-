@@ -24,6 +24,9 @@ import {
   personnelPermissions,
   sessions,
   auditLogs,
+  studentSupportPlans,
+  studentSupportGoals,
+  studentSupportActions,
 } from '../../src/db/schema.ts';
 import { createSession } from '../../src/server/auth.ts';
 import { seedDirectionPersonnelPermissions } from '../helpers/seedDirectionPersonnelPermissions.ts';
@@ -79,6 +82,8 @@ describe('Academic role access with isolated school records', () => {
     await seedDirectionPersonnelPermissions(ids.org, ids.direction, [
       'academic.assessments.manage',
       'academic.report_cards.manage',
+      'student.support.read',
+      'student.support.manage',
     ]);
     const [direction] = await db.select().from(users).where(eq(users.id, ids.direction)).limit(1);
     const [teacherUser] = await db.select().from(users).where(eq(users.id, ids.teacherUser)).limit(1);
@@ -216,6 +221,46 @@ describe('Academic role access with isolated school records', () => {
     expect(new Set(attendance.body.map((row: any) => row.studentId))).toEqual(new Set([ids.studentA, ids.studentB]));
   });
 
+  it('direction can create complete student support plans, goals and dated actions', async () => {
+    const createdPlan = await request(app)
+      .post(`/api/students/${ids.studentA}/support-plans`)
+      .set('Authorization', `Bearer ${directionToken}`)
+      .send({
+        title: 'Accompagnement pédagogique ACR',
+        context: 'Suivi ciblé des objectifs de lecture.',
+        responsibleUserId: ids.direction,
+        startDate: '2026-11-01',
+        targetDate: '2026-12-01',
+      });
+    expect(createdPlan.status).toBe(201);
+    expect(createdPlan.body.startDate).toBe('2026-11-01');
+    expect(createdPlan.body.targetDate).toBe('2026-12-01');
+
+    const missingGoalDate = await request(app)
+      .post(`/api/students/support-plans/${createdPlan.body.id}/goals`)
+      .set('Authorization', `Bearer ${directionToken}`)
+      .send({ title: 'Objectif de lecture' });
+    expect(missingGoalDate.status).toBe(400);
+
+    const createdGoal = await request(app)
+      .post(`/api/students/support-plans/${createdPlan.body.id}/goals`)
+      .set('Authorization', `Bearer ${directionToken}`)
+      .send({ title: 'Objectif de lecture', targetDate: '2026-11-20' });
+    expect(createdGoal.status).toBe(201);
+
+    const missingActionDate = await request(app)
+      .post(`/api/students/support-plans/${createdPlan.body.id}/actions`)
+      .set('Authorization', `Bearer ${directionToken}`)
+      .send({ title: 'Exercices hebdomadaires', responsibleUserId: ids.direction });
+    expect(missingActionDate.status).toBe(400);
+
+    const createdAction = await request(app)
+      .post(`/api/students/support-plans/${createdPlan.body.id}/actions`)
+      .set('Authorization', `Bearer ${directionToken}`)
+      .send({ title: 'Exercices hebdomadaires', responsibleUserId: ids.direction, dueDate: '2026-11-25' });
+    expect(createdAction.status).toBe(201);
+  });
+
   it('teacher submits complete grades, direction publishes them, and report cards are calculated and scoped', async () => {
     const savedGrades = await request(app)
       .post(`/api/assessments/${ids.draftAssessment}/grades`)
@@ -328,6 +373,9 @@ describe('Academic role access with isolated school records', () => {
   });
 
   afterAll(async () => {
+    await db.delete(studentSupportActions).where(eq(studentSupportActions.organizationId, ids.org));
+    await db.delete(studentSupportGoals).where(eq(studentSupportGoals.organizationId, ids.org));
+    await db.delete(studentSupportPlans).where(eq(studentSupportPlans.organizationId, ids.org));
     await db.delete(attendanceRecords).where(eq(attendanceRecords.sessionId, ids.attendance));
     await db.delete(attendanceSessions).where(eq(attendanceSessions.id, ids.attendance));
     await db.delete(reportCards).where(eq(reportCards.organizationId, ids.org));
