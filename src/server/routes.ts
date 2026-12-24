@@ -4801,7 +4801,11 @@ const handleReportCardsGeneration = async (req: AuthenticatedRequest, res: Respo
       const enrolledStudents = await tx
         .select()
         .from(students)
-        .where(and(eq(students.organizationId, orgId), eq(students.classId, classId)));
+        .where(and(
+          eq(students.organizationId, orgId),
+          eq(students.classId, classId),
+          eq(students.status, 'ENROLLED'),
+        ));
 
       if (enrolledStudents.length === 0) {
         throw { status: 400, message: 'Aucun élève inscrit dans cette classe.' };
