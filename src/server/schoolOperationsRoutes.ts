@@ -938,6 +938,22 @@ schoolOperationsRouter.get('/operations/hr/employees', ...hrRead, async (req: Au
   try { const rows = await db.select({ id: hrEmployees.id, organizationId: hrEmployees.organizationId, userId: hrEmployees.userId, employeeName: users.fullName, matricule: hrEmployees.matricule, department: hrEmployees.department, position: hrEmployees.position, hireDate: hrEmployees.hireDate, status: hrEmployees.status, createdAt: hrEmployees.createdAt }).from(hrEmployees).innerJoin(users, eq(users.id, hrEmployees.userId)).where(eq(hrEmployees.organizationId, org)); await audit(req, org, 'HR_EMPLOYEE_RECORDS_VIEWED', 'HR_EMPLOYEE', org, `Consultation de ${rows.length} dossier(s) RH.`); return res.json(rows); }
   catch { return res.status(500).json({ error: 'Impossible de charger les dossiers RH.' }); }
 });
+schoolOperationsRouter.get('/operations/hr/payroll/employees', ...payrollRead, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const rows = await db.select({
+      id: hrEmployees.id, employeeName: users.fullName, matricule: hrEmployees.matricule,
+      department: hrEmployees.department, position: hrEmployees.position,
+      baseSalary: hrEmployees.baseSalary, status: hrEmployees.status,
+    }).from(hrEmployees)
+      .innerJoin(users, and(eq(users.id, hrEmployees.userId), eq(users.organizationId, org)))
+      .where(and(eq(hrEmployees.organizationId, org), eq(hrEmployees.status, 'ACTIVE')))
+      .orderBy(users.fullName);
+    await audit(req, org, 'HR_PAYROLL_EMPLOYEE_LOOKUP_VIEWED', 'HR_EMPLOYEE', org, `Consultation de ${rows.length} dossier(s) de paie.`);
+    return res.json(rows);
+  } catch { return res.status(500).json({ error: 'Impossible de charger les dossiers employés autorisés pour la paie.' }); }
+});
+
 schoolOperationsRouter.post('/operations/hr/employees', ...hrEmployeeManage, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
