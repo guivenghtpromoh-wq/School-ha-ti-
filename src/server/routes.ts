@@ -1825,6 +1825,10 @@ apiRouter.get('/classes/:id', requireAuth, async (req: AuthenticatedRequest, res
     const classId = req.params.id;
     const orgId = req.user!.organizationId;
 
+    if (req.user!.role === 'PROFESSEUR' && !(await requireTeacherClassAccess(req.user!, classId))) {
+      return res.status(403).json({ error: 'Cette classe ne vous est pas attribuée.' });
+    }
+
     const existsElsewhere = await db
       .select({ id: classes.id, organizationId: classes.organizationId })
       .from(classes)
@@ -4120,21 +4124,27 @@ apiRouter.get('/timetable', requireAuth, async (req: AuthenticatedRequest, res: 
     } else if (userRole === 'PROFESSEUR') {
       const assignedClassIds = await getTeacherAssignedClassIds(req.user!.id, orgId);
       const teacher = await getTeacherForUser(req.user!.id, orgId);
-      if (assignedClassIds.length === 0 && !teacher) {
-        return res.json([]);
-      }
+      if (!teacher || assignedClassIds.length === 0) return res.json([]);
       if (requestedClassId) {
         if (!assignedClassIds.includes(requestedClassId)) {
           return res.status(403).json({ error: 'Accès non autorisé à l’emploi du temps de cette classe.' });
         }
         timetableConditions.push(eq(timetables.classId, requestedClassId));
       } else {
-        timetableConditions.push(
-          teacher
-            ? sql`(${inArray(timetables.classId, assignedClassIds)} OR ${timetables.teacherId} = ${teacher.id})`
-            : inArray(timetables.classId, assignedClassIds)
-        );
+        timetableConditions.push(inArray(timetables.classId, assignedClassIds));
       }
+      // A class assignment alone is not enough: only show timetable slots for
+      // subjects this teacher is explicitly responsible for in that class.
+      timetableConditions.push(
+        eq(timetables.teacherId, teacher.id),
+        sql`EXISTS (
+          SELECT 1 FROM teacher_assignments ta
+          WHERE ta.organization_id = ${orgId}
+            AND ta.teacher_id = ${teacher.id}
+            AND ta.class_id = ${timetables.classId}
+            AND ta.subject_id = ${timetables.subjectId}
+        )`
+      );
     } else if (userRole === 'ELEVE') {
       const student = await getStudentForUser(req.user!.id, orgId);
       if (!student || !student.classId) {
@@ -4233,22 +4243,33 @@ apiRouter.post('/timetable', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR'
       return res.status(403).json({ error: 'Matière non autorisée ou introuvable.' });
     }
 
-    // If teacher provided, verify teacher belongs to tenant and is assigned
+    // The class/subject assignment is authoritative for timetable ownership.
     let targetTeacherId = teacherId || null;
     if (req.user!.role === 'PROFESSEUR') {
-      const t = await getTeacherForUser(req.user!.id, orgId);
-      if (!t) return res.status(403).json({ error: 'Profil enseignant introuvable.' });
-      targetTeacherId = t.id;
-
+      const teacher = await getTeacherForUser(req.user!.id, orgId);
+      if (!teacher) return res.status(403).json({ error: 'Profil enseignant introuvable.' });
       const assigned = await requireTeacherSubjectAccess(req.user!, classId, subjectId);
       if (!assigned) {
         return res.status(403).json({ error: 'Vous n’êtes pas assigné à cette matière pour cette classe.' });
       }
-    } else if (targetTeacherId) {
-      const tCheck = await db.select().from(teachers).where(and(eq(teachers.id, targetTeacherId), eq(teachers.organizationId, orgId))).limit(1);
-      if (tCheck.length === 0) {
-        return res.status(400).json({ error: 'Enseignant introuvable dans cet établissement.' });
+      targetTeacherId = teacher.id;
+    } else {
+      const [responsibleAssignment] = await db.select({ teacherId: teacherAssignments.teacherId })
+        .from(teacherAssignments)
+        .where(and(
+          eq(teacherAssignments.organizationId, orgId),
+          eq(teacherAssignments.classId, classId),
+          eq(teacherAssignments.subjectId, subjectId),
+        ))
+        .orderBy(desc(teacherAssignments.createdAt))
+        .limit(1);
+      if (!responsibleAssignment) {
+        return res.status(400).json({ error: 'Aucun professeur responsable n’est affecté à cette matière pour cette classe.' });
       }
+      if (targetTeacherId && targetTeacherId !== responsibleAssignment.teacherId) {
+        return res.status(400).json({ error: 'Le professeur sélectionné ne correspond pas au responsable affecté à cette matière.' });
+      }
+      targetTeacherId = responsibleAssignment.teacherId;
     }
 
     // Prevent scheduling conflict for the same class (overlapping time on the same day)
