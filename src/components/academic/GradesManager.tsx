@@ -30,6 +30,7 @@ export const GradesManager: React.FC = () => {
   const [studentSearch, setStudentSearch] = useState('');
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [transitioning, setTransitioning] = useState(false);
   const [creating, setCreating] = useState(false);
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [newTitle, setNewTitle] = useState('');
@@ -246,7 +247,7 @@ export const GradesManager: React.FC = () => {
   };
 
   const transitionAssessment = async () => {
-    if (!selectedAssessment) return;
+    if (!selectedAssessment || transitioning || saving) return;
     const transitions: Record<string, string> = {
       DRAFT: 'SUBMITTED',
       SUBMITTED: 'APPROVED',
@@ -255,21 +256,26 @@ export const GradesManager: React.FC = () => {
     };
     const targetStatus = transitions[selectedAssessment.status];
     if (!targetStatus || (user?.role === 'DIRECTION' && !canManageAssessments) || (user?.role === 'PROFESSEUR' && selectedAssessment.status !== 'DRAFT')) return;
+
+    setTransitioning(true);
     try {
-      await apiFetch(`/assessments/${encodeURIComponent(selectedAssessment.id)}/status`, {
+      const result = await apiFetch<{ success: boolean; status: string }>(`/assessments/${encodeURIComponent(selectedAssessment.id)}/status`, {
         method: 'PATCH',
         body: JSON.stringify({ status: targetStatus }),
       });
-      const rows = await apiFetch<Assessment[]>('/assessments');
-      const filtered = (rows || []).filter(item =>
-        item.classId === selectedClassId &&
-        (!selectedSubjectId || item.subjectId === selectedSubjectId) &&
-        (!selectedTermId || item.termId === selectedTermId)
-      );
-      setAssessments(filtered);
-      showToast(`Évaluation passée au statut ${targetStatus}.`, 'success');
+      if (!result?.success || result.status !== targetStatus) {
+        throw new Error('Le serveur n’a pas confirmé le nouveau statut de l’évaluation.');
+      }
+      // The transition endpoint is authoritative. Avoid a second list request that could
+      // fail after the status has already been committed on the server.
+      setAssessments(current => current.map(item =>
+        item.id === selectedAssessment.id ? { ...item, status: result.status } : item
+      ));
+      showToast(`Évaluation passée au statut ${result.status}.`, 'success');
     } catch (error: any) {
       showToast(error.message || 'Transition de l’évaluation refusée.', 'error');
+    } finally {
+      setTransitioning(false);
     }
   };
 
@@ -354,8 +360,8 @@ export const GradesManager: React.FC = () => {
           <div className="flex flex-col gap-2 border-b border-[#E3EAE5] p-4 sm:flex-row sm:items-center sm:justify-between">
             <div><h3 className="font-bold text-[#14251C]">{selectedAssessment.title}</h3><div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#69736D]"><span>Note maximale : {selectedAssessment.maxScore}</span><span>Coefficient : {selectedAssessment.weight}</span><span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${selectedAssessment.status === 'SUBMITTED' ? 'bg-amber-100 text-amber-800' : selectedAssessment.status === 'APPROVED' ? 'bg-blue-100 text-blue-800' : selectedAssessment.status === 'PUBLISHED' ? 'bg-emerald-100 text-emerald-800' : selectedAssessment.status === 'LOCKED' ? 'bg-slate-200 text-slate-700' : 'bg-slate-100 text-slate-700'}`}>{({ DRAFT: 'Brouillon', SUBMITTED: 'Soumise', APPROVED: 'Approuvée', PUBLISHED: 'Publiée', LOCKED: 'Verrouillée' } as Record<string, string>)[selectedAssessment.status] || selectedAssessment.status}</span></div></div>
             <div className="flex flex-wrap gap-2">
-              {user?.role === 'DIRECTION' && canManageAssessments && selectedAssessment.status !== 'LOCKED' && <button type="button" onClick={transitionAssessment} className="min-h-11 rounded-lg border border-[#0B3D2E] px-4 py-2 text-sm font-semibold text-[#0B3D2E]">{selectedAssessment.status === 'DRAFT' ? 'Soumettre' : selectedAssessment.status === 'SUBMITTED' ? 'Approuver' : selectedAssessment.status === 'APPROVED' ? 'Publier' : 'Verrouiller'}</button>}
-              {user?.role === 'PROFESSEUR' && selectedAssessment.status === 'DRAFT' && <button type="button" onClick={transitionAssessment} className="min-h-11 rounded-lg border border-[#0B3D2E] px-4 py-2 text-sm font-semibold text-[#0B3D2E]">Soumettre l’évaluation</button>}
+              {user?.role === 'DIRECTION' && canManageAssessments && selectedAssessment.status !== 'LOCKED' && <button type="button" onClick={transitionAssessment} disabled={transitioning || saving} className="min-h-11 rounded-lg border border-[#0B3D2E] px-4 py-2 text-sm font-semibold text-[#0B3D2E] disabled:cursor-not-allowed disabled:opacity-50">{transitioning ? 'Traitement…' : selectedAssessment.status === 'DRAFT' ? 'Soumettre' : selectedAssessment.status === 'SUBMITTED' ? 'Approuver' : selectedAssessment.status === 'APPROVED' ? 'Publier' : 'Verrouiller'}</button>}
+              {user?.role === 'PROFESSEUR' && selectedAssessment.status === 'DRAFT' && <button type="button" onClick={transitionAssessment} disabled={transitioning || saving} className="min-h-11 rounded-lg border border-[#0B3D2E] px-4 py-2 text-sm font-semibold text-[#0B3D2E] disabled:cursor-not-allowed disabled:opacity-50">{transitioning ? 'Soumission…' : 'Soumettre l’évaluation'}</button>}
               {canManageGrades && <button type="button" onClick={saveGrades} disabled={saving || loading || students.length === 0 || !canEditSelectedGrades} className="min-h-11 rounded-lg bg-[#0B3D2E] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{saving ? 'Enregistrement…' : 'Enregistrer les notes'}</button>}
             </div>
           </div>
