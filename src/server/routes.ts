@@ -4359,7 +4359,7 @@ apiRouter.post('/assessments', requireAuth, requireRole(['DIRECTION', 'PROFESSEU
 
     // Verify term belongs to academic year in current organization
     const termVerification = await db
-      .select({ id: terms.id, startDate: terms.startDate, endDate: terms.endDate })
+      .select({ id: terms.id })
       .from(terms)
       .innerJoin(academicYears, eq(academicYears.id, terms.academicYearId))
       .where(and(eq(terms.id, selectedTermId), eq(academicYears.organizationId, orgId)))
@@ -4781,7 +4781,7 @@ const handleReportCardsGeneration = async (req: AuthenticatedRequest, res: Respo
 
     // Verify term belongs to academic year in current organization
     const termCheck = await db
-      .select({ id: terms.id })
+      .select({ id: terms.id, startDate: terms.startDate, endDate: terms.endDate })
       .from(terms)
       .innerJoin(academicYears, eq(academicYears.id, terms.academicYearId))
       .where(and(eq(terms.id, termId), eq(academicYears.organizationId, orgId)))
