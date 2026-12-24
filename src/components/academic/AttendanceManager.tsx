@@ -15,6 +15,8 @@ export const AttendanceManager: React.FC = () => {
   const [classes, setClasses] = useState<any[]>([]);
   const [selectedTeacherId, setSelectedTeacherId] = useState('');
   const [eligibleOptions, setEligibleOptions] = useState<any[]>([]);
+  const [timetableSlots, setTimetableSlots] = useState<any[]>([]);
+  const [selectedTimetableId, setSelectedTimetableId] = useState('');
   const [selectedSubjectId, setSelectedSubjectId] = useState('');
   const [selectedClassId, setSelectedClassId] = useState<string>('');
   const [students, setStudents] = useState<any[]>([]);
@@ -73,6 +75,23 @@ export const AttendanceManager: React.FC = () => {
   }, [user?.role, canTakeAttendance, selectedClassId, showToast]);
 
   useEffect(() => {
+    let active = true;
+    setTimetableSlots([]);
+    setSelectedTimetableId('');
+    if (!selectedClassId || !selectedSubjectId) return () => { active = false; };
+    apiFetch<any[]>(`/timetable?classId=${encodeURIComponent(selectedClassId)}`)
+      .then(rows => {
+        if (!active) return;
+        const [year, month, day] = attendanceDate.split('-').map(Number);
+        const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay() || 7;
+        const slots = (Array.isArray(rows) ? rows : []).filter(slot => slot.subjectId === selectedSubjectId && slot.dayOfWeek === weekday);
+        setTimetableSlots(slots);
+        setSelectedTimetableId(slots.length === 1 ? slots[0].id : '');
+      })
+      .catch((error: any) => { if (active) showToast(error.message || 'Impossible de charger les créneaux de cette date.', 'error'); });
+    return () => { active = false; };
+  }, [selectedClassId, selectedSubjectId, attendanceDate, showToast]);
+  useEffect(() => {
     const option = eligibleOptions.find((item) => item.subjectId === selectedSubjectId);
     setSelectedTeacherId(option?.teacherId || '');
   }, [eligibleOptions, selectedSubjectId]);
@@ -103,7 +122,7 @@ export const AttendanceManager: React.FC = () => {
           hasMore = Boolean(pageResult?.pagination?.hasMore);
           page += 1;
         }
-        const attRes = await apiFetch<any[]>(`/attendance/records?classId=${encodeURIComponent(selectedClassId)}&date=${encodeURIComponent(attendanceDate)}&subjectId=${encodeURIComponent(selectedSubjectId)}`);
+        const attRes = await apiFetch<any[]>(`/attendance/records?classId=${encodeURIComponent(selectedClassId)}&date=${encodeURIComponent(attendanceDate)}&subjectId=${encodeURIComponent(selectedSubjectId)}&timetableId=${encodeURIComponent(selectedTimetableId)}`);
         setStudents(stRes);
         const recMap: Record<string, string> = {};
         const noteMap: Record<string, string> = {};
@@ -153,6 +172,7 @@ export const AttendanceManager: React.FC = () => {
           classId: selectedClassId,
           teacherId: selectedTeacherId || undefined,
           subjectId: selectedSubjectId || undefined,
+          timetableId: selectedTimetableId || undefined,
           date: attendanceDate,
           records: payload.map(({ studentId, status, note }) => ({ studentId, status, note })),
         }),
@@ -210,6 +230,13 @@ export const AttendanceManager: React.FC = () => {
           </select>
         </div>
 
+        <div>
+          <label htmlFor="attendance-slot" className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">Créneau horaire</label>
+          <select id="attendance-slot" value={selectedTimetableId} onChange={(e) => setSelectedTimetableId(e.target.value)} disabled={!timetableSlots.length} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] bg-white px-3 py-2 text-sm font-semibold">
+            <option value="">{timetableSlots.length ? 'Appel sans créneau précis' : 'Aucun créneau prévu ce jour'}</option>
+            {timetableSlots.map(slot => <option key={slot.id} value={slot.id}>{slot.startTime}–{slot.endTime}{slot.room ? ` · ${slot.room}` : ''}</option>)}
+          </select>
+        </div>
         <div>
           <label className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">Date</label>
           <input
