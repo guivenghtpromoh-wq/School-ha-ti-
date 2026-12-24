@@ -2717,9 +2717,12 @@ apiRouter.post('/students/support-plans/:planId/goals', requireAuth, requireRole
     const orgId = req.user!.organizationId;
     const parsed = z.object({ title: supportPlanText, description: z.string().max(3000).optional().default(''), successCriteria: z.string().max(3000).optional().default(''), targetDate: supportPlanDate }).strict().safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: 'Objectif invalide.', details: parsed.error.flatten() });
-    const [plan] = await db.select({ id: studentSupportPlans.id, status: studentSupportPlans.status }).from(studentSupportPlans).where(and(eq(studentSupportPlans.id, req.params.planId), eq(studentSupportPlans.organizationId, orgId))).limit(1);
+    const [plan] = await db.select({ id: studentSupportPlans.id, status: studentSupportPlans.status, startDate: studentSupportPlans.startDate, targetDate: studentSupportPlans.targetDate }).from(studentSupportPlans).where(and(eq(studentSupportPlans.id, req.params.planId), eq(studentSupportPlans.organizationId, orgId))).limit(1);
     if (!plan) return res.status(404).json({ error: 'Plan introuvable.' });
     if (plan.status === 'CLOSED') return res.status(409).json({ error: 'Impossible de modifier un plan clôturé.' });
+    if (parsed.data.targetDate && ((plan.startDate && parsed.data.targetDate < plan.startDate) || (plan.targetDate && parsed.data.targetDate > plan.targetDate))) {
+      return res.status(400).json({ error: 'La date cible de l’objectif doit rester dans la période du plan.' });
+    }
     const [goal] = await db.insert(studentSupportGoals).values({ id: 'support_goal_' + crypto.randomUUID(), organizationId: orgId, planId: plan.id, ...parsed.data, status: 'OPEN', createdByUserId: req.user!.id }).returning();
     await logAudit({ organizationId: orgId, userId: req.user!.id, action: 'STUDENT_SUPPORT_GOAL_CREATED', entity: 'STUDENT_SUPPORT_GOAL', entityId: goal.id, details: JSON.stringify({ planId: plan.id }) });
     return res.status(201).json(goal);
@@ -2731,9 +2734,12 @@ apiRouter.post('/students/support-plans/:planId/actions', requireAuth, requireRo
     const orgId = req.user!.organizationId;
     const parsed = z.object({ title: supportPlanText, description: z.string().max(3000).optional().default(''), goalId: z.string().min(1).max(128).nullable().optional(), responsibleUserId: z.string().min(1).max(128), dueDate: supportPlanDate }).strict().safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: 'Action invalide.', details: parsed.error.flatten() });
-    const [plan] = await db.select({ id: studentSupportPlans.id, status: studentSupportPlans.status }).from(studentSupportPlans).where(and(eq(studentSupportPlans.id, req.params.planId), eq(studentSupportPlans.organizationId, orgId))).limit(1);
+    const [plan] = await db.select({ id: studentSupportPlans.id, status: studentSupportPlans.status, startDate: studentSupportPlans.startDate, targetDate: studentSupportPlans.targetDate }).from(studentSupportPlans).where(and(eq(studentSupportPlans.id, req.params.planId), eq(studentSupportPlans.organizationId, orgId))).limit(1);
     if (!plan) return res.status(404).json({ error: 'Plan introuvable.' });
     if (plan.status === 'CLOSED') return res.status(409).json({ error: 'Impossible de modifier un plan clôturé.' });
+    if (parsed.data.dueDate && ((plan.startDate && parsed.data.dueDate < plan.startDate) || (plan.targetDate && parsed.data.dueDate > plan.targetDate))) {
+      return res.status(400).json({ error: 'L’échéance de l’action doit rester dans la période du plan.' });
+    }
     const [responsible] = await db.select({ id: users.id }).from(users).where(and(eq(users.id, parsed.data.responsibleUserId), eq(users.organizationId, orgId), eq(users.isActive, true))).limit(1);
     if (!responsible) return res.status(400).json({ error: 'Le responsable doit être un utilisateur actif de cet établissement.' });
     if (parsed.data.goalId) {
