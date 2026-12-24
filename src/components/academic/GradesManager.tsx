@@ -3,7 +3,7 @@ import { apiFetch } from '../../api/client';
 import { useToast } from '../../context/ToastContext';
 import { useAuth } from '../../context/AuthContext';
 
-type Row = { id: string; firstName: string; lastName: string; matricule?: string };
+type Row = { id: string; firstName: string; lastName: string; matricule?: string; avatarUrl?: string | null; birthDate?: string; className?: string };
 type Assessment = { id: string; classId: string; subjectId: string; termId: string; title: string; maxScore: number; weight: number; date: string; status: string };
 type Term = { id: string; name: string; termNumber: number; academicYearName?: string; isCurrentAcademicYear?: boolean };
 type GradeValue = { score: string; comment: string };
@@ -360,7 +360,7 @@ export const GradesManager: React.FC = () => {
                 const value = gradeValues[student.id] || { score: '', comment: '' };
                 const score = value.score === '' ? null : Number(value.score);
                 return <article key={student.id} className="grid gap-3 p-4 md:grid-cols-[minmax(0,1fr)_150px_minmax(180px,1fr)] md:items-center">
-                  <div className="min-w-0"><p className="font-semibold text-[#14251C]">{student.firstName} {student.lastName}</p><p className="text-xs text-[#69736D]">{student.matricule || 'Matricule non renseigné'}</p></div>
+                  <div className="flex min-w-0 items-center gap-3"><img src={student.avatarUrl || undefined} alt="" className="h-11 w-11 shrink-0 rounded-full border border-[#E3EAE5] bg-[#F1F4F1] object-cover" loading="lazy" /><div className="min-w-0"><p className="font-semibold text-[#14251C]">{student.firstName} {student.lastName}</p><p className="text-xs text-[#69736D]">{student.matricule || 'Matricule non renseigné'}{student.birthDate ? ' · ' + String(student.birthDate).slice(0, 10).split('-').reverse().join('/') : ''}</p></div></div>
                   <label className="text-xs font-semibold text-[#46534B]">Note / {selectedAssessment.maxScore}
                     <input type="number" min="0" max={selectedAssessment.maxScore} step="0.01" value={value.score} onChange={event => updateGrade(student.id, 'score', event.target.value)} disabled={selectedAssessment.status === 'LOCKED'} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 font-mono text-sm" />
                   </label>
