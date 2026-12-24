@@ -4640,6 +4640,9 @@ apiRouter.post('/assessments/:id/grades', requireAuth, requireRole(['DIRECTION',
       if (!teacher || assessment.teacherId !== teacher.id) {
         return res.status(403).json({ error: 'Seul l’enseignant responsable peut saisir les notes de cette évaluation.' });
       }
+      if (assessment.status !== 'DRAFT') {
+        return res.status(403).json({ error: 'Après soumission, le professeur ne peut plus modifier les notes. Une correction avant publication relève de la Direction habilitée.' });
+      }
     }
 
     // 4. Once approved, published or locked, grades are immutable through this endpoint.
@@ -4655,6 +4658,9 @@ apiRouter.post('/assessments/:id/grades', requireAuth, requireRole(['DIRECTION',
       if (!lockedAssessmentRows.length) throw { status: 404, message: 'Évaluation introuvable.' };
       if (!['DRAFT', 'SUBMITTED'].includes(lockedAssessmentRows[0].status)) {
         throw { status: 403, message: 'Les notes ne peuvent plus être modifiées après approbation ou publication de l’évaluation.' };
+      }
+      if (req.user!.role === 'PROFESSEUR' && lockedAssessmentRows[0].status !== 'DRAFT') {
+        throw { status: 403, message: 'La soumission a déjà été effectuée. Seule la Direction habilitée peut corriger les notes avant approbation.' };
       }
       for (const g of gradesList) {
         // Verify student belongs to this organization
