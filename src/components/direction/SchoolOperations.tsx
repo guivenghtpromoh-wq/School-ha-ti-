@@ -266,7 +266,7 @@ const SchoolOperations: React.FC<{ initialModuleId?: string }> = ({ initialModul
       if (!cancelled) showToast(error?.message || 'Impossible de charger les élèves et chambres.', 'error');
     });
     return () => { cancelled = true; };
-  }, [activeId, permissions, showToast]);
+  }, [activeId, showToast]);
 
   const load = useCallback(async () => {
     setLoading(true);
