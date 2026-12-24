@@ -2007,21 +2007,7 @@ apiRouter.get('/subjects', requireAuth, async (req: AuthenticatedRequest, res: R
     const orgId = req.user!.organizationId;
     const conditions = [eq(subjects.organizationId, orgId)];
     if (req.user!.role === 'PROFESSEUR') {
-      const teacher = await getTeacherForUser(req.user!.id, orgId);
-      if (!teacher) return res.json([]);
-      const assignedRows = await db.select({ subjectId: teacherAssignments.subjectId })
-        .from(teacherAssignments)
-        .innerJoin(classSubjects, and(
-          eq(classSubjects.organizationId, teacherAssignments.organizationId),
-          eq(classSubjects.classId, teacherAssignments.classId),
-          eq(classSubjects.subjectId, teacherAssignments.subjectId),
-        ))
-        .where(and(
-          eq(teacherAssignments.organizationId, orgId),
-          eq(teacherAssignments.teacherId, teacher.id),
-          eq(classSubjects.organizationId, orgId),
-        ));
-      const assignedSubjectIds = [...new Set(assignedRows.map((row: any) => row.subjectId).filter(Boolean))] as string[];
+      const assignedSubjectIds = await getTeacherAssignedSubjectIds(req.user!.id, orgId);
       if (!assignedSubjectIds.length) return res.json([]);
       conditions.push(inArray(subjects.id, assignedSubjectIds));
     }
