@@ -5163,7 +5163,7 @@ apiRouter.get('/report-cards/:id/details', requireAuth, requireDirectionPersonne
       student: {
         id: card.studentId, firstName: card.studentFirstName, lastName: card.studentLastName,
         matricule: card.studentMatricule, birthDate: card.birthDate,
-        avatarUrl: card.studentAvatarUrl ? `/api/students/${encodeURIComponent(card.studentId)}/avatar` : '',
+        avatarUrl: card.studentAvatarUrl ? `/api/report-cards/${encodeURIComponent(card.id)}/avatar` : '',
       },
       organization: {
         name: card.organizationName, address: card.organizationAddress,
@@ -5178,6 +5178,37 @@ apiRouter.get('/report-cards/:id/details', requireAuth, requireDirectionPersonne
 });
 
 
+
+// Serve the student's existing account photo through the report-card permission scope.
+apiRouter.get('/report-cards/:id/avatar', requireAuth, requireDirectionPersonnelPermission('academic.report_cards.read'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const [row] = await db.select({
+      studentId: reportCards.studentId, classId: reportCards.classId, avatarUrl: users.avatarUrl,
+    }).from(reportCards)
+      .innerJoin(students, and(eq(students.id, reportCards.studentId), eq(students.organizationId, orgId)))
+      .leftJoin(users, and(eq(users.id, students.userId), eq(users.organizationId, orgId)))
+      .where(and(eq(reportCards.id, req.params.id), eq(reportCards.organizationId, orgId))).limit(1);
+    if (!row) return res.status(404).end();
+    const role = req.user!.role;
+    let allowed = role === 'DIRECTION';
+    if (role === 'PROFESSEUR') {
+      const assignedClassIds = await getTeacherAssignedClassIds(req.user!.id, orgId);
+      allowed = assignedClassIds.includes(row.classId);
+    } else if (role === 'ELEVE') {
+      const student = await getStudentForUser(req.user!.id, orgId);
+      allowed = Boolean(student && student.id === row.studentId);
+    } else if (role === 'PARENT') {
+      const childrenIds = await getGuardianChildrenIds(req.user!.id, orgId);
+      allowed = childrenIds.includes(row.studentId);
+    }
+    if (!allowed) return res.status(403).end();
+    if (!row.avatarUrl) return res.status(404).end();
+    return await sendProfileAvatar(res, row.avatarUrl, orgId);
+  } catch (err: any) {
+    return sendError(res, err, req, 'GET_REPORT_CARD_AVATAR');
+  }
+});
 
 apiRouter.get('/finance/installment-context', requireAuth, requireRole(['DIRECTION']), requireFinanceStaffPermission('finance.invoices.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
