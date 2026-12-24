@@ -6,7 +6,7 @@ import { Printer, Calculator, Users, Trophy, GraduationCap } from 'lucide-react'
 
 type Term = { id: string; name: string; termNumber: number; academicYearName?: string; isCurrentAcademicYear?: boolean };
 type ReportCardDetails = {
-  reportCard: { id: string; average: number; annualAverage: number | null; annualTermsCompleted: number; isFinalTerm: boolean; totalAbsences: number; rank: number; classSize: number; mention: string; status: string; generatedAt?: string };
+  reportCard: { id: string; annualAverage: number | null; annualTermsCompleted: number; isFinalTerm: boolean; totalAbsences: number; rank: number; classSize: number; mention: string; status: string; generatedAt?: string };
   student: { id: string; firstName: string; lastName: string; matricule: string; birthDate?: string | null; avatarUrl?: string };
   organization: { name: string; address?: string | null; phone?: string | null; email?: string | null };
   className: string;
@@ -31,7 +31,6 @@ type ReportCard = {
   studentMatricule: string;
   className: string;
   termName: string;
-  average: number;
   totalAbsences: number;
   rank: number;
   classSize: number;
@@ -144,7 +143,6 @@ export const ReportCardsManager: React.FC = () => {
     }
   };
 
-  const bestAverage = bulletins.length ? Math.max(...bulletins.map(item => Number(item.average || 0))) : null;
   const selectedClass = classes.find(item => item.id === selectedClassId);
   const selectedTerm = terms.find(item => item.id === selectedTermId);
   const subjectResults = reportCardDetails ? Object.values(reportCardDetails.evaluations.reduce((groups, evaluation) => {
@@ -179,10 +177,9 @@ export const ReportCardsManager: React.FC = () => {
         </div>
       </header>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-2">
         <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><div className="flex items-center gap-2 text-xs font-semibold text-[#69736D]"><Users className="h-4 w-4" />Bulletins disponibles</div><p className="mt-2 text-2xl font-bold tabular-nums">{bulletins.length}</p></div>
-        <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><div className="flex items-center gap-2 text-xs font-semibold text-[#69736D]"><Trophy className="h-4 w-4" />Meilleure moyenne</div><p className="mt-2 text-2xl font-bold tabular-nums">{bestAverage === null ? '—' : bestAverage.toFixed(2)}<span className="ml-1 text-sm font-medium text-[#87918A]">/100</span></p></div>
-        {!isFamilyView && <div className="col-span-2 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:col-span-1"><div className="flex items-center gap-2 text-xs font-semibold text-[#69736D]"><GraduationCap className="h-4 w-4" />Classe</div><p className="mt-2 truncate text-lg font-bold">{selectedClass?.name || 'Aucune classe'}</p></div>}
+        {!isFamilyView && <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><div className="flex items-center gap-2 text-xs font-semibold text-[#69736D]"><GraduationCap className="h-4 w-4" />Classe</div><p className="mt-2 truncate text-lg font-bold">{selectedClass?.name || 'Aucune classe'}</p></div>}
       </div>
 
       {!isFamilyView && <div className="grid gap-3 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:grid-cols-2">
@@ -205,11 +202,11 @@ export const ReportCardsManager: React.FC = () => {
         <>
           <div className="hidden overflow-hidden rounded-xl border border-[#E3EAE5] bg-white md:block">
             <div className="overflow-x-auto"><table className="w-full text-left text-sm">
-              <thead className="bg-[#F4F7F4] text-[11px] uppercase tracking-wide text-[#69736D]"><tr><th className="px-4 py-3">Rang</th><th className="px-4 py-3">Élève</th><th className="px-4 py-3">Classe</th><th className="px-4 py-3">Période</th><th className="px-4 py-3">Moyenne / 100</th><th className="px-4 py-3">Moyenne / 20</th><th className="px-4 py-3">Absences</th><th className="px-4 py-3">Mention</th></tr></thead>
-              <tbody className="divide-y divide-[#EDF1ED]">{bulletins.map(item => <tr key={item.id} className="hover:bg-[#F8FAF8]"><td className="px-4 py-3 font-mono font-bold">#{item.rank} / {item.classSize}</td><td className="px-4 py-3 font-semibold"><button type="button" onClick={() => openReportCard(item)} className="text-left hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">{item.studentFirstName} {item.studentLastName}<span className="ml-2 block text-xs font-normal text-[#69736D]">{item.studentMatricule} · Ouvrir le bulletin</span></button></td><td className="px-4 py-3">{item.className}</td><td className="px-4 py-3">{item.termName}</td><td className="px-4 py-3 font-mono font-bold">{Number(item.average).toFixed(2)}</td><td className="px-4 py-3 font-mono">{(Number(item.average) / 5).toFixed(2)}</td><td className="px-4 py-3">{item.totalAbsences}</td><td className="px-4 py-3">{item.mention}</td></tr>)}</tbody>
+              <thead className="bg-[#F4F7F4] text-[11px] uppercase tracking-wide text-[#69736D]"><tr><th className="px-4 py-3">Rang</th><th className="px-4 py-3">Élève</th><th className="px-4 py-3">Classe</th><th className="px-4 py-3">Période</th><th className="px-4 py-3">Absences</th><th className="px-4 py-3">Mention</th></tr></thead>
+              <tbody className="divide-y divide-[#EDF1ED]">{bulletins.map(item => <tr key={item.id} className="hover:bg-[#F8FAF8]"><td className="px-4 py-3 font-mono font-bold">#{item.rank} / {item.classSize}</td><td className="px-4 py-3 font-semibold"><button type="button" onClick={() => openReportCard(item)} className="text-left hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">{item.studentFirstName} {item.studentLastName}<span className="ml-2 block text-xs font-normal text-[#69736D]">{item.studentMatricule} · Ouvrir le bulletin</span></button></td><td className="px-4 py-3">{item.className}</td><td className="px-4 py-3">{item.termName}</td><td className="px-4 py-3">{item.totalAbsences}</td><td className="px-4 py-3">{item.mention}</td></tr>)}</tbody>
             </table></div>
           </div>
-          <div className="space-y-3 md:hidden">{bulletins.map(item => <article key={item.id} className="rounded-xl border border-[#E3EAE5] bg-white p-4"><div className="flex items-start justify-between gap-3"><button type="button" onClick={() => openReportCard(item)} className="text-left"><p className="text-sm font-bold text-[#14251C]">{item.studentFirstName} {item.studentLastName}</p><p className="text-xs text-[#69736D]">{item.studentMatricule} · {item.className} · {item.termName}</p><span className="mt-1 inline-block text-xs font-semibold text-[#0B3D2E]">Consulter le bulletin individuel</span></button><span className="text-xs font-semibold">#{item.rank}/{item.classSize}</span></div><div className="mt-3 grid grid-cols-3 gap-2 border-t border-[#EDF1ED] pt-3"><div><p className="text-[10px] text-[#87918A]">Moyenne /100</p><p className="font-bold">{Number(item.average).toFixed(2)}</p></div><div><p className="text-[10px] text-[#87918A]">Absences</p><p className="font-bold">{item.totalAbsences}</p></div><div><p className="text-[10px] text-[#87918A]">Mention</p><p className="font-bold">{item.mention}</p></div></div></article>)}</div>
+          <div className="space-y-3 md:hidden">{bulletins.map(item => <article key={item.id} className="rounded-xl border border-[#E3EAE5] bg-white p-4"><div className="flex items-start justify-between gap-3"><button type="button" onClick={() => openReportCard(item)} className="text-left"><p className="text-sm font-bold text-[#14251C]">{item.studentFirstName} {item.studentLastName}</p><p className="text-xs text-[#69736D]">{item.studentMatricule} · {item.className} · {item.termName}</p><span className="mt-1 inline-block text-xs font-semibold text-[#0B3D2E]">Consulter le bulletin individuel</span></button><span className="text-xs font-semibold">#{item.rank}/{item.classSize}</span></div><div className="mt-3 grid grid-cols-2 gap-2 border-t border-[#EDF1ED] pt-3"><div><p className="text-[10px] text-[#87918A]">Absences</p><p className="font-bold">{item.totalAbsences}</p></div><div><p className="text-[10px] text-[#87918A]">Mention</p><p className="font-bold">{item.mention}</p></div></div></article>)}</div>
         </>
 
       }
