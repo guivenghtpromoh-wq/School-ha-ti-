@@ -254,6 +254,21 @@ describe('Academic role access with isolated school records', () => {
     expect(attendance.status).toBe(200);
     expect(new Set(attendance.body.map((row: any) => row.studentId))).toEqual(new Set([ids.studentA, ids.studentB]));
 
+    const attendancePageOne = await request(app)
+      .get('/api/attendance/my-records?limit=1&page=1&paginated=true')
+      .set('Authorization', `Bearer ${parentToken}`);
+    expect(attendancePageOne.status).toBe(200);
+    expect(attendancePageOne.body.data).toHaveLength(1);
+    expect(attendancePageOne.body.pagination.total).toBe(2);
+    expect(attendancePageOne.body.pagination.hasMore).toBe(true);
+
+    const attendancePageTwo = await request(app)
+      .get('/api/attendance/my-records?limit=1&page=2&paginated=true')
+      .set('Authorization', `Bearer ${parentToken}`);
+    expect(attendancePageTwo.status).toBe(200);
+    expect(attendancePageTwo.body.data).toHaveLength(1);
+    expect(attendancePageTwo.body.pagination.hasMore).toBe(false);
+
     const oneChildAttendance = await request(app)
       .get(`/api/attendance/my-records?studentId=${ids.studentB}`)
       .set('Authorization', `Bearer ${parentToken}`);
