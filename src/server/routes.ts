@@ -4329,10 +4329,11 @@ apiRouter.get('/timetable/eligible-options', requireAuth, requireRole(['DIRECTIO
       eq(classSubjects.organizationId, orgId),
       eq(classSubjects.classId, classId),
     ];
+    let currentTeacherId: string | null = null;
     if (req.user!.role === 'PROFESSEUR') {
       const teacher = await getTeacherForUser(req.user!.id, orgId);
       if (!teacher) return res.json([]);
-      conditions.push(eq(teacherAssignments.teacherId, teacher.id));
+      currentTeacherId = teacher.id;
     }
 
     const rows = await db.select({
@@ -4356,7 +4357,9 @@ apiRouter.get('/timetable/eligible-options', requireAuth, requireRole(['DIRECTIO
 
     const latestBySubject = new Map<string, typeof rows[number]>();
     for (const row of rows) if (!latestBySubject.has(row.subjectId)) latestBySubject.set(row.subjectId, row);
-    return res.json([...latestBySubject.values()].map(({ createdAt, ...row }) => row));
+    return res.json([...latestBySubject.values()]
+      .filter(row => !currentTeacherId || row.teacherId === currentTeacherId)
+      .map(({ createdAt, ...row }) => row));
   } catch (err: any) {
     return sendError(res, err, req, 'GET_TIMETABLE_ELIGIBLE_OPTIONS');
   }
@@ -4524,16 +4527,19 @@ apiRouter.get('/academic/eligible-subjects', requireAuth, requireRole(['DIRECTIO
       eq(classSubjects.organizationId, orgId),
       eq(classSubjects.classId, classId),
     ];
+    let currentTeacherId: string | null = null;
     if (req.user!.role === 'PROFESSEUR') {
       const teacher = await getTeacherForUser(req.user!.id, orgId);
       if (!teacher) return res.json([]);
-      conditions.push(eq(teacherAssignments.teacherId, teacher.id));
+      currentTeacherId = teacher.id;
     }
 
     const rows = await db.select({
       id: subjects.id,
       name: subjects.name,
       code: subjects.code,
+      teacherId: teacherAssignments.teacherId,
+      createdAt: teacherAssignments.createdAt,
     }).from(teacherAssignments)
       .innerJoin(classSubjects, and(
         eq(classSubjects.organizationId, teacherAssignments.organizationId),
@@ -4542,8 +4548,12 @@ apiRouter.get('/academic/eligible-subjects', requireAuth, requireRole(['DIRECTIO
       ))
       .innerJoin(subjects, and(eq(subjects.id, teacherAssignments.subjectId), eq(subjects.organizationId, orgId)))
       .where(and(...conditions))
-      .orderBy(subjects.name);
-    return res.json([...new Map(rows.map(row => [row.id, row])).values()]);
+      .orderBy(subjects.name, desc(teacherAssignments.createdAt));
+    const latestBySubject = new Map<string, typeof rows[number]>();
+    for (const row of rows) if (!latestBySubject.has(row.id)) latestBySubject.set(row.id, row);
+    return res.json([...latestBySubject.values()]
+      .filter(row => !currentTeacherId || row.teacherId === currentTeacherId)
+      .map(({ teacherId, createdAt, ...subject }) => subject));
   } catch (err: any) {
     return sendError(res, err, req, 'GET_ELIGIBLE_ASSESSMENT_SUBJECTS');
   }
@@ -9547,10 +9557,11 @@ apiRouter.get('/courses/eligible-options', requireAuth, requireRole(['DIRECTION'
       eq(classSubjects.organizationId, orgId),
       eq(classSubjects.classId, classId),
     ];
+    let currentTeacherId: string | null = null;
     if (req.user!.role === 'PROFESSEUR') {
       const teacher = await getTeacherForUser(req.user!.id, orgId);
       if (!teacher) return res.json([]);
-      conditions.push(eq(teacherAssignments.teacherId, teacher.id));
+      currentTeacherId = teacher.id;
     }
 
     const rows = await db.select({
@@ -9574,7 +9585,9 @@ apiRouter.get('/courses/eligible-options', requireAuth, requireRole(['DIRECTION'
 
     const latestBySubject = new Map<string, typeof rows[number]>();
     for (const row of rows) if (!latestBySubject.has(row.subjectId)) latestBySubject.set(row.subjectId, row);
-    return res.json([...latestBySubject.values()].map(({ createdAt, ...row }) => row));
+    return res.json([...latestBySubject.values()]
+      .filter(row => !currentTeacherId || row.teacherId === currentTeacherId)
+      .map(({ createdAt, ...row }) => row));
   } catch (err: any) {
     return sendError(res, err, req, 'GET_COURSE_ELIGIBLE_OPTIONS');
   }
