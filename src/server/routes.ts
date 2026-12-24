@@ -4002,18 +4002,9 @@ apiRouter.get('/attendance/records', requireAuth, requireRole(['DIRECTION', 'PRO
       isNull(attendanceSessions.subjectId),
     ];
     if (teacher) {
-      recordConditions.push(
-        eq(attendanceSessions.teacherId, teacher.id),
-        sql`(
-          ${attendanceSessions.subjectId} IS NULL OR EXISTS (
-            SELECT 1 FROM teacher_assignments ta
-            WHERE ta.organization_id = ${orgId}
-              AND ta.teacher_id = ${teacher.id}
-              AND ta.class_id = ${attendanceSessions.classId}
-              AND ta.subject_id = ${attendanceSessions.subjectId}
-          )
-        )`
-      );
+      // Only general (subject-less) registers are queried here; the teacher ID
+      // and class access check above define ownership for these records.
+      recordConditions.push(eq(attendanceSessions.teacherId, teacher.id));
     }
     const rows = await db.select({
       studentId: attendanceRecords.studentId,
