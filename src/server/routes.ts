@@ -5018,6 +5018,9 @@ const handleGetReportCards = async (req: AuthenticatedRequest, res: Response) =>
       return res.status(403).json({ error: 'Accès non autorisé.' });
     }
 
+    // Non-direction users must never receive draft or unpublished report cards.
+    if (userRole !== 'DIRECTION') rpcConditions.push(eq(reportCards.status, 'PUBLISHED'));
+
 // Server-side payment gate: a required installment with any remaining balance blocks report-card delivery.
     if (paymentGateStudentIds.length > 0) {
       const blockedStudents: string[] = [];
@@ -5120,6 +5123,10 @@ apiRouter.get('/report-cards/:id/details', requireAuth, requireDirectionPersonne
       return res.status(403).json({ error: 'Accès non autorisé à ce bulletin.' });
     }
 
+    if (role !== 'DIRECTION' && card.status !== 'PUBLISHED') {
+      return res.status(404).json({ error: 'Bulletin introuvable.' });
+    }
+
     if (role === 'ELEVE' || role === 'PARENT') {
       const gateResult: any = await db.execute(sql`
         SELECT COUNT(*)::int AS blocked_count
@@ -5185,13 +5192,14 @@ apiRouter.get('/report-cards/:id/avatar', requireAuth, requireDirectionPersonnel
   try {
     const orgId = req.user!.organizationId;
     const [row] = await db.select({
-      studentId: reportCards.studentId, classId: reportCards.classId, avatarUrl: users.avatarUrl,
+      studentId: reportCards.studentId, classId: reportCards.classId, status: reportCards.status, avatarUrl: users.avatarUrl,
     }).from(reportCards)
       .innerJoin(students, and(eq(students.id, reportCards.studentId), eq(students.organizationId, orgId)))
       .leftJoin(users, and(eq(users.id, students.userId), eq(users.organizationId, orgId)))
       .where(and(eq(reportCards.id, req.params.id), eq(reportCards.organizationId, orgId))).limit(1);
     if (!row) return res.status(404).end();
     const role = req.user!.role;
+    if (role !== 'DIRECTION' && row.status !== 'PUBLISHED') return res.status(404).end();
     let allowed = role === 'DIRECTION';
     if (role === 'PROFESSEUR') {
       const assignedClassIds = await getTeacherAssignedClassIds(req.user!.id, orgId);
