@@ -4040,15 +4040,24 @@ apiRouter.get('/attendance/eligible-teachers', requireAuth, requireRole(['DIRECT
     const rows = await db.select({
       id: teachers.id,
       fullName: sql<string>`COALESCE(NULLIF(${users.fullName}, ''), ${teachers.matricule})`,
+      subjectId: teacherAssignments.subjectId,
+      createdAt: teacherAssignments.createdAt,
     }).from(teacherAssignments)
+      .innerJoin(classSubjects, and(
+        eq(classSubjects.organizationId, teacherAssignments.organizationId),
+        eq(classSubjects.classId, teacherAssignments.classId),
+        eq(classSubjects.subjectId, teacherAssignments.subjectId),
+      ))
       .innerJoin(teachers, and(eq(teachers.id, teacherAssignments.teacherId), eq(teachers.organizationId, orgId)))
       .leftJoin(users, and(eq(users.id, teachers.userId), eq(users.organizationId, orgId)))
       .where(and(
         eq(teacherAssignments.organizationId, orgId),
         eq(teacherAssignments.classId, classId),
       ))
-      .orderBy(sql`COALESCE(NULLIF(${users.fullName}, ''), ${teachers.matricule})`);
-    return res.json([...new Map(rows.map(row => [row.id, row])).values()]);
+      .orderBy(desc(teacherAssignments.createdAt));
+    const latestBySubject = new Map<string, typeof rows[number]>();
+    for (const row of rows) if (!latestBySubject.has(row.subjectId)) latestBySubject.set(row.subjectId, row);
+    return res.json([...new Map([...latestBySubject.values()].map(({ subjectId, createdAt, ...teacher }) => [teacher.id, teacher])).values()]);
   } catch (err: any) {
     return sendError(res, err, req, 'GET_ATTENDANCE_ELIGIBLE_TEACHERS');
   }
@@ -4125,10 +4134,21 @@ apiRouter.post('/attendance', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR
       } else {
         const [teacherAssignment] = await db.select({ id: teacherAssignments.id })
           .from(teacherAssignments)
+          .innerJoin(classSubjects, and(
+            eq(classSubjects.organizationId, teacherAssignments.organizationId),
+            eq(classSubjects.classId, teacherAssignments.classId),
+            eq(classSubjects.subjectId, teacherAssignments.subjectId),
+          ))
           .where(and(
             eq(teacherAssignments.organizationId, orgId),
             eq(teacherAssignments.teacherId, selectedTeacher.id),
             eq(teacherAssignments.classId, classId),
+            sql` ${teacherAssignments.createdAt} = (
+              SELECT MAX(ta_latest.created_at) FROM teacher_assignments ta_latest
+              WHERE ta_latest.organization_id = ${orgId}
+                AND ta_latest.class_id = ${classId}
+                AND ta_latest.subject_id = ${teacherAssignments.subjectId}
+            )`,
           ))
           .limit(1);
         if (!teacherAssignment) {
