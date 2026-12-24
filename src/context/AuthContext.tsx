@@ -24,6 +24,7 @@ export interface Organization {
   phone?: string;
   email?: string;
   status: string;
+  currency?: string;
   themeColor?: string;
 }
 
