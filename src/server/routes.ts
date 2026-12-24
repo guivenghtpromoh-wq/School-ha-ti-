@@ -4569,7 +4569,9 @@ apiRouter.get('/academic/eligible-teachers', requireAuth, requireRole(['DIRECTIO
         eq(teacherAssignments.organizationId, orgId),
         eq(teacherAssignments.classId, classId),
         eq(teacherAssignments.subjectId, subjectId)
-      ));
+      ))
+      .orderBy(desc(teacherAssignments.createdAt))
+      .limit(1);
     return res.json(rows);
   } catch (err: any) {
     return sendError(res, err, req, 'GET_ELIGIBLE_ASSESSMENT_TEACHERS');
@@ -4736,12 +4738,12 @@ apiRouter.post('/assessments', requireAuth, requireRole(['DIRECTION', 'PROFESSEU
         .where(and(
           eq(teacherAssignments.organizationId, orgId),
           eq(teacherAssignments.classId, classId),
-          eq(teacherAssignments.subjectId, subjectId),
-          eq(teacherAssignments.teacherId, requestedTeacherId)
+          eq(teacherAssignments.subjectId, subjectId)
         ))
+        .orderBy(desc(teacherAssignments.createdAt))
         .limit(1);
-      if (!assignment) {
-        return res.status(400).json({ error: 'Cet enseignant n’est pas affecté à cette classe et à cette matière.' });
+      if (!assignment || assignment.teacherId !== requestedTeacherId) {
+        return res.status(400).json({ error: 'Le professeur sélectionné ne correspond pas au responsable affecté à cette matière.' });
       }
       teacherId = assignment.teacherId;
     }
