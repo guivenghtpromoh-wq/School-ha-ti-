@@ -1772,14 +1772,18 @@ apiRouter.get('/classes', requireAuth, async (req: AuthenticatedRequest, res: Re
       conditions.push(inArray(classes.id, assignedClassIds));
     } else if (req.user!.role === 'ELEVE') {
       const student = await getStudentForUser(req.user!.id, orgId);
-      if (!student?.classId) return res.json([]);
+      if (!student || student.status !== 'ENROLLED' || !student.classId) return res.json([]);
       conditions.push(eq(classes.id, student.classId));
     } else if (req.user!.role === 'PARENT') {
       const childIds = await getGuardianChildrenIds(req.user!.id, orgId);
       if (!childIds.length) return res.json([]);
       const childClasses = await db.select({ classId: students.classId })
         .from(students)
-        .where(and(eq(students.organizationId, orgId), inArray(students.id, childIds)));
+        .where(and(
+          eq(students.organizationId, orgId),
+          inArray(students.id, childIds),
+          eq(students.status, 'ENROLLED'),
+        ));
       const childClassIds = [...new Set(childClasses.map((row: any) => row.classId).filter(Boolean))] as string[];
       if (!childClassIds.length) return res.json([]);
       conditions.push(inArray(classes.id, childClassIds));
@@ -3952,7 +3956,7 @@ apiRouter.get('/attendance', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR'
       )`);
     } else if (userRole === 'ELEVE') {
       const student = await getStudentForUser(req.user!.id, orgId);
-      if (!student || !student.classId) return res.json([]);
+      if (!student || student.status !== 'ENROLLED' || !student.classId) return res.json([]);
       if (requestedClassId && requestedClassId !== student.classId) {
         return res.status(403).json({ error: 'Accès non autorisé aux présences d’une autre classe.' });
       }
@@ -4392,7 +4396,7 @@ sql`EXISTS (
       );
     } else if (userRole === 'ELEVE') {
       const student = await getStudentForUser(req.user!.id, orgId);
-      if (!student || !student.classId) {
+      if (!student || student.status !== 'ENROLLED' || !student.classId) {
         return res.json([]);
       }
       timetableConditions.push(eq(timetables.classId, student.classId));
@@ -5142,7 +5146,7 @@ apiRouter.get('/assessments/:id/grades', requireAuth, requireDirectionPersonnelP
 
     if (req.user!.role === 'ELEVE') {
       const student = await getStudentForUser(req.user!.id, orgId);
-      if (!student) return res.json([]);
+      if (!student || student.status !== 'ENROLLED') return res.json([]);
       gradeConditions.push(eq(grades.studentId, student.id));
     } else if (req.user!.role === 'PARENT') {
       const childrenIds = await getGuardianChildrenIds(req.user!.id, orgId);
