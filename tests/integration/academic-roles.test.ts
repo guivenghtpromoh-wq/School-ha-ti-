@@ -332,6 +332,17 @@ describe('Academic role access with isolated school records', () => {
       expect(parentDirectoryWithOneEnrolledChild.status).toBe(200);
       expect(parentDirectoryWithOneEnrolledChild.body.map((item: any) => item.id)).toEqual([ids.studentB]);
 
+      const teacherDirectoryWithoutWithdrawnStudent = await request(app)
+        .get('/api/students')
+        .set('Authorization', `Bearer ${teacherToken}`);
+      expect(teacherDirectoryWithoutWithdrawnStudent.status).toBe(200);
+      expect(teacherDirectoryWithoutWithdrawnStudent.body.map((item: any) => item.id)).not.toContain(ids.studentA);
+
+      const teacherWithdrawnStudentProfile = await request(app)
+        .get(`/api/students/${ids.studentA}`)
+        .set('Authorization', `Bearer ${teacherToken}`);
+      expect(teacherWithdrawnStudentProfile.status).toBe(403);
+
       const withdrawnStudentHomework = await request(app)
         .get('/api/assignments')
         .set('Authorization', `Bearer ${studentToken}`);
