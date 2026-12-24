@@ -563,6 +563,13 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
       .set('Authorization', `Bearer ${directionSessionToken}`);
     expect(allowedDisciplineWithGrant.status).toBe(200);
 
+    // Revoke the temporary medical grant so the following denial checks start clean.
+    await db.delete(personnelPermissions).where(and(
+      eq(personnelPermissions.organizationId, approvedOrgId),
+      eq(personnelPermissions.personnelId, directionPersonnelId),
+      eq(personnelPermissions.permission, 'student.health.read'),
+    ));
+
     // Operational departments are not granted automatically to Direction.
     for (const endpoint of [
       '/api/operations/boarding/rooms',
