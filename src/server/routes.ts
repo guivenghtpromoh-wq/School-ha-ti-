@@ -197,6 +197,7 @@ import { firebaseAuthRouter } from './firebaseRoutes.ts';
 import { getFirebaseAdminAuth } from './firebaseAdmin.ts';
 import { redisClient } from './redis.ts';
 import { calculateWeightedAverage } from './academic-calculations.ts';
+import { canTransitionVirtualClassSession } from './virtual-class-workflow.ts';
 import { getWebPushPublicKey, isAllowedPushEndpoint, isWebPushConfigured, sendWebPush } from './messaging-push.ts';
 
 // Central error handler without internal leak
@@ -4981,7 +4982,7 @@ apiRouter.patch('/assessments/:id/status', requireAuth, requireRole(['DIRECTION'
     if (targetStatus === 'SUBMITTED') {
       const enrolledRows = await db.select({ id: students.id })
         .from(students)
-        .where(and(eq(students.organizationId, orgId), eq(students.classId, currentAsm.classId)));
+        .where(and(eq(students.organizationId, orgId), eq(students.classId, currentAsm.classId), eq(students.status, 'ENROLLED')));
       const gradedRows = await db.select({ studentId: grades.studentId })
         .from(grades)
         .where(eq(grades.assessmentId, assessmentId));
@@ -9656,14 +9657,14 @@ apiRouter.get('/courses', requireAuth, requireDirectionPersonnelPermission('acad
         )`);
     } else if (req.user!.role === 'ELEVE') {
       const [student] = await db.select({ classId: students.classId }).from(students)
-        .where(and(eq(students.userId, req.user!.id), eq(students.organizationId, orgId))).limit(1);
+        .where(and(eq(students.userId, req.user!.id), eq(students.organizationId, orgId), eq(students.status, 'ENROLLED'))).limit(1);
       if (!student?.classId) return res.json([]);
       conditions.push(eq(courses.classId, student.classId), eq(courses.status, 'PUBLISHED'));
     } else if (req.user!.role === 'PARENT') {
       const childIds = await getGuardianChildrenIds(req.user!.id, orgId);
       if (!childIds.length) return res.json([]);
       const children = await db.select({ classId: students.classId }).from(students)
-        .where(and(inArray(students.id, childIds), eq(students.organizationId, orgId)));
+        .where(and(inArray(students.id, childIds), eq(students.organizationId, orgId), eq(students.status, 'ENROLLED')));
       const classIds: string[] = Array.from(new Set(children.flatMap((child) => child.classId ? [child.classId] : [])));
       if (!classIds.length) return res.json([]);
       conditions.push(inArray(courses.classId, classIds), eq(courses.status, 'PUBLISHED'));
@@ -9856,15 +9857,15 @@ async function getAuthorizedCourse(req: AuthenticatedRequest, res: Response) {
     if (teacher && teacher.id === course.teacherId &&
         await requireTeacherSubjectAccess(req.user!, course.classId, course.subjectId)) return course;
   } else if (req.user!.role === 'ELEVE') {
-    const [student] = await db.select({ classId: students.classId }).from(students).where(and(
+    const [student] = await db.select({ classId: students.classId, status: students.status }).from(students).where(and(
       eq(students.userId, req.user!.id), eq(students.organizationId, orgId),
     )).limit(1);
-    if (student?.classId && student.classId === course.classId) return course;
+    if (student?.status === 'ENROLLED' && student.classId === course.classId) return course;
   } else if (req.user!.role === 'PARENT') {
     const childIds = await getGuardianChildrenIds(req.user!.id, orgId);
     if (childIds.length) {
       const [child] = await db.select({ id: students.id }).from(students).where(and(
-        inArray(students.id, childIds), eq(students.classId, course.classId), eq(students.organizationId, orgId),
+        inArray(students.id, childIds), eq(students.classId, course.classId), eq(students.organizationId, orgId), eq(students.status, 'ENROLLED'),
       )).limit(1);
       if (child) return course;
     }
@@ -9978,7 +9979,8 @@ apiRouter.post('/courses/:id/virtual-sessions/:sessionId/join', requireAuth, req
       eq(virtualClassSessions.courseId, course.id),
       eq(virtualClassSessions.organizationId, req.user!.organizationId!),
     )).limit(1);
-    if (!session || ['COMPLETED', 'CANCELLED'].includes(session.status)) return res.status(404).json({ error: 'Séance indisponible.' });
+    if (!session) return res.status(404).json({ error: 'Séance indisponible.' });
+    if (session.status !== 'IN_PROGRESS') return res.status(409).json({ error: 'La séance virtuelle n’a pas encore commencé ou est déjà terminée.' });
     const now = new Date();
     const [attendance] = await db.insert(virtualClassAttendance).values({
       id: 'vatt_' + crypto.randomUUID(), sessionId: session.id, userId: req.user!.id,
@@ -10059,12 +10061,23 @@ apiRouter.patch('/courses/:id/virtual-sessions/:sessionId/status', requireAuth, 
     if (!course) return;
     const status = String(req.body?.status || '');
     if (!['IN_PROGRESS', 'COMPLETED', 'CANCELLED'].includes(status)) return res.status(400).json({ error: 'Statut de séance invalide.' });
-    const [row] = await db.update(virtualClassSessions).set({ status, updatedAt: new Date() }).where(and(
+    const [current] = await db.select({ id: virtualClassSessions.id, status: virtualClassSessions.status }).from(virtualClassSessions).where(and(
       eq(virtualClassSessions.id, req.params.sessionId),
       eq(virtualClassSessions.courseId, course.id),
       eq(virtualClassSessions.organizationId, req.user!.organizationId!),
+    )).limit(1);
+    if (!current) return res.status(404).json({ error: 'Séance introuvable.' });
+    if (current.status === status) return res.json({ success: true, status: current.status });
+    if (!canTransitionVirtualClassSession(current.status as any, status as any)) {
+      return res.status(409).json({ error: `Transition de séance refusée : ${current.status} → ${status}. Une séance terminée ou annulée ne peut pas être rouverte.` });
+    }
+    const [row] = await db.update(virtualClassSessions).set({ status, updatedAt: new Date() }).where(and(
+      eq(virtualClassSessions.id, current.id),
+      eq(virtualClassSessions.courseId, course.id),
+      eq(virtualClassSessions.organizationId, req.user!.organizationId!),
+      eq(virtualClassSessions.status, current.status),
     )).returning();
-    if (!row) return res.status(404).json({ error: 'Séance introuvable.' });
+    if (!row) return res.status(409).json({ error: 'La séance a été modifiée par une autre opération. Actualisez la liste avant de réessayer.' });
     await logAudit({ organizationId: req.user!.organizationId!, userId: req.user!.id, action: 'VIRTUAL_CLASS_STATUS_CHANGED', entity: 'VIRTUAL_CLASS_SESSION', entityId: row.id, details: status });
     return res.json(row);
   } catch (err: any) {
