@@ -5101,7 +5101,7 @@ apiRouter.get('/report-cards/:id/details', requireAuth, requireDirectionPersonne
       studentFirstName: students.firstName, studentLastName: students.lastName,
       studentMatricule: students.matricule, birthDate: students.birthDate,
       studentAvatarUrl: users.avatarUrl, className: classes.name,
-      termName: terms.name, academicYearName: academicYears.name,
+      termName: terms.name, termNumber: terms.termNumber, academicYearId: terms.academicYearId, academicYearName: academicYears.name,
       organizationName: organizations.name, organizationAddress: organizations.address,
       organizationPhone: organizations.phone, organizationEmail: organizations.email,
     }).from(reportCards)
@@ -5150,6 +5150,43 @@ apiRouter.get('/report-cards/:id/details', requireAuth, requireDirectionPersonne
       }
     }
 
+    // The annual average is shown only on trimester 4 and only when all four
+    // trimester report cards exist for this student, class, and academic year.
+    let annualAverage: number | null = null;
+    let annualTermsCompleted = 0;
+    if (Number(card.termNumber) === 4) {
+      const annualResults = await db.select({
+        termNumber: terms.termNumber,
+        average: reportCards.average,
+        status: reportCards.status,
+      }).from(reportCards)
+        .innerJoin(terms, eq(terms.id, reportCards.termId))
+        .where(and(
+          eq(reportCards.organizationId, orgId),
+          eq(reportCards.studentId, card.studentId),
+          eq(reportCards.classId, card.classId),
+          eq(terms.academicYearId, card.academicYearId),
+          inArray(terms.termNumber, [1, 2, 3, 4]),
+        ));
+      const resultsByTerm = new Map<number, typeof annualResults[number]>();
+      for (const result of annualResults) {
+        if (!resultsByTerm.has(Number(result.termNumber))) {
+          resultsByTerm.set(Number(result.termNumber), result);
+        }
+      }
+      annualTermsCompleted = [1, 2, 3, 4].filter((number) => {
+        const result = resultsByTerm.get(number);
+        return result && result.status === 'PUBLISHED';
+      }).length;
+      if (annualTermsCompleted === 4) {
+        const total = [1, 2, 3, 4].reduce(
+          (sum, number) => sum + Number(resultsByTerm.get(number)!.average),
+          0,
+        );
+        annualAverage = Math.round((total / 4) * 100) / 100;
+      }
+    }
+
     const evaluations = await db.select({
       id: assessments.id, title: assessments.title, date: assessments.date,
       maxScore: assessments.maxScore, weight: assessments.weight,
@@ -5169,7 +5206,9 @@ apiRouter.get('/report-cards/:id/details', requireAuth, requireDirectionPersonne
     res.setHeader('Cache-Control', 'private, no-store, max-age=0');
     return res.json({
       reportCard: {
-        id: card.id, average: card.average, totalAbsences: card.totalAbsences,
+        id: card.id, average: card.average, annualAverage,
+        annualTermsCompleted, isFinalTerm: Number(card.termNumber) === 4,
+        totalAbsences: card.totalAbsences,
         rank: card.rank, classSize: card.classSize, mention: card.mention,
         status: card.status, generatedAt: card.generatedAt,
       },
