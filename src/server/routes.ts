@@ -5059,7 +5059,6 @@ const handleGetReportCards = async (req: AuthenticatedRequest, res: Response) =>
         studentId: reportCards.studentId,
         termId: reportCards.termId,
         classId: reportCards.classId,
-        average: reportCards.average,
         totalAbsences: reportCards.totalAbsences,
         rank: reportCards.rank,
         classSize: reportCards.classSize,
@@ -5095,7 +5094,7 @@ apiRouter.get('/report-cards/:id/details', requireAuth, requireDirectionPersonne
     const orgId = req.user!.organizationId;
     const [card] = await db.select({
       id: reportCards.id, studentId: reportCards.studentId, termId: reportCards.termId,
-      classId: reportCards.classId, average: reportCards.average, totalAbsences: reportCards.totalAbsences,
+      classId: reportCards.classId, totalAbsences: reportCards.totalAbsences,
       rank: reportCards.rank, classSize: reportCards.classSize, mention: reportCards.mention,
       status: reportCards.status, generatedAt: reportCards.generatedAt,
       studentFirstName: students.firstName, studentLastName: students.lastName,
@@ -5206,7 +5205,7 @@ apiRouter.get('/report-cards/:id/details', requireAuth, requireDirectionPersonne
     res.setHeader('Cache-Control', 'private, no-store, max-age=0');
     return res.json({
       reportCard: {
-        id: card.id, average: card.average, annualAverage,
+        id: card.id, annualAverage,
         annualTermsCompleted, isFinalTerm: Number(card.termNumber) === 4,
         totalAbsences: card.totalAbsences,
         rank: card.rank, classSize: card.classSize, mention: card.mention,
