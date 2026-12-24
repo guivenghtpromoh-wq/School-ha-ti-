@@ -3,7 +3,7 @@ import { apiFetch } from '../../api/client';
 import { useToast } from '../../context/ToastContext';
 import { useAuth } from '../../context/AuthContext';
 
-type Row = { id: string; firstName: string; lastName: string; matricule?: string; avatarUrl?: string | null; birthDate?: string; className?: string };
+type Row = { id: string; firstName: string; lastName: string; matricule?: string; avatarUrl?: string | null; birthDate?: string; className?: string; status?: string };
 type Assessment = { id: string; classId: string; subjectId: string; termId: string; title: string; maxScore: number; weight: number; date: string; status: string };
 type Term = { id: string; name: string; termNumber: number; academicYearName?: string; isCurrentAcademicYear?: boolean };
 type GradeValue = { score: string; comment: string };
@@ -151,7 +151,7 @@ export const GradesManager: React.FC = () => {
         let hasMore = true;
         while (hasMore) {
           const response = await apiFetch<any>(`/students?classId=${encodeURIComponent(selectedClassId)}&limit=100&page=${page}&paginated=true`);
-          studentRows.push(...(response?.data || []));
+          studentRows.push(...(response?.data || []).filter((student: Row) => student.status === 'ENROLLED'));
           hasMore = Boolean(response?.pagination?.hasMore);
           page += 1;
         }
