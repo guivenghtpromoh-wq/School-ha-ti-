@@ -29,7 +29,8 @@ export const CashFinance: React.FC = () => {
   const canReadInvoices = !financeStaff || permissions.includes('finance.invoices.read');
   const canReadCash = !financeStaff || permissions.includes('finance.cash.read');
   const canReadCashOperations = financeStaff && permissions.includes('finance.cash.read');
-  const canManageCash = financeStaff && ['finance.cash.manage', 'finance.cash.read', 'finance.invoices.read', 'finance.payments.manage'].every((permission) => permissions.includes(permission));
+  const canManageCash = financeStaff && permissions.includes('finance.payments.manage') && permissions.includes('finance.invoices.read');
+  const canManageSessions = financeStaff && permissions.includes('finance.cash.manage') && permissions.includes('finance.cash.read');
   const canManageInstallments = financeStaff && permissions.includes('finance.invoices.manage') && permissions.includes('finance.invoices.read');
   const isFinanceStaffView = financeStaff && permissions.some((permission) => permission.startsWith('finance.'));
   const isDirectorFinanceView = user?.role === 'DIRECTION' && isFinanceStaffView;
@@ -359,11 +360,11 @@ export const CashFinance: React.FC = () => {
           <div className="space-y-2"><h4 className="text-xs font-bold text-[#14251C]">Versements configurés</h4>{installments.length ? installments.map((item) => <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E8ECEA] p-3 text-xs"><div><p className="font-semibold text-[#14251C]">{item.installmentNumber}. {item.name}</p><p className="text-[#69736D]">{item.assignedStudents} élèves · échéance {item.dueDate} · {item.requiredForReportCard ? 'Bloque le bulletin' : 'Non bloquant'}</p></div><strong className="text-[#0B3D2E]">{Number(item.amount).toFixed(2)} {item.currency}</strong></div>) : <p className="text-xs text-[#69736D]">Aucun versement configuré.</p>}</div>
         </section>
       )}
-      {canManageCash && (
+      {canReadCashOperations && (
         <section className="space-y-4 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:p-5">
           <div><h3 className="text-sm font-bold text-[#14251C]">Sessions de caisse</h3><p className="mt-1 text-xs text-[#69736D]">Ouverture, suivi du solde théorique et clôture après comptage physique.</p></div>
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <form onSubmit={openCashSession} className="space-y-3 rounded-lg border border-[#E8ECEA] bg-[#F8FAF8] p-3">
+            {canManageSessions && <form onSubmit={openCashSession} className="space-y-3 rounded-lg border border-[#E8ECEA] bg-[#F8FAF8] p-3">
               <h4 className="text-xs font-bold text-[#14251C]">Ouvrir une session</h4>
               <label className="block text-xs font-semibold text-[#46534B]">Caisse
                 <select required value={openingRegisterId} onChange={(event) => setOpeningRegisterId(event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border border-[#D8E1DA] bg-white px-3 text-sm">
@@ -376,7 +377,7 @@ export const CashFinance: React.FC = () => {
               </label>
               <button type="submit" disabled={cashSessionSaving || !openingRegisterId} className="min-h-10 rounded-lg bg-[#0B3D2E] px-4 text-xs font-bold text-white disabled:opacity-50">{cashSessionSaving ? 'Traitement…' : 'Ouvrir la caisse'}</button>
               {!cashRegisters.length && <p className="text-xs text-[#69736D]">Aucune caisse n’est configurée pour cet établissement.</p>}
-            </form>
+            </form>}
             <div className="space-y-2">
               <h4 className="text-xs font-bold text-[#14251C]">Sessions ouvertes</h4>
               {cashSessions.filter((session) => session.status === 'OPEN').map((session) => (
@@ -385,13 +386,13 @@ export const CashFinance: React.FC = () => {
                     <div><p className="font-semibold text-[#14251C]">{session.registerName}</p><p className="text-[#69736D]">Ouverte le {new Date(session.openedAt).toLocaleString('fr-FR')}</p></div>
                     <strong className="tabular-nums text-[#0B3D2E]">{Number(session.theoreticalBalance).toFixed(2)} {session.registerCurrency || 'HTG'}</strong>
                   </div>
-                  {closingSessionId === session.id ? (
+                  {canManageSessions && (closingSessionId === session.id ? (
                     <form onSubmit={(event) => { event.preventDefault(); void closeCashSession(session.id); }} className="flex flex-col gap-2 sm:flex-row">
                       <input type="number" min="0" step="0.01" required value={actualCashBalance} onChange={(event) => setActualCashBalance(event.target.value)} placeholder="Montant réellement compté" className="min-h-10 min-w-0 flex-1 rounded-lg border border-[#D8E1DA] px-3 text-sm" />
                       <button type="submit" disabled={cashSessionSaving} className="min-h-10 rounded-lg border border-[#0B3D2E] px-3 text-xs font-semibold text-[#0B3D2E] disabled:opacity-50">Confirmer clôture</button>
                       <button type="button" onClick={() => { setClosingSessionId(''); setActualCashBalance(''); }} className="min-h-10 rounded-lg border border-[#D8E1DA] px-3 text-xs">Annuler</button>
                     </form>
-                  ) : <button type="button" onClick={() => setClosingSessionId(session.id)} className="min-h-9 rounded-lg border border-[#D8E1DA] px-3 text-xs font-semibold text-[#34423A]">Clôturer après comptage</button>}
+                  ) : <button type="button" onClick={() => setClosingSessionId(session.id)} className="min-h-9 rounded-lg border border-[#D8E1DA] px-3 text-xs font-semibold text-[#34423A]">Clôturer après comptage</button>)}
                 </div>
               ))}
               {!cashSessions.some((session) => session.status === 'OPEN') && <p className="rounded-lg bg-[#F8FAF8] p-3 text-xs text-[#69736D]">Aucune session de caisse ouverte.</p>}
@@ -616,7 +617,7 @@ export const CashFinance: React.FC = () => {
             ))}
           </div>
         </div>
-        {canManageCash && <section className="space-y-3 rounded-xl border border-[#E3EAE5] bg-white p-4">
+        {canManageCash && canReadCashOperations && <section className="space-y-3 rounded-xl border border-[#E3EAE5] bg-white p-4">
           <div><h3 className="text-sm font-bold text-[#14231D]">Remboursements en espèces</h3><p className="mt-1 text-[11px] text-[#69736D]">Un remboursement conserve le paiement initial, restaure le solde de la facture et génère une écriture comptable inverse. Une session de caisse ouverte est obligatoire.</p></div>
           <form onSubmit={handleRefund} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="space-y-1 text-xs font-semibold text-[#46534B] sm:col-span-2">Paiement d’origine
