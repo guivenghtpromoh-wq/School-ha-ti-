@@ -4057,7 +4057,9 @@ apiRouter.get('/attendance/eligible-teachers', requireAuth, requireRole(['DIRECT
       .orderBy(desc(teacherAssignments.createdAt));
     const latestBySubject = new Map<string, typeof rows[number]>();
     for (const row of rows) if (!latestBySubject.has(row.subjectId)) latestBySubject.set(row.subjectId, row);
-    return res.json([...new Map([...latestBySubject.values()].map(({ subjectId, createdAt, ...teacher }) => [teacher.id, teacher])).values()]);
+    const eligibleTeachers = new Map<string, { id: string; fullName: string }>();
+    for (const row of latestBySubject.values()) eligibleTeachers.set(row.id, { id: row.id, fullName: row.fullName });
+    return res.json([...eligibleTeachers.values()]);
   } catch (err: any) {
     return sendError(res, err, req, 'GET_ATTENDANCE_ELIGIBLE_TEACHERS');
   }
