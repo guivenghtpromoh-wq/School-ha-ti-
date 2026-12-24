@@ -4917,6 +4917,28 @@ const handleReportCardsGeneration = async (req: AuthenticatedRequest, res: Respo
         throw { status: 409, message: 'Génération impossible : toutes les évaluations de la période doivent être publiées ou verrouillées.' };
       }
 
+      const configuredSubjects = await tx.select({
+        subjectId: classSubjects.subjectId,
+        coefficient: classSubjects.coefficient,
+        maxScore: classSubjects.maxScore,
+      }).from(classSubjects).where(and(
+        eq(classSubjects.organizationId, orgId),
+        eq(classSubjects.classId, classId),
+      ));
+      const configuredSubjectMap = new Map<string, any>(configuredSubjects.map((item: any) => [item.subjectId, item]));
+      const unconfiguredSubjects = [...new Set(termAssessments.map((item: any) => item.subjectId))]
+        .filter((subjectId: string) => !configuredSubjectMap.has(subjectId));
+      if (unconfiguredSubjects.length > 0) {
+        throw { status: 409, message: 'Certaines matières des évaluations ne sont pas configurées pour cette classe. La Direction doit compléter les barèmes et coefficients.' };
+      }
+
+      const assessmentsBySubject = new Map<string, any[]>();
+      for (const assessment of termAssessments) {
+        const group = assessmentsBySubject.get(assessment.subjectId) || [];
+        group.push(assessment);
+        assessmentsBySubject.set(assessment.subjectId, group);
+      }
+
       const assessmentIds = termAssessments.map((a: any) => a.id);
 
       // 3. Batch fetch all grades for these assessments
@@ -4970,17 +4992,26 @@ const handleReportCardsGeneration = async (req: AuthenticatedRequest, res: Respo
 
         let avg: number;
         try {
-          avg = calculateWeightedAverage(
-            termAssessments.map((assessment: any) => ({
-              id: assessment.id,
-              maxScore: Number(assessment.maxScore),
-              weight: Number(assessment.weight),
-            })),
-            Array.from(studentGrades || new Map()).map(([assessmentId, score]) => ({
-              assessmentId,
-              score: Number(score),
-            })),
-          );
+          let weightedSubjectTotal = 0;
+          let totalSubjectCoefficient = 0;
+          for (const [subjectId, subjectAssessments] of assessmentsBySubject) {
+            const configuredSubject = configuredSubjectMap.get(subjectId);
+            const subjectAverage = calculateWeightedAverage(
+              subjectAssessments.map((assessment: any) => ({
+                id: assessment.id,
+                maxScore: Number(assessment.maxScore),
+                weight: Number(assessment.weight),
+              })),
+              Array.from(studentGrades || new Map())
+                .filter(([assessmentId]) => subjectAssessments.some((assessment: any) => assessment.id === assessmentId))
+                .map(([assessmentId, score]) => ({ assessmentId, score: Number(score) })),
+            );
+            const subjectCoefficient = Number(configuredSubject.coefficient);
+            weightedSubjectTotal += subjectAverage * subjectCoefficient;
+            totalSubjectCoefficient += subjectCoefficient;
+          }
+          if (totalSubjectCoefficient <= 0) throw new Error('Aucun coefficient de matière valide.');
+          avg = weightedSubjectTotal / totalSubjectCoefficient;
         } catch (calculationError: any) {
           throw { status: 409, message: `Calcul impossible pour ${std.firstName} ${std.lastName} : ${calculationError.message}` };
         }
@@ -5276,9 +5307,16 @@ apiRouter.get('/report-cards/:id/details', requireAuth, requireDirectionPersonne
       id: assessments.id, title: assessments.title, date: assessments.date,
       maxScore: assessments.maxScore, weight: assessments.weight,
       score: grades.score, comment: grades.comment, subjectId: subjects.id,
-      subjectName: subjects.name, subjectCoefficient: subjects.coefficient,
+      subjectName: subjects.name,
+      subjectCoefficient: sql<number>`COALESCE(${classSubjects.coefficient}, ${subjects.coefficient})`,
+      subjectMaxScore: sql<number>`COALESCE(${classSubjects.maxScore}, 100)`,
     }).from(assessments)
       .innerJoin(subjects, and(eq(subjects.id, assessments.subjectId), eq(subjects.organizationId, orgId)))
+      .leftJoin(classSubjects, and(
+        eq(classSubjects.organizationId, orgId),
+        eq(classSubjects.classId, assessments.classId),
+        eq(classSubjects.subjectId, assessments.subjectId),
+      ))
       .leftJoin(grades, and(eq(grades.assessmentId, assessments.id), eq(grades.studentId, card.studentId)))
       .where(and(
         eq(assessments.organizationId, orgId),
