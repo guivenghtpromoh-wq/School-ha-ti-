@@ -4029,6 +4029,19 @@ apiRouter.post('/attendance', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR
       if (!selectedTeacher) {
         return res.status(404).json({ error: 'Enseignant introuvable dans votre établissement.' });
       }
+      const assignmentConditions = [
+        eq(teacherAssignments.organizationId, orgId),
+        eq(teacherAssignments.teacherId, selectedTeacher.id),
+        eq(teacherAssignments.classId, classId),
+      ];
+      if (subjectId) assignmentConditions.push(eq(teacherAssignments.subjectId, subjectId));
+      const [teacherAssignment] = await db.select({ id: teacherAssignments.id })
+        .from(teacherAssignments)
+        .where(and(...assignmentConditions))
+        .limit(1);
+      if (!teacherAssignment) {
+        return res.status(400).json({ error: 'Cet enseignant n’est pas affecté à cette classe et à cette matière.' });
+      }
       teacherId = selectedTeacher.id;
     }
 
