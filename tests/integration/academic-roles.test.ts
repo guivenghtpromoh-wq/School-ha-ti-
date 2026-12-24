@@ -274,6 +274,22 @@ describe('Academic role access with isolated school records', () => {
     expect(visibleAvatar.status).toBe(200);
     expect(visibleAvatar.headers['content-type']).toContain('image/png');
 
+    const rosterPageOne = await request(app)
+      .get(`/api/students?classId=${ids.class}&page=1&limit=2&paginated=true`)
+      .set('Authorization', `Bearer ${directionToken}`);
+    expect(rosterPageOne.status).toBe(200);
+    expect(rosterPageOne.body.data).toHaveLength(2);
+    expect(rosterPageOne.body.pagination.total).toBe(3);
+    expect(rosterPageOne.body.pagination.totalPages).toBe(2);
+    expect(rosterPageOne.body.data[0]).toHaveProperty('birthDate');
+    expect(rosterPageOne.body.data[0]).toHaveProperty('className', '9e ACR');
+
+    const rosterPageTwo = await request(app)
+      .get(`/api/students?classId=${ids.class}&page=2&limit=2&paginated=true`)
+      .set('Authorization', `Bearer ${directionToken}`);
+    expect(rosterPageTwo.status).toBe(200);
+    expect(rosterPageTwo.body.data).toHaveLength(1);
+
     const generated = await request(app)
       .post('/api/report-cards/generate')
       .set('Authorization', `Bearer ${directionToken}`)
