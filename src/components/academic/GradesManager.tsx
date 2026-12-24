@@ -168,8 +168,13 @@ export const GradesManager: React.FC = () => {
       .some(value => String(value || '').toLocaleLowerCase('fr').includes(term)));
   }, [students, studentSearch]);
 
-  const gradedValues = students.map(student => Number(gradeValues[student.id]?.score))
-    .filter(value => Number.isFinite(value) && value >= 0);
+  const gradedValues = students.flatMap(student => {
+    const rawScore = gradeValues[student.id]?.score;
+    if (typeof rawScore !== 'string' || rawScore.trim() === '') return [];
+    const score = Number(rawScore);
+    return Number.isFinite(score) && score >= 0 ? [score] : [];
+  });
+  const missingGradeCount = Math.max(0, students.length - gradedValues.length);
   const average = gradedValues.length ? gradedValues.reduce((sum, value) => sum + value, 0) / gradedValues.length : null;
 
   const updateGrade = (studentId: string, field: keyof GradeValue, value: string) => {
@@ -341,7 +346,7 @@ export const GradesManager: React.FC = () => {
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-xs text-[#69736D]">Élèves chargés</p><p className="mt-1 text-2xl font-bold tabular-nums">{students.length}</p></div>
-        <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-xs text-[#69736D]">Notes saisies</p><p className="mt-1 text-2xl font-bold tabular-nums">{gradedValues.length}</p></div>
+        <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-xs text-[#69736D]">Notes saisies</p><p className="mt-1 text-2xl font-bold tabular-nums">{gradedValues.length}</p><p className="mt-1 text-xs text-[#69736D]">{missingGradeCount} note(s) manquante(s)</p></div>
         <div className="col-span-2 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:col-span-1"><p className="text-xs text-[#69736D]">Moyenne saisie</p><p className="mt-1 text-2xl font-bold tabular-nums">{average === null ? '—' : average.toFixed(2)}</p></div>
       </div>
 
@@ -360,8 +365,8 @@ export const GradesManager: React.FC = () => {
           <div className="flex flex-col gap-2 border-b border-[#E3EAE5] p-4 sm:flex-row sm:items-center sm:justify-between">
             <div><h3 className="font-bold text-[#14251C]">{selectedAssessment.title}</h3><div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#69736D]"><span>Note maximale : {selectedAssessment.maxScore}</span><span>Coefficient : {selectedAssessment.weight}</span><span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${selectedAssessment.status === 'SUBMITTED' ? 'bg-amber-100 text-amber-800' : selectedAssessment.status === 'APPROVED' ? 'bg-blue-100 text-blue-800' : selectedAssessment.status === 'PUBLISHED' ? 'bg-emerald-100 text-emerald-800' : selectedAssessment.status === 'LOCKED' ? 'bg-slate-200 text-slate-700' : 'bg-slate-100 text-slate-700'}`}>{({ DRAFT: 'Brouillon', SUBMITTED: 'Soumise', APPROVED: 'Approuvée', PUBLISHED: 'Publiée', LOCKED: 'Verrouillée' } as Record<string, string>)[selectedAssessment.status] || selectedAssessment.status}</span></div></div>
             <div className="flex flex-wrap gap-2">
-              {user?.role === 'DIRECTION' && canManageAssessments && selectedAssessment.status !== 'LOCKED' && <button type="button" onClick={transitionAssessment} disabled={transitioning || saving} className="min-h-11 rounded-lg border border-[#0B3D2E] px-4 py-2 text-sm font-semibold text-[#0B3D2E] disabled:cursor-not-allowed disabled:opacity-50">{transitioning ? 'Traitement…' : selectedAssessment.status === 'DRAFT' ? 'Soumettre' : selectedAssessment.status === 'SUBMITTED' ? 'Approuver' : selectedAssessment.status === 'APPROVED' ? 'Publier' : 'Verrouiller'}</button>}
-              {user?.role === 'PROFESSEUR' && selectedAssessment.status === 'DRAFT' && <button type="button" onClick={transitionAssessment} disabled={transitioning || saving} className="min-h-11 rounded-lg border border-[#0B3D2E] px-4 py-2 text-sm font-semibold text-[#0B3D2E] disabled:cursor-not-allowed disabled:opacity-50">{transitioning ? 'Soumission…' : 'Soumettre l’évaluation'}</button>}
+              {user?.role === 'DIRECTION' && canManageAssessments && selectedAssessment.status !== 'LOCKED' && <button type="button" onClick={transitionAssessment} disabled={transitioning || saving || (selectedAssessment.status === 'DRAFT' && missingGradeCount > 0)} className="min-h-11 rounded-lg border border-[#0B3D2E] px-4 py-2 text-sm font-semibold text-[#0B3D2E] disabled:cursor-not-allowed disabled:opacity-50">{transitioning ? 'Traitement…' : selectedAssessment.status === 'DRAFT' ? 'Soumettre' : selectedAssessment.status === 'SUBMITTED' ? 'Approuver' : selectedAssessment.status === 'APPROVED' ? 'Publier' : 'Verrouiller'}</button>}
+              {user?.role === 'PROFESSEUR' && selectedAssessment.status === 'DRAFT' && <button type="button" onClick={transitionAssessment} disabled={transitioning || saving || missingGradeCount > 0} className="min-h-11 rounded-lg border border-[#0B3D2E] px-4 py-2 text-sm font-semibold text-[#0B3D2E] disabled:cursor-not-allowed disabled:opacity-50">{transitioning ? 'Soumission…' : 'Soumettre l’évaluation'}</button>}
               {canManageGrades && <button type="button" onClick={saveGrades} disabled={saving || loading || students.length === 0 || !canEditSelectedGrades} className="min-h-11 rounded-lg bg-[#0B3D2E] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{saving ? 'Enregistrement…' : 'Enregistrer les notes'}</button>}
             </div>
           </div>
