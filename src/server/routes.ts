@@ -10042,21 +10042,36 @@ const handleCreateAssignment = async (req: AuthenticatedRequest, res: Response) 
       eq(subjects.id, subjectId), eq(subjects.organizationId, orgId),
     )).limit(1);
     if (!schoolClass || !schoolSubject) return res.status(400).json({ error: 'La classe ou la matière ne correspond pas à cet établissement.' });
+    const [configuredSubject] = await db.select({ id: classSubjects.id }).from(classSubjects)
+      .where(and(
+        eq(classSubjects.organizationId, orgId),
+        eq(classSubjects.classId, classId),
+        eq(classSubjects.subjectId, subjectId),
+      )).limit(1);
+    if (!configuredSubject) return res.status(400).json({ error: 'Cette matière n’est pas configurée pour la classe sélectionnée.' });
+    const [responsibleAssignment] = await db.select({ teacherId: teacherAssignments.teacherId })
+      .from(teacherAssignments)
+      .where(and(
+        eq(teacherAssignments.organizationId, orgId),
+        eq(teacherAssignments.classId, classId),
+        eq(teacherAssignments.subjectId, subjectId),
+      ))
+      .orderBy(desc(teacherAssignments.createdAt))
+      .limit(1);
+    if (!responsibleAssignment) return res.status(400).json({ error: 'Aucun professeur responsable n’est affecté à cette matière pour cette classe.' });
 
     let teacherId: string | null = null;
     if (req.user!.role === 'PROFESSEUR') {
-      const [teacher] = await db.select({ id: teachers.id }).from(teachers).where(and(
-        eq(teachers.userId, req.user!.id), eq(teachers.organizationId, orgId),
-      )).limit(1);
-      if (teacher && await requireTeacherClassAccess(req.user!, classId) && await requireTeacherSubjectAccess(req.user!, classId, subjectId)) teacherId = teacher.id;
-      if (!teacherId) return res.status(403).json({ error: 'Vous devez être affecté à cette classe et à cette matière pour créer le devoir.' });
+      const teacher = await getTeacherForUser(req.user!.id, orgId);
+      if (teacher && teacher.id === responsibleAssignment.teacherId &&
+          await requireTeacherClassAccess(req.user!, classId) &&
+          await requireTeacherSubjectAccess(req.user!, classId, subjectId)) teacherId = teacher.id;
+      if (!teacherId) return res.status(403).json({ error: 'Vous devez être le professeur responsable de cette matière dans cette classe pour créer le devoir.' });
     } else {
-      if (typeof requestedTeacherId !== 'string' || !requestedTeacherId) return res.status(400).json({ error: 'Sélectionnez l’enseignant responsable du devoir.' });
-      const [teacher] = await db.select({ id: teachers.id }).from(teachers).where(and(
-        eq(teachers.id, requestedTeacherId), eq(teachers.organizationId, orgId),
-      )).limit(1);
-      if (!teacher) return res.status(400).json({ error: 'L’enseignant sélectionné ne fait pas partie de cet établissement.' });
-      teacherId = teacher.id;
+      if (typeof requestedTeacherId !== 'string' || requestedTeacherId !== responsibleAssignment.teacherId) {
+        return res.status(400).json({ error: 'Le professeur sélectionné ne correspond pas au responsable affecté à cette matière.' });
+      }
+      teacherId = responsibleAssignment.teacherId;
     }
 
     const id = 'asg_' + crypto.randomUUID();
