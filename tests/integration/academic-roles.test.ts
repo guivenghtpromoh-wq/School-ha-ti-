@@ -301,6 +301,19 @@ describe('Academic role access with isolated school records', () => {
       expect(withdrawnStudentHomework.status).toBe(200);
       expect(withdrawnStudentHomework.body).toHaveLength(0);
 
+      const withdrawnStudentAttendance = await request(app)
+        .get('/api/attendance/my-records')
+        .set('Authorization', `Bearer ${studentToken}`);
+      expect(withdrawnStudentAttendance.status).toBe(200);
+      expect(withdrawnStudentAttendance.body).toHaveLength(0);
+
+      const parentAttendanceWithOneEnrolledChild = await request(app)
+        .get('/api/attendance/my-records')
+        .set('Authorization', `Bearer ${parentToken}`);
+      expect(parentAttendanceWithOneEnrolledChild.status).toBe(200);
+      expect(parentAttendanceWithOneEnrolledChild.body).toHaveLength(1);
+      expect(parentAttendanceWithOneEnrolledChild.body[0].studentId).toBe(ids.studentB);
+
       const parentHomeworkWithOneEnrolledChild = await request(app)
         .get('/api/assignments')
         .set('Authorization', `Bearer ${parentToken}`);
@@ -313,6 +326,12 @@ describe('Academic role access with isolated school records', () => {
         .set('Authorization', `Bearer ${parentToken}`);
       expect(parentHomeworkWithoutEnrolledChildren.status).toBe(200);
       expect(parentHomeworkWithoutEnrolledChildren.body).toHaveLength(0);
+
+      const parentAttendanceWithoutEnrolledChildren = await request(app)
+        .get('/api/attendance/my-records')
+        .set('Authorization', `Bearer ${parentToken}`);
+      expect(parentAttendanceWithoutEnrolledChildren.status).toBe(200);
+      expect(parentAttendanceWithoutEnrolledChildren.body).toHaveLength(0);
     } finally {
       await db.update(students).set({ status: 'ENROLLED' }).where(inArray(students.id, [ids.studentA, ids.studentB]));
       await db.delete(assignments).where(eq(assignments.id, homeworkId));
