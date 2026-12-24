@@ -434,6 +434,22 @@ describe('Academic role access with isolated school records', () => {
     expect(new Set(parentCards.body.map((card: any) => card.studentId))).toEqual(new Set([ids.studentA, ids.studentB]));
   });
 
+  it('direction can read historical attendance after the class assignment is no longer active, while the former teacher cannot', async () => {
+    await seedDirectionPersonnelPermissions(ids.org, ids.direction, ['academic.attendance.read']);
+
+    const historicalRecords = await request(app)
+      .get(`/api/attendance/records?classId=${ids.class}&date=2026-11-12&subjectId=${ids.subject}`)
+      .set('Authorization', `Bearer ${directionToken}`);
+    expect(historicalRecords.status).toBe(200);
+    expect(historicalRecords.body).toHaveLength(3);
+
+    await db.delete(teacherAssignments).where(eq(teacherAssignments.id, ids.assignment));
+    const formerTeacherRecords = await request(app)
+      .get(`/api/attendance/records?classId=${ids.class}&date=2026-11-12&subjectId=${ids.subject}`)
+      .set('Authorization', `Bearer ${teacherToken}`);
+    expect(formerTeacherRecords.status).toBe(403);
+  });
+
   afterAll(async () => {
     await db.delete(studentSupportActions).where(eq(studentSupportActions.organizationId, ids.org));
     await db.delete(studentSupportGoals).where(eq(studentSupportGoals.organizationId, ids.org));
