@@ -5094,7 +5094,10 @@ apiRouter.get('/report-cards/:id/details', requireAuth, requireDirectionPersonne
       studentMatricule: students.matricule, birthDate: students.birthDate,
       studentAvatarUrl: users.avatarUrl, className: classes.name,
       termName: terms.name, academicYearName: academicYears.name,
+      organizationName: organizations.name, organizationAddress: organizations.address,
+      organizationPhone: organizations.phone, organizationEmail: organizations.email,
     }).from(reportCards)
+      .innerJoin(organizations, eq(organizations.id, reportCards.organizationId))
       .innerJoin(students, and(eq(students.id, reportCards.studentId), eq(students.organizationId, orgId)))
       .leftJoin(users, and(eq(users.id, students.userId), eq(users.organizationId, orgId)))
       .innerJoin(classes, and(eq(classes.id, reportCards.classId), eq(classes.organizationId, orgId)))
@@ -5161,6 +5164,10 @@ apiRouter.get('/report-cards/:id/details', requireAuth, requireDirectionPersonne
         id: card.studentId, firstName: card.studentFirstName, lastName: card.studentLastName,
         matricule: card.studentMatricule, birthDate: card.birthDate,
         avatarUrl: card.studentAvatarUrl ? `/api/students/${encodeURIComponent(card.studentId)}/avatar` : '',
+      },
+      organization: {
+        name: card.organizationName, address: card.organizationAddress,
+        phone: card.organizationPhone, email: card.organizationEmail,
       },
       className: card.className, termName: card.termName, academicYearName: card.academicYearName,
       evaluations,
