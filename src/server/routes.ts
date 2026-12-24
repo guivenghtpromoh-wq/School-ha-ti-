@@ -1919,7 +1919,7 @@ apiRouter.get('/classes/:id/subjects', requireAuth, requireRole(['DIRECTION']), 
       .innerJoin(teachers, and(eq(teachers.id, teacherAssignments.teacherId), eq(teachers.organizationId, orgId)))
       .leftJoin(users, and(eq(users.id, teachers.userId), eq(users.organizationId, orgId)))
       .where(and(eq(teacherAssignments.organizationId, orgId), eq(teacherAssignments.classId, classId)))
-      .orderBy(desc(teacherAssignments.createdAt)) : [];
+      .orderBy(desc(teacherAssignments.createdAt), desc(teacherAssignments.id)) : [];
     const assignmentBySubject = new Map<string, any>();
     for (const assignment of assignmentRows) {
       if (!assignmentBySubject.has(assignment.subjectId)) assignmentBySubject.set(assignment.subjectId, assignment);
@@ -4054,7 +4054,7 @@ apiRouter.get('/attendance/eligible-teachers', requireAuth, requireRole(['DIRECT
         eq(teacherAssignments.organizationId, orgId),
         eq(teacherAssignments.classId, classId),
       ))
-      .orderBy(desc(teacherAssignments.createdAt));
+      .orderBy(desc(teacherAssignments.createdAt), desc(teacherAssignments.id));
     const latestBySubject = new Map<string, typeof rows[number]>();
     for (const row of rows) if (!latestBySubject.has(row.subjectId)) latestBySubject.set(row.subjectId, row);
     const eligibleTeachers = new Map<string, { id: string; fullName: string }>();
@@ -4128,7 +4128,7 @@ apiRouter.post('/attendance', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR
             eq(teacherAssignments.classId, classId),
             eq(teacherAssignments.subjectId, subjectId),
           ))
-          .orderBy(desc(teacherAssignments.createdAt))
+          .orderBy(desc(teacherAssignments.createdAt), desc(teacherAssignments.id))
           .limit(1);
         if (!configuredSubject || responsibleAssignment?.teacherId !== selectedTeacher.id) {
           return res.status(400).json({ error: 'Cet enseignant n’est pas le professeur responsable de cette matière dans cette classe.' });
@@ -4396,7 +4396,7 @@ apiRouter.get('/timetable/eligible-options', requireAuth, requireRole(['DIRECTIO
       .innerJoin(teachers, and(eq(teachers.id, teacherAssignments.teacherId), eq(teachers.organizationId, orgId)))
       .leftJoin(users, and(eq(users.id, teachers.userId), eq(users.organizationId, orgId)))
       .where(and(...conditions))
-      .orderBy(subjects.name, desc(teacherAssignments.createdAt));
+      .orderBy(subjects.name, desc(teacherAssignments.createdAt), desc(teacherAssignments.id));
 
     const latestBySubject = new Map<string, typeof rows[number]>();
     for (const row of rows) if (!latestBySubject.has(row.subjectId)) latestBySubject.set(row.subjectId, row);
@@ -4465,7 +4465,7 @@ apiRouter.post('/timetable', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR'
           eq(teacherAssignments.classId, classId),
           eq(teacherAssignments.subjectId, subjectId),
         ))
-        .orderBy(desc(teacherAssignments.createdAt))
+        .orderBy(desc(teacherAssignments.createdAt), desc(teacherAssignments.id))
         .limit(1);
       if (!responsibleAssignment) {
         return res.status(400).json({ error: 'Aucun professeur responsable n’est affecté à cette matière pour cette classe.' });
@@ -4591,7 +4591,7 @@ apiRouter.get('/academic/eligible-subjects', requireAuth, requireRole(['DIRECTIO
       ))
       .innerJoin(subjects, and(eq(subjects.id, teacherAssignments.subjectId), eq(subjects.organizationId, orgId)))
       .where(and(...conditions))
-      .orderBy(subjects.name, desc(teacherAssignments.createdAt));
+      .orderBy(subjects.name, desc(teacherAssignments.createdAt), desc(teacherAssignments.id));
     const latestBySubject = new Map<string, typeof rows[number]>();
     for (const row of rows) if (!latestBySubject.has(row.id)) latestBySubject.set(row.id, row);
     return res.json([...latestBySubject.values()]
@@ -4624,7 +4624,7 @@ apiRouter.get('/academic/eligible-teachers', requireAuth, requireRole(['DIRECTIO
         eq(teacherAssignments.classId, classId),
         eq(teacherAssignments.subjectId, subjectId)
       ))
-      .orderBy(desc(teacherAssignments.createdAt))
+      .orderBy(desc(teacherAssignments.createdAt), desc(teacherAssignments.id))
       .limit(1);
     return res.json(rows);
   } catch (err: any) {
@@ -4806,7 +4806,7 @@ apiRouter.post('/assessments', requireAuth, requireRole(['DIRECTION', 'PROFESSEU
           eq(teacherAssignments.classId, classId),
           eq(teacherAssignments.subjectId, subjectId)
         ))
-        .orderBy(desc(teacherAssignments.createdAt))
+        .orderBy(desc(teacherAssignments.createdAt), desc(teacherAssignments.id))
         .limit(1);
       if (!assignment || assignment.teacherId !== requestedTeacherId) {
         return res.status(400).json({ error: 'Le professeur sélectionné ne correspond pas au responsable affecté à cette matière.' });
@@ -9655,7 +9655,7 @@ apiRouter.get('/courses/eligible-options', requireAuth, requireRole(['DIRECTION'
       .innerJoin(teachers, and(eq(teachers.id, teacherAssignments.teacherId), eq(teachers.organizationId, orgId)))
       .leftJoin(users, and(eq(users.id, teachers.userId), eq(users.organizationId, orgId)))
       .where(and(...conditions))
-      .orderBy(subjects.name, desc(teacherAssignments.createdAt));
+      .orderBy(subjects.name, desc(teacherAssignments.createdAt), desc(teacherAssignments.id));
 
     const latestBySubject = new Map<string, typeof rows[number]>();
     for (const row of rows) if (!latestBySubject.has(row.subjectId)) latestBySubject.set(row.subjectId, row);
@@ -9700,7 +9700,7 @@ apiRouter.post('/courses', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR'])
         eq(teacherAssignments.classId, classId),
         eq(teacherAssignments.subjectId, subjectId),
       ))
-      .orderBy(desc(teacherAssignments.createdAt))
+      .orderBy(desc(teacherAssignments.createdAt), desc(teacherAssignments.id))
       .limit(1);
     if (!responsibleAssignment) {
       return res.status(400).json({ error: 'Aucun professeur responsable n’est affecté à cette matière pour cette classe.' });
@@ -10161,7 +10161,7 @@ const handleCreateAssignment = async (req: AuthenticatedRequest, res: Response) 
         eq(teacherAssignments.classId, classId),
         eq(teacherAssignments.subjectId, subjectId),
       ))
-      .orderBy(desc(teacherAssignments.createdAt))
+      .orderBy(desc(teacherAssignments.createdAt), desc(teacherAssignments.id))
       .limit(1);
     if (!responsibleAssignment) return res.status(400).json({ error: 'Aucun professeur responsable n’est affecté à cette matière pour cette classe.' });
 
