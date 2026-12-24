@@ -244,6 +244,39 @@ describe('Academic role access with isolated school records', () => {
     }
   });
 
+  it('withdrawn students and parents cannot read published grade feeds', async () => {
+    try {
+      await db.update(students).set({ status: 'WITHDRAWN' }).where(eq(students.id, ids.studentA));
+
+      const studentResults = await request(app)
+        .get('/api/grades/my-results')
+        .set('Authorization', `Bearer ${studentToken}`);
+      expect(studentResults.status).toBe(200);
+      expect(studentResults.body).toHaveLength(0);
+
+      const parentResults = await request(app)
+        .get('/api/grades/my-results')
+        .set('Authorization', `Bearer ${parentToken}`);
+      expect(parentResults.status).toBe(200);
+      expect(parentResults.body).toHaveLength(1);
+      expect(parentResults.body[0].studentId).toBe(ids.studentB);
+
+      const withdrawnChildResults = await request(app)
+        .get(`/api/grades/my-results?studentId=${ids.studentA}`)
+        .set('Authorization', `Bearer ${parentToken}`);
+      expect(withdrawnChildResults.status).toBe(403);
+
+      await db.update(students).set({ status: 'WITHDRAWN' }).where(eq(students.id, ids.studentB));
+      const noEnrolledChildrenResults = await request(app)
+        .get('/api/grades/my-results')
+        .set('Authorization', `Bearer ${parentToken}`);
+      expect(noEnrolledChildrenResults.status).toBe(200);
+      expect(noEnrolledChildrenResults.body).toHaveLength(0);
+    } finally {
+      await db.update(students).set({ status: 'ENROLLED' }).where(inArray(students.id, [ids.studentA, ids.studentB]));
+    }
+  });
+
   it('direction cannot inspect attendance history without explicit read permission', async () => {
     const response = await request(app)
       .get('/api/attendance/my-records')
