@@ -19,8 +19,7 @@ type Course = {
   status: string;
 };
 type ClassOption = { id: string; name: string; level?: string };
-type SubjectOption = { id: string; name: string; code: string };
-type TeacherOption = { id: string; fullName: string };
+type CourseOption = { subjectId: string; subjectName: string; subjectCode: string; teacherId: string; teacherName: string };
 type Lesson = { id: string; title: string; content?: string; videoUrl?: string; orderIndex: number };
 type VirtualClassSession = { id: string; title: string; description?: string; scheduledAt: string; durationMinutes: number; meetingUrl?: string; status: 'SCHEDULED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED'; lessonId?: string | null; myAttendance?: string | null };
 
@@ -41,8 +40,7 @@ export const CoursesManager: React.FC = () => {
 
   const [courses, setCourses] = useState<Course[]>([]);
   const [classes, setClasses] = useState<ClassOption[]>([]);
-  const [subjects, setSubjects] = useState<SubjectOption[]>([]);
-  const [teachers, setTeachers] = useState<TeacherOption[]>([]);
+  const [courseOptions, setCourseOptions] = useState<CourseOption[]>([]);
   const [loading, setLoading] = useState(false);
   const [newModal, setNewModal] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -89,14 +87,10 @@ export const CoursesManager: React.FC = () => {
     try {
       const requests = await Promise.all([
         apiFetch<Course[]>('/courses'),
-        canManage ? apiFetch<SubjectOption[]>('/subjects') : Promise.resolve([]),
         canManage ? apiFetch<ClassOption[]>('/classes?limit=100') : Promise.resolve([]),
-        isDirection ? apiFetch<TeacherOption[]>('/teachers?limit=100') : Promise.resolve([]),
       ]);
       setCourses(Array.isArray(requests[0]) ? requests[0] : []);
-      setSubjects(Array.isArray(requests[1]) ? requests[1] : []);
-      setClasses(Array.isArray(requests[2]) ? requests[2] : []);
-      setTeachers(Array.isArray(requests[3]) ? requests[3].map((item: any) => ({ id: item.id, fullName: item.fullName || item.name || '' })) : []);
+      setClasses(Array.isArray(requests[1]) ? requests[1] : []);
     } catch (err: any) {
       showToast(err.message || 'Impossible de charger les supports pédagogiques.', 'error');
     } finally {
@@ -115,6 +109,31 @@ export const CoursesManager: React.FC = () => {
 
   useEffect(() => { void loadData(); }, [user?.role, canManage]);
 
+  useEffect(() => {
+    let active = true;
+    setCourseOptions([]);
+    setSubjectId('');
+    setTeacherId('');
+    async function loadCourseOptions() {
+      if (!canManage || !classId) return;
+      try {
+        const rows = await apiFetch<CourseOption[]>(`/courses/eligible-options?classId=${encodeURIComponent(classId)}`);
+        if (!active) return;
+        const available = Array.isArray(rows) ? rows : [];
+        setCourseOptions(available);
+        setSubjectId(available[0]?.subjectId || '');
+        setTeacherId(available[0]?.teacherId || '');
+      } catch (error: any) {
+        if (active) {
+          setCourseOptions([]);
+          showToast(error.message || 'Impossible de charger les matières affectées à cette classe.', 'error');
+        }
+      }
+    }
+    loadCourseOptions();
+    return () => { active = false; };
+  }, [classId, canManage, showToast]);
+
   const resetCourseForm = () => {
     setTitle('');
     setDescription('');
@@ -128,6 +147,10 @@ export const CoursesManager: React.FC = () => {
   const handleCreateCourse = async (event: React.FormEvent) => {
     event.preventDefault();
     if (saving) return;
+    if (!courseOptions.some(option => option.subjectId === subjectId && option.teacherId === teacherId)) {
+      showToast('Choisissez une matière et son professeur responsable pour cette classe.', 'error');
+      return;
+    }
     setSaving(true);
     try {
       await apiFetch('/courses', {
@@ -424,10 +447,17 @@ export const CoursesManager: React.FC = () => {
                   <select required value={classId} onChange={(event) => setClassId(event.target.value)} className={inputClass}><option value="">Choisir une classe</option>{classes.map((item) => <option key={item.id} value={item.id}>{item.name}{item.level ? ` — ${item.level}` : ''}</option>)}</select>
                 </label>
                 <label className="text-xs font-semibold">Matière *
-                  <select required value={subjectId} onChange={(event) => setSubjectId(event.target.value)} className={inputClass}><option value="">Choisir une matière</option>{subjects.map((item) => <option key={item.id} value={item.id}>{item.name} ({item.code})</option>)}</select>
+                  <select required value={subjectId} onChange={(event) => {
+                    const selected = courseOptions.find(option => option.subjectId === event.target.value);
+                    setSubjectId(event.target.value);
+                    setTeacherId(selected?.teacherId || '');
+                  }} disabled={!courseOptions.length} className={inputClass}>
+                    {!courseOptions.length && <option value="">Aucune matière affectée à cette classe</option>}
+                    {courseOptions.map((item) => <option key={item.subjectId} value={item.subjectId}>{item.subjectName} ({item.subjectCode})</option>)}
+                  </select>
                 </label>
                 {isDirection && <label className="text-xs font-semibold sm:col-span-2">Enseignant responsable *
-                  <select required value={teacherId} onChange={(event) => setTeacherId(event.target.value)} className={inputClass}><option value="">Choisir un enseignant</option>{teachers.map((item) => <option key={item.id} value={item.id}>{item.fullName}</option>)}</select>
+                  <input readOnly value={courseOptions.find(option => option.subjectId === subjectId)?.teacherName || 'Aucun professeur affecté'} className={inputClass} />
                 </label>}
                 <label className="text-xs font-semibold sm:col-span-2">Titre du support *
                   <input required maxLength={180} value={title} onChange={(event) => setTitle(event.target.value)} className={inputClass} placeholder="Ex. Introduction aux fractions" />
@@ -442,7 +472,7 @@ export const CoursesManager: React.FC = () => {
                   <input type="url" value={resourceUrl} onChange={(event) => setResourceUrl(event.target.value)} className={inputClass} placeholder="https://" />
                 </label>
               </div>
-              <div className="flex justify-end gap-2 border-t border-[#E8ECEA] pt-3"><button type="button" onClick={() => setNewModal(false)} className="min-h-11 rounded-lg border border-[#D8DED9] px-4 py-2.5 text-sm font-semibold">Annuler</button><button type="submit" disabled={saving || !classId || !subjectId || !title.trim() || (isDirection && !teacherId)} className="rounded-lg bg-[#0B3D2E] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{saving ? 'Publication…' : 'Publier le support'}</button></div>
+              <div className="flex justify-end gap-2 border-t border-[#E8ECEA] pt-3"><button type="button" onClick={() => setNewModal(false)} className="min-h-11 rounded-lg border border-[#D8DED9] px-4 py-2.5 text-sm font-semibold">Annuler</button><button type="submit" disabled={saving || !classId || !subjectId || !courseOptions.some(option => option.subjectId === subjectId && option.teacherId === teacherId) || !title.trim()} className="rounded-lg bg-[#0B3D2E] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{saving ? 'Publication…' : 'Publier le support'}</button></div>
             </form>
           </div>
         </div>
