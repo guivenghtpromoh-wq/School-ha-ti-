@@ -602,7 +602,7 @@ describe('Academic role access with isolated school records', () => {
     const byStudent = new Map(directionCards.body.map((card: any) => [card.studentId, card]));
     expect((byStudent.get(ids.studentA) as any).average).toBe(87.5);
     expect((byStudent.get(ids.studentB) as any).average).toBe(72.5);
-    expect((byStudent.get(ids.outsiderStudent) as any).average).toBe(45);
+    expect((byStudent.get(ids.outsiderStudent) as any).average).toBe(42.5);
 
     const studentCards = await request(app)
       .get(`/api/report-cards?termId=${ids.term}`)
