@@ -14,3 +14,17 @@ export function canTransitionVirtualClassSession(
 ): boolean {
   return current === target || ALLOWED_TRANSITIONS[current].includes(target);
 }
+
+/** Student signaling is allowed only for a published course and a currently enrolled student in the session's class. */
+export function canStudentAccessVirtualClassRoom(
+  courseStatus: string,
+  courseClassId: string,
+  sessionClassId: string,
+  studentStatus: string | null | undefined,
+  studentClassId: string | null | undefined,
+): boolean {
+  return courseStatus === 'PUBLISHED' &&
+    courseClassId === sessionClassId &&
+    studentStatus === 'ENROLLED' &&
+    studentClassId === sessionClassId;
+}
