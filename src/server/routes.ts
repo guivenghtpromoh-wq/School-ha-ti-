@@ -5586,6 +5586,7 @@ const handleGetReportCards = async (req: AuthenticatedRequest, res: Response) =>
         studentId: reportCards.studentId,
         termId: reportCards.termId,
         classId: reportCards.classId,
+        average: reportCards.average,
         totalAbsences: reportCards.totalAbsences,
         rank: reportCards.rank,
         classSize: reportCards.classSize,
