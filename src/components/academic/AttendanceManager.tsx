@@ -322,7 +322,8 @@ export const AttendanceManager: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => handleStatusChange(st.id, 'PRESENT')}
-                            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1 cursor-pointer ${
+                            aria-pressed={currentStatus === 'PRESENT'}
+                            className={`attendance-action px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1 cursor-pointer ${
                               currentStatus === 'PRESENT'
                                 ? 'bg-[#18A66A] text-white shadow-xs'
                                 : 'bg-[#F7F8F7] text-[#69736D] hover:bg-[#E8ECEA]'
@@ -333,6 +334,7 @@ export const AttendanceManager: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => handleStatusChange(st.id, 'ABSENT')}
+                            aria-pressed={currentStatus === 'ABSENT'}
                             className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1 cursor-pointer ${
                               currentStatus === 'ABSENT'
                                 ? 'bg-red-600 text-white shadow-xs'
@@ -344,6 +346,7 @@ export const AttendanceManager: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => handleStatusChange(st.id, 'LATE')}
+                            aria-pressed={currentStatus === 'LATE'}
                             className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1 cursor-pointer ${
                               currentStatus === 'LATE'
                                 ? 'bg-amber-500 text-white shadow-xs'
@@ -355,6 +358,7 @@ export const AttendanceManager: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => handleStatusChange(st.id, 'EXCUSED')}
+                            aria-pressed={currentStatus === 'EXCUSED'}
                             className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1 cursor-pointer ${
                               currentStatus === 'EXCUSED'
                                 ? 'bg-blue-600 text-white shadow-xs'
@@ -388,7 +392,7 @@ export const AttendanceManager: React.FC = () => {
               <div className="flex items-center gap-2.5">{st.avatarUrl ? <img src={st.avatarUrl} alt="" className="h-10 w-10 rounded-full border border-[#E8ECEA] object-cover" loading="lazy" /> : <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#E8ECEA] bg-[#EAF0EB] text-xs font-bold text-[#315C43]">{st.firstName?.[0]}{st.lastName?.[0]}</span>}<div><p className="text-sm font-semibold text-[#17251D]">{st.name || `${st.firstName || ''} ${st.lastName || ''}`.trim()}</p><p className="text-[11px] text-[#69736D]">{st.matricule || 'Matricule non renseigné'}{st.birthDate ? ' · ' + String(st.birthDate).slice(0, 10).split('-').reverse().join('/') : ''}</p></div></div>
               {canTakeAttendance && <input value={notes[st.id] || ''} onChange={(event) => setNotes((previous) => ({ ...previous, [st.id]: event.target.value }))} maxLength={500} placeholder="Observation (facultative)" className="min-h-10 w-full rounded-lg border border-[#E3EAE5] px-3 text-xs outline-none focus:border-[#0B3D2E]" />}
               <div className="grid grid-cols-2 gap-2">
-                {canTakeAttendance ? options.map((option) => <button key={option.value} type="button" aria-pressed={currentStatus === option.value} onClick={() => handleStatusChange(st.id, option.value)} aria-pressed={currentStatus === option.value} className={'attendance-action min-h-11 rounded-xl px-3 py-2 text-xs font-semibold ' + (currentStatus === option.value ? option.active + ' shadow-md shadow-black/10' : 'border border-[#E3EAE5] bg-white text-[#69766F] hover:border-[#9BCBAD] hover:bg-[#F5FAF6]')}>{option.label}</button>) : <span className="col-span-2 rounded-xl bg-[#F7F8F7] px-3 py-3 text-center text-xs font-semibold text-[#46534B]">{currentStatus === 'LATE' ? 'En retard' : currentStatus === 'EXCUSED' ? 'Justifié' : currentStatus === 'ABSENT' ? 'Absent' : currentStatus === 'UNRECORDED' ? 'Non renseigné' : 'Présent'}</span>}
+                {canTakeAttendance ? options.map((option) => <button key={option.value} type="button" aria-pressed={currentStatus === option.value} onClick={() => handleStatusChange(st.id, option.value)} className={'attendance-action min-h-11 rounded-xl px-3 py-2 text-xs font-semibold ' + (currentStatus === option.value ? option.active + ' shadow-md shadow-black/10' : 'border border-[#E3EAE5] bg-white text-[#69766F] hover:border-[#9BCBAD] hover:bg-[#F5FAF6]')}>{option.label}</button>) : <span className="col-span-2 rounded-xl bg-[#F7F8F7] px-3 py-3 text-center text-xs font-semibold text-[#46534B]">{currentStatus === 'LATE' ? 'En retard' : currentStatus === 'EXCUSED' ? 'Justifié' : currentStatus === 'ABSENT' ? 'Absent' : currentStatus === 'UNRECORDED' ? 'Non renseigné' : 'Présent'}</span>}
               </div>
             </article>;
           })}
