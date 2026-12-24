@@ -9446,6 +9446,54 @@ apiRouter.get('/courses', requireAuth, requireDirectionPersonnelPermission('acad
 });
 
 // Create Course — tenant-checked class, subject and teacher relations.
+apiRouter.get('/courses/eligible-options', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), requireDirectionOrTeacherPermission('academic.courses.manage'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const classId = typeof req.query.classId === 'string' ? req.query.classId.trim() : '';
+    if (!classId) return res.status(400).json({ error: 'Classe requise.' });
+    const [classRow] = await db.select({ id: classes.id }).from(classes)
+      .where(and(eq(classes.id, classId), eq(classes.organizationId, orgId))).limit(1);
+    if (!classRow) return res.status(404).json({ error: 'Classe introuvable.' });
+
+    const conditions = [
+      eq(teacherAssignments.organizationId, orgId),
+      eq(teacherAssignments.classId, classId),
+      eq(classSubjects.organizationId, orgId),
+      eq(classSubjects.classId, classId),
+    ];
+    if (req.user!.role === 'PROFESSEUR') {
+      const teacher = await getTeacherForUser(req.user!.id, orgId);
+      if (!teacher) return res.json([]);
+      conditions.push(eq(teacherAssignments.teacherId, teacher.id));
+    }
+
+    const rows = await db.select({
+      subjectId: subjects.id,
+      subjectName: subjects.name,
+      subjectCode: subjects.code,
+      teacherId: teachers.id,
+      teacherName: sql<string>`COALESCE(NULLIF(${users.fullName}, ''), ${teachers.matricule})`,
+      createdAt: teacherAssignments.createdAt,
+    }).from(teacherAssignments)
+      .innerJoin(classSubjects, and(
+        eq(classSubjects.organizationId, teacherAssignments.organizationId),
+        eq(classSubjects.classId, teacherAssignments.classId),
+        eq(classSubjects.subjectId, teacherAssignments.subjectId),
+      ))
+      .innerJoin(subjects, and(eq(subjects.id, teacherAssignments.subjectId), eq(subjects.organizationId, orgId)))
+      .innerJoin(teachers, and(eq(teachers.id, teacherAssignments.teacherId), eq(teachers.organizationId, orgId)))
+      .leftJoin(users, and(eq(users.id, teachers.userId), eq(users.organizationId, orgId)))
+      .where(and(...conditions))
+      .orderBy(subjects.name, desc(teacherAssignments.createdAt));
+
+    const latestBySubject = new Map<string, typeof rows[number]>();
+    for (const row of rows) if (!latestBySubject.has(row.subjectId)) latestBySubject.set(row.subjectId, row);
+    return res.json([...latestBySubject.values()].map(({ createdAt, ...row }) => row));
+  } catch (err: any) {
+    return sendError(res, err, req, 'GET_COURSE_ELIGIBLE_OPTIONS');
+  }
+});
+
 apiRouter.post('/courses', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), requireDirectionOrTeacherPermission('academic.courses.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
@@ -9463,21 +9511,41 @@ apiRouter.post('/courses', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR'])
     const [schoolSubject] = await db.select({ id: subjects.id }).from(subjects)
       .where(and(eq(subjects.id, subjectId), eq(subjects.organizationId, orgId))).limit(1);
     if (!schoolClass || !schoolSubject) return res.status(400).json({ error: 'La classe ou la matière ne correspond pas à cet établissement.' });
+    const [configuredSubject] = await db.select({ id: classSubjects.id }).from(classSubjects)
+      .where(and(
+        eq(classSubjects.organizationId, orgId),
+        eq(classSubjects.classId, classId),
+        eq(classSubjects.subjectId, subjectId),
+      )).limit(1);
+    if (!configuredSubject) return res.status(400).json({ error: 'Cette matière n’est pas configurée pour la classe sélectionnée.' });
 
     let teacherId: string | null = null;
+    const [responsibleAssignment] = await db.select({ teacherId: teacherAssignments.teacherId })
+      .from(teacherAssignments)
+      .where(and(
+        eq(teacherAssignments.organizationId, orgId),
+        eq(teacherAssignments.classId, classId),
+        eq(teacherAssignments.subjectId, subjectId),
+      ))
+      .orderBy(desc(teacherAssignments.createdAt))
+      .limit(1);
+    if (!responsibleAssignment) {
+      return res.status(400).json({ error: 'Aucun professeur responsable n’est affecté à cette matière pour cette classe.' });
+    }
+
     if (req.user!.role === 'PROFESSEUR') {
-      const [teacher] = await db.select({ id: teachers.id }).from(teachers)
-        .where(and(eq(teachers.userId, req.user!.id), eq(teachers.organizationId, orgId))).limit(1);
-      if (teacher && await requireTeacherClassAccess(req.user!, classId) && await requireTeacherSubjectAccess(req.user!, classId, subjectId)) teacherId = teacher.id;
-      if (!teacherId) return res.status(403).json({ error: 'Vous devez être affecté à cette classe et à cette matière pour publier le cours.' });
-    } else {
-      if (typeof requestedTeacherId !== 'string' || !requestedTeacherId) {
-        return res.status(400).json({ error: 'Sélectionnez l’enseignant responsable du cours.' });
+      const teacher = await getTeacherForUser(req.user!.id, orgId);
+      if (!teacher || teacher.id !== responsibleAssignment.teacherId ||
+          !(await requireTeacherClassAccess(req.user!, classId)) ||
+          !(await requireTeacherSubjectAccess(req.user!, classId, subjectId))) {
+        return res.status(403).json({ error: 'Vous devez être le professeur responsable de cette matière dans cette classe pour publier le cours.' });
       }
-      const [teacher] = await db.select({ id: teachers.id }).from(teachers)
-        .where(and(eq(teachers.id, requestedTeacherId), eq(teachers.organizationId, orgId))).limit(1);
-      if (!teacher) return res.status(400).json({ error: 'L’enseignant sélectionné ne fait pas partie de cet établissement.' });
       teacherId = teacher.id;
+    } else {
+      if (typeof requestedTeacherId !== 'string' || requestedTeacherId !== responsibleAssignment.teacherId) {
+        return res.status(400).json({ error: 'Le professeur sélectionné ne correspond pas au responsable affecté à cette matière.' });
+      }
+      teacherId = responsibleAssignment.teacherId;
     }
 
     const rawResourceUrl = typeof resourceUrl === 'string' ? resourceUrl.trim() : '';
