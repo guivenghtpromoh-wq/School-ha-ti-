@@ -133,8 +133,9 @@ export const AttendanceManager: React.FC = () => {
         setStudents(stRes);
         const recMap: Record<string, string> = {};
         const noteMap: Record<string, string> = {};
+        const hasSavedRecords = Array.isArray(attRes) && attRes.length > 0;
         stRes.forEach((s) => {
-          recMap[s.id] = canTakeAttendance ? 'PRESENT' : 'UNRECORDED';
+          recMap[s.id] = canTakeAttendance && !hasSavedRecords ? 'PRESENT' : 'UNRECORDED';
         });
         (attRes || []).forEach((a) => {
           recMap[a.studentId] = a.status === 'RETARD' ? 'LATE' : a.status === 'EXCUSE' ? 'EXCUSED' : a.status;
