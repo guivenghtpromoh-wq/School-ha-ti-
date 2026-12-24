@@ -136,7 +136,14 @@ export const TimetableManager: React.FC = () => {
 
   const createSlot = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!selectedClassId || !form.subjectId) return;
+    if (!selectedClassId || !form.subjectId || !form.teacherId) {
+      showToast('Choisissez une classe, une matière et un enseignant.', 'error');
+      return;
+    }
+    if (form.startTime >= form.endTime) {
+      showToast('L’heure de fin doit être postérieure à l’heure de début.', 'error');
+      return;
+    }
     setSaving(true);
     try {
       await apiFetch('/timetable', { method: 'POST', body: JSON.stringify({ classId: selectedClassId, subjectId: form.subjectId, teacherId: form.teacherId || null, dayOfWeek: Number(form.dayOfWeek), startTime: form.startTime, endTime: form.endTime, room: form.room }) });
@@ -184,10 +191,10 @@ export const TimetableManager: React.FC = () => {
             <select value={form.dayOfWeek} onChange={e => setForm(v => ({...v, dayOfWeek:e.target.value}))} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] bg-white px-3 text-sm">{DAYS.map((d,i) => <option key={d} value={i+1}>{d}</option>)}</select>
           </label>
           <label className="text-xs font-semibold text-[#46534B]">Début *
-            <input required type="time" value={form.startTime} onChange={e => setForm(v => ({...v, startTime:e.target.value}))} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm"/>
+            <input required type="time" max={form.endTime} value={form.startTime} onChange={e => setForm(v => ({...v, startTime:e.target.value}))} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm"/>
           </label>
           <label className="text-xs font-semibold text-[#46534B]">Fin *
-            <input required type="time" value={form.endTime} onChange={e => setForm(v => ({...v, endTime:e.target.value}))} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm"/>
+            <input required type="time" min={form.startTime} value={form.endTime} onChange={e => setForm(v => ({...v, endTime:e.target.value}))} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm"/>
           </label>
           <label className="text-xs font-semibold text-[#46534B]">Salle
             <input value={form.room} onChange={e => setForm(v => ({...v, room:e.target.value}))} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm"/>
@@ -262,17 +269,7 @@ export const TimetableManager: React.FC = () => {
               <span className="rounded-full bg-[#EAF7EF] px-2.5 py-1 text-[10px] font-semibold text-[#087C4B]">{dayEntries.length} cours</span>
             </header>
             <div className="divide-y divide-[#EDF0ED]">
-              {canManage ? PERIODS.map((period) => {
-                const periodStart = period.split(' - ')[0];
-                const entry = dayEntries.find((item) => item.startTime === periodStart);
-                return <div key={period} className="flex gap-3 px-4 py-3">
-                  <span className="w-24 shrink-0 pt-0.5 font-mono text-[10px] font-semibold text-[#78857D]">{period}</span>
-                  <div className="min-w-0 flex-1">
-                    {entry ? (canViewStudentRecords ? <button type="button" onClick={() => void openClassRoster(entry)} className="w-full rounded-lg py-1 text-left hover:bg-[#EAF7EF]"><p className="text-sm font-semibold text-[#173D2C]">{entry.subjectName}</p><p className="mt-1 text-xs text-[#69766F]">{entry.teacherName || 'Enseignant non affecté'}{entry.room ? ' · ' + entry.room : ''}</p><p className="mt-1 text-[10px] font-semibold text-[#0B3D2E]">Voir les élèves</p></button> : <><p className="text-sm font-semibold text-[#173D2C]">{entry.subjectName}</p><p className="mt-1 text-xs text-[#69766F]">{entry.teacherName || 'Enseignant non affecté'}{entry.room ? ' · ' + entry.room : ''}</p></>) : <p className="text-xs text-[#A0AAA4]">Libre</p>}
-                  </div>
-                  {entry && <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-[#F2C94C]" />}
-                </div>;
-              }) : dayEntries.sort((a, b) => a.startTime.localeCompare(b.startTime)).map((entry) => (
+              {dayEntries.sort((a, b) => a.startTime.localeCompare(b.startTime)).map((entry) => (
                 <div key={entry.id} className="flex gap-3 px-4 py-3">
                   <span className="w-24 shrink-0 pt-0.5 font-mono text-[10px] font-semibold text-[#78857D]">{entry.startTime}–{entry.endTime}</span>
                   <div className="min-w-0 flex-1">
