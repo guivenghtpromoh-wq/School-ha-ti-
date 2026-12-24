@@ -215,22 +215,22 @@ export const AttendanceManager: React.FC = () => {
       {canTakeAttendance && selectedSubjectId && (
         <p className="text-xs text-[#526157]">Professeur responsable : <strong>{eligibleOptions.find((option) => option.subjectId === selectedSubjectId)?.teacherName || 'Non défini'}</strong></p>
       )}
-      <header className="flex flex-col gap-4 rounded-2xl border border-[#DDE7E0] bg-gradient-to-br from-[#0B3D2E] to-[#145A43] p-5 text-white sm:flex-row sm:items-center sm:justify-between sm:p-6">
-        <div><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/65">{canTakeAttendance ? 'Gestion scolaire' : 'Supervision scolaire'}</p><h2 className="mt-1 text-xl font-bold sm:text-2xl">{canTakeAttendance ? 'Appel et contrôle des présences' : 'Synthèse des présences'}</h2><p className="mt-2 text-sm leading-6 text-white/75">{canTakeAttendance ? 'Enregistrez le statut de chaque élève pour la classe et la date sélectionnées.' : 'Consultez les présences de la classe et de la date sélectionnées.'}</p></div>
+      <header className="attendance-reveal relative isolate flex flex-col gap-5 overflow-hidden rounded-[1.6rem] border border-[#26372D] bg-[#08110C] p-5 text-white shadow-[0_18px_55px_rgba(5,24,14,.18)] sm:flex-row sm:items-center sm:justify-between sm:p-7">
+        <div className="relative z-10 max-w-2xl"><p className="text-[10px] font-bold uppercase tracking-[.22em] text-[#65D99A]">{canTakeAttendance ? 'Registre académique · Appel de classe' : 'Registre académique · Consultation'}</p><h2 className="mt-2 text-2xl font-semibold tracking-tight sm:text-[1.85rem]">{canTakeAttendance ? 'Suivi des présences' : 'Synthèse des présences'}</h2><p className="mt-2 max-w-xl text-sm leading-6 text-[#B6C5BB]">{canTakeAttendance ? 'Enregistrez les présences, retards et absences de votre classe.' : 'Consultez les présences enregistrées pour la classe sélectionnée.'}</p><div className="mt-5 max-w-md"><div className="mb-2 flex items-center justify-between text-[11px] font-medium text-[#B6C5BB]"><span>Appel renseigné</span><span className="tabular-nums text-white">{attendanceCompletion}%</span></div><div className="h-1.5 overflow-hidden rounded-full bg-white/10"><div className="attendance-progress h-full rounded-full bg-[#36C879]" style={{ width: `${attendanceCompletion}%` }} /></div></div></div><div aria-hidden="true" className="pointer-events-none absolute -right-10 -top-24 h-64 w-64 rounded-full border border-[#36C879]/15" /><div aria-hidden="true" className="pointer-events-none absolute -right-2 -top-16 h-48 w-48 rounded-full border border-[#36C879]/10" />
         {canTakeAttendance && <button
           onClick={handleSave}
           disabled={saving || loadingTimetableSlots || students.length === 0 || !selectedSubjectId || !selectedTeacherId || (timetableSlots.length > 0 && !selectedTimetableId)}
-          className="min-h-11 self-start rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-[#0B3D2E] transition hover:bg-[#F0F5F1] disabled:opacity-50"
+          className="attendance-action relative z-10 min-h-12 self-start rounded-xl bg-[#EAF8EF] px-5 py-3 text-sm font-bold text-[#0B3D2E] shadow-lg shadow-black/10 transition hover:-translate-y-0.5 hover:bg-white disabled:cursor-not-allowed disabled:opacity-45"
         >
           {saving ? 'Enregistrement...' : 'Enregistrer la présence'}
         </button>}
       </header>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-        {[{label:"Présents",value:attendanceCounts.present},{label:"Absents",value:attendanceCounts.absent},{label:"En retard",value:attendanceCounts.late},{label:"Justifiés",value:attendanceCounts.excused},{label:"Non renseignés",value:attendanceCounts.unrecorded}].map(item=><div key={item.label} className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-[11px] font-semibold text-[#69736D]">{item.label}</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#14251C]">{item.value}</p></div>)}
+        {[{label:"Présents",value:attendanceCounts.present},{label:"Absents",value:attendanceCounts.absent},{label:"En retard",value:attendanceCounts.late},{label:"Justifiés",value:attendanceCounts.excused},{label:"Non renseignés",value:attendanceCounts.unrecorded}].map(item=><div key={item.label} className="attendance-stat attendance-reveal rounded-2xl border border-[#E3EAE5] bg-white p-4 shadow-[0_5px_20px_rgba(16,38,24,.035)]" style={{ animationDelay: `${['Présents','Absents','En retard','Justifiés','Non renseignés'].indexOf(item.label) * 55}ms` }}><p className="text-[10px] font-bold uppercase tracking-[.12em] text-[#758078]">{item.label}</p><p key={item.value} className="attendance-number mt-2 text-2xl font-semibold tabular-nums tracking-tight text-[#14251C]">{item.value}</p></div>)}
       </div>
 
-      <div className="grid grid-cols-1 gap-3 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="attendance-reveal grid grid-cols-1 gap-3 rounded-2xl border border-[#E3EAE5] bg-white p-4 shadow-[0_8px_30px_rgba(16,38,24,.035)] sm:grid-cols-2 lg:grid-cols-4">
         <div>
           <label className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">Classe</label>
           <select
@@ -274,7 +274,7 @@ export const AttendanceManager: React.FC = () => {
           <button type="button" onClick={() => setRecords(Object.fromEntries(students.map((student) => [student.id, 'ABSENT'])))} className="min-h-10 rounded-lg border border-[#E8C4C1] px-3 text-xs font-semibold text-[#A12B24]">Toute la classe absente</button>
         </div>
       )}
-      <div className="overflow-hidden rounded-xl border border-[#E3EAE5] bg-white">
+      <div className="attendance-reveal overflow-hidden rounded-2xl border border-[#E3EAE5] bg-white shadow-[0_8px_30px_rgba(16,38,24,.035)]">
         <div className="hidden overflow-x-auto md:block">
           <table className="w-full text-left text-xs">
             <thead className="bg-[#F7F8F7] border-b border-[#E8ECEA] text-[#69736D] uppercase text-[10px] tracking-wider font-semibold">
@@ -294,7 +294,7 @@ export const AttendanceManager: React.FC = () => {
                 filteredStudents.map((st) => {
                   const currentStatus = records[st.id] || (canTakeAttendance ? 'PRESENT' : 'UNRECORDED');
                   return (
-                    <tr key={st.id} className="hover:bg-[#F7F8F7]/50">
+                    <tr key={st.id} className="attendance-student hover:bg-[#F3F8F4]" style={{ animationDelay: `${Math.min(filteredStudents.indexOf(st), 12) * 28}ms` }}>
                       <td className="p-3.5"><div className="flex items-center gap-2.5">{st.avatarUrl ? <img src={st.avatarUrl} alt="" className="h-9 w-9 rounded-full border border-[#E8ECEA] object-cover" loading="lazy" /> : <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#E8ECEA] bg-[#EAF0EB] text-xs font-bold text-[#315C43]">{st.firstName?.[0]}{st.lastName?.[0]}</span>}<div><p className="font-bold text-[#0A0A0A]">{st.name || `${st.firstName || ''} ${st.lastName || ''}`.trim()}</p><p className="text-[11px] text-[#69736D]">{st.matricule || 'Matricule non renseigné'}{st.birthDate ? ' · ' + String(st.birthDate).slice(0, 10).split('-').reverse().join('/') : ''}</p></div></div></td>
                       <td className="p-3.5">
                         <div className="flex items-center gap-1.5">
@@ -364,11 +364,11 @@ export const AttendanceManager: React.FC = () => {
               { value: 'LATE', label: 'En retard', active: 'bg-[#B7791F] text-white' },
               { value: 'EXCUSED', label: 'Justifié', active: 'bg-[#315C9B] text-white' },
             ];
-            return <article key={st.id} className="space-y-3 border-b border-[#E8EDE9] p-4">
+            return <article key={st.id} className="attendance-student space-y-3 border-b border-[#E8EDE9] p-4 transition-colors duration-200 hover:bg-[#F7FAF7]" style={{ animationDelay: `${Math.min(filteredStudents.indexOf(st), 12) * 35}ms` }}>
               <div className="flex items-center gap-2.5">{st.avatarUrl ? <img src={st.avatarUrl} alt="" className="h-10 w-10 rounded-full border border-[#E8ECEA] object-cover" loading="lazy" /> : <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#E8ECEA] bg-[#EAF0EB] text-xs font-bold text-[#315C43]">{st.firstName?.[0]}{st.lastName?.[0]}</span>}<div><p className="text-sm font-semibold text-[#17251D]">{st.name || `${st.firstName || ''} ${st.lastName || ''}`.trim()}</p><p className="text-[11px] text-[#69736D]">{st.matricule || 'Matricule non renseigné'}{st.birthDate ? ' · ' + String(st.birthDate).slice(0, 10).split('-').reverse().join('/') : ''}</p></div></div>
               {canTakeAttendance && <input value={notes[st.id] || ''} onChange={(event) => setNotes((previous) => ({ ...previous, [st.id]: event.target.value }))} maxLength={500} placeholder="Observation (facultative)" className="min-h-10 w-full rounded-lg border border-[#E3EAE5] px-3 text-xs outline-none focus:border-[#0B3D2E]" />}
               <div className="grid grid-cols-2 gap-2">
-                {canTakeAttendance ? options.map((option) => <button key={option.value} type="button" aria-pressed={currentStatus === option.value} onClick={() => handleStatusChange(st.id, option.value)} className={'min-h-11 rounded-xl px-3 py-2 text-xs font-semibold ' + (currentStatus === option.value ? option.active : 'border border-[#E3EAE5] bg-white text-[#69766F]')}>{option.label}</button>) : <span className="col-span-2 rounded-xl bg-[#F7F8F7] px-3 py-3 text-center text-xs font-semibold text-[#46534B]">{currentStatus === 'LATE' ? 'En retard' : currentStatus === 'EXCUSED' ? 'Justifié' : currentStatus === 'ABSENT' ? 'Absent' : currentStatus === 'UNRECORDED' ? 'Non renseigné' : 'Présent'}</span>}
+                {canTakeAttendance ? options.map((option) => <button key={option.value} type="button" aria-pressed={currentStatus === option.value} onClick={() => handleStatusChange(st.id, option.value)} aria-pressed={currentStatus === option.value} className={'attendance-action min-h-11 rounded-xl px-3 py-2 text-xs font-semibold ' + (currentStatus === option.value ? option.active + ' shadow-md shadow-black/10' : 'border border-[#E3EAE5] bg-white text-[#69766F] hover:border-[#9BCBAD] hover:bg-[#F5FAF6]')}>{option.label}</button>) : <span className="col-span-2 rounded-xl bg-[#F7F8F7] px-3 py-3 text-center text-xs font-semibold text-[#46534B]">{currentStatus === 'LATE' ? 'En retard' : currentStatus === 'EXCUSED' ? 'Justifié' : currentStatus === 'ABSENT' ? 'Absent' : currentStatus === 'UNRECORDED' ? 'Non renseigné' : 'Présent'}</span>}
               </div>
             </article>;
           })}
