@@ -5133,6 +5133,9 @@ apiRouter.post('/finance/installments', requireAuth, requireRole(['DIRECTION']),
     const installmentId = 'fee_' + crypto.randomUUID();
     const enrolled = await db.select({ id: students.id }).from(students)
       .where(and(eq(students.organizationId, orgId), eq(students.status, 'ENROLLED')));
+    if (!enrolled.length) {
+      return res.status(409).json({ error: 'Aucun élève actuellement inscrit dans cet établissement. Le versement ne peut pas générer de factures.' });
+    }
     let assigned = 0;
     await db.transaction(async (tx: any) => {
       await tx.execute(sql`
