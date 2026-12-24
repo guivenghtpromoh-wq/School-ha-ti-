@@ -17,6 +17,7 @@ export const AttendanceManager: React.FC = () => {
   const [eligibleOptions, setEligibleOptions] = useState<any[]>([]);
   const [timetableSlots, setTimetableSlots] = useState<any[]>([]);
   const [selectedTimetableId, setSelectedTimetableId] = useState('');
+  const [loadingTimetableSlots, setLoadingTimetableSlots] = useState(false);
   const [selectedSubjectId, setSelectedSubjectId] = useState('');
   const [selectedClassId, setSelectedClassId] = useState<string>('');
   const [students, setStudents] = useState<any[]>([]);
@@ -77,7 +78,8 @@ export const AttendanceManager: React.FC = () => {
   useEffect(() => {
     let active = true;
     setTimetableSlots([]);
-    if (!selectedClassId || !selectedSubjectId) return () => { active = false; };
+    if (!selectedClassId || !selectedSubjectId) { setLoadingTimetableSlots(false); return () => { active = false; }; }
+    setLoadingTimetableSlots(true);
     apiFetch<any[]>(`/timetable?classId=${encodeURIComponent(selectedClassId)}`)
       .then(rows => {
         if (!active) return;
@@ -86,8 +88,9 @@ export const AttendanceManager: React.FC = () => {
         const slots = (Array.isArray(rows) ? rows : []).filter(slot => slot.subjectId === selectedSubjectId && slot.dayOfWeek === weekday);
         setTimetableSlots(slots);
         setSelectedTimetableId(current => slots.some(slot => slot.id === current) ? current : (slots.length === 1 ? slots[0].id : ''));
+        setLoadingTimetableSlots(false);
       })
-      .catch((error: any) => { if (active) showToast(error.message || 'Impossible de charger les créneaux de cette date.', 'error'); });
+      .catch((error: any) => { if (active) { setLoadingTimetableSlots(false); showToast(error.message || 'Impossible de charger les créneaux de cette date.', 'error'); } });
     return () => { active = false; };
   }, [selectedClassId, selectedSubjectId, attendanceDate, showToast]);
   useEffect(() => {
@@ -204,7 +207,7 @@ export const AttendanceManager: React.FC = () => {
         <div><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/65">{canTakeAttendance ? 'Gestion scolaire' : 'Supervision scolaire'}</p><h2 className="mt-1 text-xl font-bold sm:text-2xl">{canTakeAttendance ? 'Appel et contrôle des présences' : 'Synthèse des présences'}</h2><p className="mt-2 text-sm leading-6 text-white/75">{canTakeAttendance ? 'Enregistrez le statut de chaque élève pour la classe et la date sélectionnées.' : 'Consultez les présences de la classe et de la date sélectionnées.'}</p></div>
         {canTakeAttendance && <button
           onClick={handleSave}
-          disabled={saving || students.length === 0 || !selectedSubjectId || !selectedTeacherId}
+          disabled={saving || loadingTimetableSlots || students.length === 0 || !selectedSubjectId || !selectedTeacherId || (timetableSlots.length > 0 && !selectedTimetableId)}
           className="min-h-11 self-start rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-[#0B3D2E] transition hover:bg-[#F0F5F1] disabled:opacity-50"
         >
           {saving ? 'Enregistrement...' : 'Enregistrer la présence'}
@@ -234,7 +237,7 @@ export const AttendanceManager: React.FC = () => {
         <div>
           <label htmlFor="attendance-slot" className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">Créneau horaire</label>
           <select id="attendance-slot" value={selectedTimetableId} onChange={(e) => setSelectedTimetableId(e.target.value)} disabled={!timetableSlots.length} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] bg-white px-3 py-2 text-sm font-semibold">
-            <option value="">{timetableSlots.length ? 'Appel sans créneau précis' : 'Aucun créneau prévu ce jour'}</option>
+            <option value="">{loadingTimetableSlots ? 'Chargement des créneaux…' : timetableSlots.length ? 'Choisir un créneau…' : 'Aucun créneau prévu ce jour'}</option>
             {timetableSlots.map(slot => <option key={slot.id} value={slot.id}>{slot.startTime}–{slot.endTime}{slot.room ? ` · ${slot.room}` : ''}</option>)}
           </select>
         </div>
