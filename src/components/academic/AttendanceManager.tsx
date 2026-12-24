@@ -18,6 +18,7 @@ export const AttendanceManager: React.FC = () => {
   const [selectedSubjectId, setSelectedSubjectId] = useState('');
   const [selectedClassId, setSelectedClassId] = useState<string>('');
   const [students, setStudents] = useState<any[]>([]);
+  const [attendanceSessions, setAttendanceSessions] = useState<any[]>([]);
   const [attendanceDate, setAttendanceDate] = useState(getLocalDateString());
   const [records, setRecords] = useState<Record<string, string>>({});
   const [notes, setNotes] = useState<Record<string, string>>({});
@@ -75,6 +76,18 @@ export const AttendanceManager: React.FC = () => {
     const option = eligibleOptions.find((item) => item.subjectId === selectedSubjectId);
     setSelectedTeacherId(option?.teacherId || '');
   }, [eligibleOptions, selectedSubjectId]);
+
+  useEffect(() => {
+    let active = true;
+    if (!canReadAttendance || !selectedClassId) {
+      setAttendanceSessions([]);
+      return () => { active = false; };
+    }
+    apiFetch<any[]>(`/attendance?classId=${encodeURIComponent(selectedClassId)}`)
+      .then(rows => { if (active) setAttendanceSessions(Array.isArray(rows) ? rows : []); })
+      .catch((error: any) => { if (active) showToast(error.message || 'Impossible de charger l’historique des appels.', 'error'); });
+    return () => { active = false; };
+  }, [selectedClassId, canReadAttendance, showToast]);
 
   useEffect(() => {
     if (!canReadAttendance || !selectedClassId) return;
@@ -318,6 +331,23 @@ export const AttendanceManager: React.FC = () => {
           })}
         </div>
       </div>
+      <section className="space-y-3">
+        <div>
+          <h3 className="font-bold text-[#17251D]">Historique des appels</h3>
+          <p className="text-xs text-[#69736D]">Sélectionnez un appel précédent pour consulter ou corriger sa feuille.</p>
+        </div>
+        <div className="overflow-hidden rounded-xl border border-[#E3EAE5] bg-white">
+          {attendanceSessions.length === 0 ? <p className="p-5 text-sm text-[#69736D]">Aucun appel enregistré pour cette classe.</p> : attendanceSessions.map(session => (
+            <button key={session.id} type="button" onClick={() => { setAttendanceDate(session.date); setSelectedSubjectId(session.subjectId || ''); }} className="flex min-h-14 w-full items-center justify-between gap-3 border-b border-[#EDF0ED] px-4 py-3 text-left last:border-b-0 hover:bg-[#F7F9F7]">
+              <span className="min-w-0">
+                <span className="block truncate text-sm font-semibold text-[#24392D]">{session.subjectName || 'Appel général'}</span>
+                <span className="block text-xs text-[#69736D]">{String(session.date || '').split('-').reverse().join('/')} · {session.className}</span>
+              </span>
+              <span className="shrink-0 rounded-full bg-[#EAF4ED] px-2.5 py-1 text-[11px] font-semibold text-[#176B49]">{session.status === 'COMPLETED' ? 'Terminé' : 'En cours'}</span>
+            </button>
+          ))}
+        </div>
+      </section>
     </div>
   );
 };
