@@ -345,6 +345,18 @@ describe('Academic role access with isolated school records', () => {
   });
 
   it('teacher submits complete grades, direction publishes them, and report cards are calculated and scoped', async () => {
+    const incompleteSubmission = await request(app)
+      .patch(`/api/assessments/${ids.draftAssessment}/status`)
+      .set('Authorization', `Bearer ${teacherToken}`)
+      .send({ status: 'SUBMITTED' });
+    expect(incompleteSubmission.status).toBe(409);
+
+    const outOfRangeGrade = await request(app)
+      .post(`/api/assessments/${ids.draftAssessment}/grades`)
+      .set('Authorization', `Bearer ${teacherToken}`)
+      .send({ gradesList: [{ studentId: ids.studentA, score: 21 }] });
+    expect(outOfRangeGrade.status).toBe(400);
+
     const savedGrades = await request(app)
       .post(`/api/assessments/${ids.draftAssessment}/grades`)
       .set('Authorization', `Bearer ${teacherToken}`)
