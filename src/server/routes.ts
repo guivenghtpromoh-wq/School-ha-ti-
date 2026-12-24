@@ -2447,7 +2447,7 @@ apiRouter.get('/students/:id/avatar', requireAuth, requireStudentDirectoryPermis
   }
 });
 
-apiRouter.get('/students/:id/academic-summary', requireAuth, requireRole(['DIRECTION', 'ADMINISTRATION']), requireStudentDirectoryPermission('students.read'), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.get('/students/:id/academic-summary', requireAuth, requireRole(['DIRECTION', 'ADMINISTRATION']), requireStudentDirectoryPermission('students.read'), requireDirectionPersonnelPermission('academic.assessments.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const studentId = req.params.id;
