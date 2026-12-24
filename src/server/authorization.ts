@@ -181,7 +181,7 @@ export async function requireTeacherSubjectAccess(user: User, classId: string, s
       eq(teacherAssignments.classId, classId),
       eq(teacherAssignments.subjectId, subjectId)
     ))
-    .orderBy(desc(teacherAssignments.createdAt))
+    .orderBy(desc(teacherAssignments.createdAt), desc(teacherAssignments.id))
     .limit(1);
 
   return assignment[0]?.teacherId === teacher.id;
@@ -384,7 +384,7 @@ export async function getTeacherAssignedClassIds(userId: string, orgId: string):
       eq(teacherAssignments.organizationId, orgId),
       eq(classes.organizationId, orgId),
     ))
-    .orderBy(desc(teacherAssignments.createdAt));
+    .orderBy(desc(teacherAssignments.createdAt), desc(teacherAssignments.id));
 
   const latestByClassSubject = new Map<string, typeof assignments[number]>();
   for (const assignment of assignments) {
