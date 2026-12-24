@@ -6092,8 +6092,15 @@ apiRouter.get('/finance/receipts', requireAuth, requireFinanceStaffPermission('f
       return res.status(403).json({ error: 'Accès non autorisé.' });
     }
 
-    const list = await db
-      .select({
+    const page = Math.max(1, Number.parseInt(String(req.query.page || '1'), 10) || 1);
+    const limit = Math.min(100, Math.max(1, Number.parseInt(String(req.query.limit || '100'), 10) || 100));
+    const offset = (page - 1) * limit;
+    const [countResult, list] = await Promise.all([
+      db.select({ count: count() })
+        .from(receipts)
+        .innerJoin(payments, eq(payments.id, receipts.paymentId))
+        .where(and(...receiptConditions)),
+      db.select({
         id: receipts.id,
         receiptNumber: receipts.receiptNumber,
         studentName: receipts.studentName,
@@ -6106,12 +6113,18 @@ apiRouter.get('/finance/receipts', requireAuth, requireFinanceStaffPermission('f
         balanceRemaining: receipts.balanceRemaining,
         createdAt: receipts.createdAt,
       })
-      .from(receipts)
-      .innerJoin(payments, eq(payments.id, receipts.paymentId))
-      .where(and(...receiptConditions))
-      .orderBy(desc(receipts.createdAt));
-
-    res.json(list);
+        .from(receipts)
+        .innerJoin(payments, eq(payments.id, receipts.paymentId))
+        .where(and(...receiptConditions))
+        .orderBy(desc(receipts.createdAt))
+        .limit(limit)
+        .offset(offset),
+    ]);
+    const total = Number(countResult[0]?.count || 0);
+    if (req.query.paginated === 'true' || req.query.page !== undefined) {
+      return res.json({ data: list, pagination: { total, page, limit, totalPages: Math.ceil(total / limit), hasMore: page * limit < total } });
+    }
+    return res.json(list);
   } catch (err: any) {
     return sendError(res, err, req, 'GET_RECEIPTS');
   }
