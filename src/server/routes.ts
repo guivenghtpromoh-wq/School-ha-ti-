@@ -2374,7 +2374,7 @@ apiRouter.get('/students', requireAuth, requireStudentDirectoryPermission('stude
       if (assignedClassIds.length === 0) {
         return res.json([]);
       }
-      studentConditions.push(inArray(students.classId, assignedClassIds));
+      studentConditions.push(inArray(students.classId, assignedClassIds), eq(students.status, 'ENROLLED'));
     } else if (userRole === 'PARENT') {
       const childrenIds = await getGuardianChildrenIds(req.user!.id, orgId);
       if (childrenIds.length === 0) {
