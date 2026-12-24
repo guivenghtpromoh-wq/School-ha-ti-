@@ -77,7 +77,6 @@ export const AttendanceManager: React.FC = () => {
   useEffect(() => {
     let active = true;
     setTimetableSlots([]);
-    setSelectedTimetableId('');
     if (!selectedClassId || !selectedSubjectId) return () => { active = false; };
     apiFetch<any[]>(`/timetable?classId=${encodeURIComponent(selectedClassId)}`)
       .then(rows => {
@@ -86,7 +85,7 @@ export const AttendanceManager: React.FC = () => {
         const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay() || 7;
         const slots = (Array.isArray(rows) ? rows : []).filter(slot => slot.subjectId === selectedSubjectId && slot.dayOfWeek === weekday);
         setTimetableSlots(slots);
-        setSelectedTimetableId(slots.length === 1 ? slots[0].id : '');
+        setSelectedTimetableId(current => slots.some(slot => slot.id === current) ? current : (slots.length === 1 ? slots[0].id : ''));
       })
       .catch((error: any) => { if (active) showToast(error.message || 'Impossible de charger les créneaux de cette date.', 'error'); });
     return () => { active = false; };
@@ -214,7 +213,7 @@ export const AttendanceManager: React.FC = () => {
         {[{label:"Présents",value:attendanceCounts.present},{label:"Absents",value:attendanceCounts.absent},{label:"En retard",value:attendanceCounts.late},{label:"Justifiés",value:attendanceCounts.excused}].map(item=><div key={item.label} className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-[11px] font-semibold text-[#69736D]">{item.label}</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#14251C]">{item.value}</p></div>)}
       </div>
 
-      <div className="grid grid-cols-1 gap-3 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:grid-cols-2 lg:grid-cols-4">
         <div>
           <label className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">Classe</label>
           <select
@@ -365,9 +364,9 @@ export const AttendanceManager: React.FC = () => {
         </div>
         <div className="overflow-hidden rounded-xl border border-[#E3EAE5] bg-white">
           {attendanceSessions.length === 0 ? <p className="p-5 text-sm text-[#69736D]">Aucun appel enregistré pour cette classe.</p> : attendanceSessions.map(session => (
-            <button key={session.id} type="button" onClick={() => { setAttendanceDate(session.date); setSelectedSubjectId(session.subjectId || ''); }} className="flex min-h-14 w-full items-center justify-between gap-3 border-b border-[#EDF0ED] px-4 py-3 text-left last:border-b-0 hover:bg-[#F7F9F7]">
+            <button key={session.id} type="button" onClick={() => { setAttendanceDate(session.date); setSelectedSubjectId(session.subjectId || ''); setSelectedTimetableId(session.timetableId || ''); }} className="flex min-h-14 w-full items-center justify-between gap-3 border-b border-[#EDF0ED] px-4 py-3 text-left last:border-b-0 hover:bg-[#F7F9F7]">
               <span className="min-w-0">
-                <span className="block truncate text-sm font-semibold text-[#24392D]">{session.subjectName || 'Appel général'}</span>
+                <span className="block truncate text-sm font-semibold text-[#24392D]">{session.subjectName || 'Appel général'}{session.startTime && session.endTime ? ` · ${session.startTime}–${session.endTime}` : ''}</span>
                 <span className="block text-xs text-[#69736D]">{String(session.date || '').split('-').reverse().join('/')} · {session.className}</span>
               </span>
               <span className="shrink-0 rounded-full bg-[#EAF4ED] px-2.5 py-1 text-[11px] font-semibold text-[#176B49]">{session.status === 'COMPLETED' ? 'Terminé' : 'En cours'}</span>
