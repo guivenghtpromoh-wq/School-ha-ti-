@@ -73,7 +73,7 @@ export const AttendanceManager: React.FC = () => {
     }
     loadEligibleOptions();
     return () => { active = false; };
-  }, [user?.role, canTakeAttendance, selectedClassId, showToast]);
+  }, [user?.role, canReadAttendance, selectedClassId, showToast]);
 
   useEffect(() => {
     let active = true;
