@@ -212,6 +212,34 @@ describe('Academic role access with isolated school records', () => {
     expect(directionAssessments.body.map((item: any) => item.id)).toContain(ids.draftAssessment);
   });
 
+  it('withdrawn students and parents cannot access assessment records or grades', async () => {
+    await db.update(students).set({ status: 'WITHDRAWN' }).where(eq(students.id, ids.studentA));
+    const studentAssessments = await request(app)
+      .get('/api/assessments')
+      .set('Authorization', `Bearer ${studentToken}`);
+    expect(studentAssessments.status).toBe(200);
+    expect(studentAssessments.body).toHaveLength(0);
+
+    const studentGrades = await request(app)
+      .get(`/api/assessments/${ids.publishedAssessment}/grades`)
+      .set('Authorization', `Bearer ${studentToken}`);
+    expect(studentGrades.status).toBe(403);
+
+    await db.update(students).set({ status: 'WITHDRAWN' }).where(eq(students.id, ids.studentB));
+    const parentAssessments = await request(app)
+      .get('/api/assessments')
+      .set('Authorization', `Bearer ${parentToken}`);
+    expect(parentAssessments.status).toBe(200);
+    expect(parentAssessments.body).toHaveLength(0);
+
+    const parentGrades = await request(app)
+      .get(`/api/assessments/${ids.publishedAssessment}/grades`)
+      .set('Authorization', `Bearer ${parentToken}`);
+    expect(parentGrades.status).toBe(403);
+
+    await db.update(students).set({ status: 'ENROLLED' }).where(inArray(students.id, [ids.studentA, ids.studentB]));
+  });
+
   it('direction cannot inspect attendance history without explicit read permission', async () => {
     const response = await request(app)
       .get('/api/attendance/my-records')
