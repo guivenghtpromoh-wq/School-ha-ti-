@@ -4007,11 +4007,17 @@ apiRouter.get('/attendance/records', requireAuth, requireRole(['DIRECTION', 'PRO
     }
     const requestedSubjectId = typeof req.query.subjectId === 'string' ? req.query.subjectId.trim() : '';
     if (requestedSubjectId) {
-      const [configuredSubject] = await db.select({ id: classSubjects.id }).from(classSubjects).where(and(
-        eq(classSubjects.organizationId, orgId), eq(classSubjects.classId, classId), eq(classSubjects.subjectId, requestedSubjectId),
+      // Direction may need to consult a historical register after a subject was
+      // removed from the class configuration. Keep the subject tenant-scoped;
+      // current class-subject assignment remains mandatory for teachers.
+      const [subjectRow] = await db.select({ id: subjects.id }).from(subjects).where(and(
+        eq(subjects.id, requestedSubjectId),
+        eq(subjects.organizationId, orgId),
       )).limit(1);
-      if (!configuredSubject) return res.status(404).json({ error: 'Cette matière n’est pas configurée pour cette classe.' });
-      if (teacher && !(await requireTeacherSubjectAccess(req.user!, classId, requestedSubjectId))) return res.status(403).json({ error: 'Accès refusé : vous n’êtes pas responsable de cette matière.' });
+      if (!subjectRow) return res.status(404).json({ error: 'Matière introuvable dans votre établissement.' });
+      if (teacher && !(await requireTeacherSubjectAccess(req.user!, classId, requestedSubjectId))) {
+        return res.status(403).json({ error: 'Accès refusé : vous n’êtes pas responsable de cette matière.' });
+      }
     }
     const hasTimetableFilter = typeof req.query.timetableId === 'string';
     const requestedTimetableId = hasTimetableFilter ? String(req.query.timetableId).trim() : '';
