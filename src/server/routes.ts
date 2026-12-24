@@ -1783,11 +1783,6 @@ apiRouter.get('/classes', requireAuth, async (req: AuthenticatedRequest, res: Re
 
     const total = Number(countResult[0]?.count || 0);
     const totalPages = Math.ceil(total / limit);
-    const visibleStudentList = studentList.map((student: any) => ({
-      ...student,
-      avatarUrl: student.avatarUrl ? `/api/students/${encodeURIComponent(student.id)}/avatar` : '',
-    }));
-
     res.setHeader('X-Total-Count', total);
     res.setHeader('X-Page', page);
     res.setHeader('X-Limit', limit);
@@ -2280,6 +2275,10 @@ apiRouter.get('/students', requireAuth, requireStudentDirectoryPermission('stude
 
     const total = Number(countResult[0]?.count || 0);
     const totalPages = Math.ceil(total / limit);
+    const visibleStudentList = studentList.map((student: any) => ({
+      ...student,
+      avatarUrl: student.avatarUrl ? `/api/students/${encodeURIComponent(student.id)}/avatar` : '',
+    }));
 
     res.setHeader('X-Total-Count', total);
     res.setHeader('X-Page', page);
