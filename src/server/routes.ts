@@ -2192,11 +2192,13 @@ apiRouter.get('/students', requireAuth, requireStudentDirectoryPermission('stude
           birthDate: students.birthDate,
           classId: students.classId,
           className: classes.name,
+          avatarUrl: users.avatarUrl,
           status: students.status,
           activationCode: ['DIRECTION', 'ADMINISTRATION'].includes(userRole || '') ? activationCodes.codeMasked : sql`NULL`,
         })
         .from(students)
-        .leftJoin(classes, eq(classes.id, students.classId))
+        .leftJoin(classes, and(eq(classes.id, students.classId), eq(classes.organizationId, orgId)))
+        .leftJoin(users, and(eq(users.id, students.userId), eq(users.organizationId, orgId)))
         .leftJoin(
           activationCodes,
           and(
