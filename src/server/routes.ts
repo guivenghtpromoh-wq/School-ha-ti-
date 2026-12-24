@@ -3850,6 +3850,10 @@ apiRouter.get('/attendance/my-records', requireAuth, async (req: AuthenticatedRe
       classId: attendanceSessions.classId,
       className: classes.name,
       subjectName: subjects.name,
+      timetableId: attendanceSessions.timetableId,
+      startTime: timetables.startTime,
+      endTime: timetables.endTime,
+      room: timetables.room,
       studentFirstName: students.firstName,
       studentLastName: students.lastName,
       studentMatricule: students.matricule,
@@ -3859,8 +3863,9 @@ apiRouter.get('/attendance/my-records', requireAuth, async (req: AuthenticatedRe
       .innerJoin(students, and(eq(students.id, attendanceRecords.studentId), eq(students.organizationId, orgId)))
       .innerJoin(classes, and(eq(classes.id, attendanceSessions.classId), eq(classes.organizationId, orgId)))
       .leftJoin(subjects, and(eq(subjects.id, attendanceSessions.subjectId), eq(subjects.organizationId, orgId)))
+      .leftJoin(timetables, and(eq(timetables.id, attendanceSessions.timetableId), eq(timetables.organizationId, orgId)))
       .where(and(...conditions))
-      .orderBy(desc(attendanceSessions.date))
+      .orderBy(desc(attendanceSessions.date), desc(timetables.startTime))
       .limit(limit);
 
     return res.json(rows);
