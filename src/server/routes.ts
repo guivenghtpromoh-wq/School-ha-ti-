@@ -10220,7 +10220,7 @@ const handleGetAssignments = async (req: AuthenticatedRequest, res: Response) =>
       }
     } else if (req.user!.role === 'ELEVE') {
       const [student] = await db.select({ classId: students.classId }).from(students).where(and(
-        eq(students.userId, req.user!.id), eq(students.organizationId, orgId),
+        eq(students.userId, req.user!.id), eq(students.organizationId, orgId), eq(students.status, 'ENROLLED'),
       )).limit(1);
       if (!student?.classId) return res.json([]);
       if (requestedClassId && requestedClassId !== student.classId) return res.status(403).json({ error: 'Vous ne pouvez consulter que les devoirs de votre classe.' });
@@ -10229,7 +10229,7 @@ const handleGetAssignments = async (req: AuthenticatedRequest, res: Response) =>
       const childIds = await getGuardianChildrenIds(req.user!.id, orgId);
       if (!childIds.length) return res.json([]);
       const children = await db.select({ classId: students.classId }).from(students).where(and(
-        inArray(students.id, childIds), eq(students.organizationId, orgId),
+        inArray(students.id, childIds), eq(students.organizationId, orgId), eq(students.status, 'ENROLLED'),
       ));
       const classIds: string[] = Array.from(new Set(children.flatMap((child) => child.classId ? [child.classId] : [])));
       if (!classIds.length) return res.json([]);
