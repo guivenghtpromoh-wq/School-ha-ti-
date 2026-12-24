@@ -143,6 +143,14 @@ describe('Virtual classroom sessions and attendance', () => {
     expect(leaveBeforeJoin.status).toBe(200);
     expect(leaveBeforeJoin.body.alreadyClosed).toBe(true);
 
+    const start = await request(app)
+      .patch('/api/courses/' + courseId + '/virtual-sessions/' + sessionId + '/status')
+      .set('Cookie', [`sh_session=${directionToken}`, `sh_csrf=${csrf}`])
+      .set('x-csrf-token', csrf)
+      .send({ status: 'IN_PROGRESS' });
+    expect(start.status).toBe(200);
+    expect(start.body.status).toBe('IN_PROGRESS');
+
     for (let attempt = 0; attempt < 2; attempt++) {
       const join = await request(app)
         .post('/api/courses/' + courseId + '/virtual-sessions/' + sessionId + '/join')
@@ -250,6 +258,14 @@ describe('Virtual classroom sessions and attendance', () => {
   });
 
   it('allows the student to leave and the teacher-facing control to close the session', async () => {
+    const start = await request(app)
+      .patch('/api/courses/' + courseId + '/virtual-sessions/' + sessionId + '/status')
+      .set('Cookie', [`sh_session=${directionToken}`, `sh_csrf=${csrf}`])
+      .set('x-csrf-token', csrf)
+      .send({ status: 'IN_PROGRESS' });
+    expect(start.status).toBe(200);
+    expect(start.body.status).toBe('IN_PROGRESS');
+
     const leave = await request(app)
       .post('/api/courses/' + courseId + '/virtual-sessions/' + sessionId + '/leave')
       .set('Cookie', [`sh_session=${studentToken}`, `sh_csrf=${csrf}`])
