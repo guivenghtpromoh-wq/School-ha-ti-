@@ -269,7 +269,7 @@ export const TimetableManager: React.FC = () => {
               <span className="rounded-full bg-[#EAF7EF] px-2.5 py-1 text-[10px] font-semibold text-[#087C4B]">{dayEntries.length} cours</span>
             </header>
             <div className="divide-y divide-[#EDF0ED]">
-              {dayEntries.sort((a, b) => a.startTime.localeCompare(b.startTime)).map((entry) => (
+              {dayEntries.length === 0 ? <p className="px-4 py-5 text-center text-xs text-[#A0AAA4]">Aucun cours planifié.</p> : dayEntries.sort((a, b) => a.startTime.localeCompare(b.startTime)).map((entry) => (
                 <div key={entry.id} className="flex gap-3 px-4 py-3">
                   <span className="w-24 shrink-0 pt-0.5 font-mono text-[10px] font-semibold text-[#78857D]">{entry.startTime}–{entry.endTime}</span>
                   <div className="min-w-0 flex-1">
