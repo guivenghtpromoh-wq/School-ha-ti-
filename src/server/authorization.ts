@@ -203,7 +203,7 @@ export async function requireAssessmentAccess(user: User, assessmentId: string):
 
   if (user.role === 'ELEVE') {
     const student = await getStudentForUser(user.id, orgId);
-    return student ? asm.classId === student.classId : false;
+    return student ? student.status === 'ENROLLED' && asm.classId === student.classId : false;
   }
 
   if (user.role === 'PARENT') {
@@ -217,6 +217,7 @@ export async function requireAssessmentAccess(user: User, assessmentId: string):
       .where(and(
         eq(studentGuardians.organizationId, orgId),
         eq(students.organizationId, orgId),
+        eq(students.status, 'ENROLLED'),
         eq(studentGuardians.guardianId, guardian.id)
       ));
 
