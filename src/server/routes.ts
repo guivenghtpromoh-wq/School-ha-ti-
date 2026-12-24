@@ -3953,7 +3953,11 @@ apiRouter.get('/attendance', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR'
       const childrenClasses = await db
         .select({ classId: students.classId })
         .from(students)
-        .where(and(inArray(students.id, childrenIds), eq(students.organizationId, orgId)));
+        .where(and(
+          inArray(students.id, childrenIds),
+          eq(students.organizationId, orgId),
+          eq(students.status, 'ENROLLED'),
+        ));
       const classIds = childrenClasses.map((c: any) => c.classId).filter(Boolean);
       if (classIds.length === 0) return res.json([]);
       if (requestedClassId) {
@@ -4751,10 +4755,13 @@ sql`EXISTS (
       );
     } else if (userRole === 'ELEVE') {
       const student = await getStudentForUser(req.user!.id, orgId);
-      if (!student || !student.classId) {
+      if (!student || student.status !== 'ENROLLED' || !student.classId) {
         return res.json([]);
       }
-      assessmentConditions.push(eq(assessments.classId, student.classId));
+      assessmentConditions.push(
+        eq(assessments.classId, student.classId),
+        inArray(assessments.status, ['PUBLISHED', 'LOCKED']),
+      );
     } else if (userRole === 'PARENT') {
       const childrenIds = await getGuardianChildrenIds(req.user!.id, orgId);
       if (childrenIds.length === 0) {
@@ -4768,7 +4775,10 @@ sql`EXISTS (
       if (classIds.length === 0) {
         return res.json([]);
       }
-      assessmentConditions.push(inArray(assessments.classId, classIds));
+      assessmentConditions.push(
+        inArray(assessments.classId, classIds),
+        inArray(assessments.status, ['PUBLISHED', 'LOCKED']),
+      );
     }
 
     const list = await db
