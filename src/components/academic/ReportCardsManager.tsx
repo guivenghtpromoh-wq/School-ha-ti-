@@ -65,12 +65,11 @@ export const ReportCardsManager: React.FC = () => {
   const gradeAppreciation = (score: number, maxScore: number) => {
     if (!Number.isFinite(score) || !Number.isFinite(maxScore) || maxScore <= 0) return 'Non évalué';
     const percent = (score / maxScore) * 100;
-    if (percent >= 90) return 'Excellent';
-    if (percent >= 80) return 'Très bien';
-    if (percent >= 70) return 'Bien';
-    if (percent >= 60) return 'Assez bien';
-    if (percent >= 50) return 'Passable';
-    return 'À renforcer';
+    if (percent >= 85) return 'Excellence';
+    if (percent >= 75) return 'Très Bien';
+    if (percent >= 65) return 'Bien';
+    if (percent < 50) return 'Insuffisant';
+    return 'Passable';
   };
 
   useEffect(() => {
