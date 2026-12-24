@@ -7,7 +7,7 @@ import { useLanguage } from '../../context/LanguageContext';
 type Student = {
   id: string; firstName: string; lastName: string; matricule: string; gender: 'F' | 'M';
   birthDate: string; classId?: string | null; className?: string | null; status: string;
-  userId?: string | null; activationCode?: string | null;
+  userId?: string | null; avatarUrl?: string | null; activationCode?: string | null;
 };
 type SchoolClass = { id: string; name: string; level?: string };
 type StudentForm = { firstName: string; lastName: string; gender: 'F' | 'M'; birthDate: string; matricule: string; classId: string };
@@ -259,7 +259,7 @@ export const StudentsManager: React.FC = () => {
             <tbody className="divide-y divide-[#E8ECEA]">
               {students.map((student) => (
                 <tr key={student.id} className="hover:bg-[#FAFBFA]">
-                  <td className="p-3 font-semibold text-[#0A0A0A]">{student.firstName} {student.lastName}</td>
+                  <td className="p-3"><div className="flex items-center gap-2.5"><img src={student.avatarUrl || undefined} alt="" className="h-9 w-9 rounded-full border border-[#E8ECEA] bg-[#F1F4F1] object-cover" loading="lazy" /><span className="font-semibold text-[#0A0A0A]">{student.firstName} {student.lastName}</span></div></td>
                   <td className="p-3 font-mono text-[#46534B]">{student.matricule}</td>
                   <td className="p-3">{student.className || (ht ? 'Pa gen klas' : 'Non affecté')}</td>
                   <td className="p-3">{student.birthDate ? String(student.birthDate).slice(0, 10).split('-').reverse().join('/') : '—'}</td>
@@ -281,9 +281,10 @@ export const StudentsManager: React.FC = () => {
           {students.map((student) => (
             <article key={student.id} className="space-y-3 p-4">
               <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-[#17251D]">{student.firstName} {student.lastName}</p>
-                  <p className="mt-1 font-mono text-xs text-[#69766F]">{student.matricule}</p>
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <img src={student.avatarUrl || undefined} alt="" className="h-10 w-10 shrink-0 rounded-full border border-[#E8ECEA] bg-[#F1F4F1] object-cover" loading="lazy" />
+                  <div className="min-w-0"><p className="truncate text-sm font-semibold text-[#17251D]">{student.firstName} {student.lastName}</p>
+                  <p className="mt-1 font-mono text-xs text-[#69766F]">{student.matricule}</p></div>
                 </div>
                 <span className="shrink-0 rounded-full bg-[#EAF7EF] px-2.5 py-1 text-[10px] font-semibold text-[#087C4B]">{statusLabel[student.status] || student.status}</span>
               </div>
