@@ -2797,7 +2797,7 @@ apiRouter.get('/students/:id', requireAuth, requireStudentDirectoryPermission('s
         activationCode: ['DIRECTION', 'ADMINISTRATION'].includes(userRole || '') ? activationCodes.codeMasked : sql`NULL`,
       })
       .from(students)
-      .leftJoin(classes, eq(classes.id, students.classId))
+      .leftJoin(classes, and(eq(classes.id, students.classId), eq(classes.organizationId, orgId)))
       .leftJoin(
         activationCodes,
         and(
@@ -5385,7 +5385,7 @@ apiRouter.get('/finance/invoices', requireAuth, requireFinanceStaffPermission('f
       db
         .select({ count: count() })
         .from(invoices)
-        .innerJoin(students, eq(students.id, invoices.studentId))
+        .innerJoin(students, and(eq(students.id, invoices.studentId), eq(students.organizationId, orgId)))
         .where(and(...invoiceConditions)),
       db
         .select({
@@ -5405,8 +5405,8 @@ apiRouter.get('/finance/invoices', requireAuth, requireFinanceStaffPermission('f
           className: classes.name,
         })
         .from(invoices)
-        .innerJoin(students, eq(students.id, invoices.studentId))
-        .leftJoin(classes, eq(classes.id, students.classId))
+        .innerJoin(students, and(eq(students.id, invoices.studentId), eq(students.organizationId, orgId)))
+        .leftJoin(classes, and(eq(classes.id, students.classId), eq(classes.organizationId, orgId)))
         .where(and(...invoiceConditions))
         .orderBy(desc(invoices.createdAt))
         .limit(limit)
@@ -5979,7 +5979,7 @@ apiRouter.get('/finance/payments', requireAuth, requireFinanceStaffPermission('f
         })
         .from(payments)
         .innerJoin(students, eq(students.id, payments.studentId))
-        .leftJoin(classes, eq(classes.id, students.classId))
+        .leftJoin(classes, and(eq(classes.id, students.classId), eq(classes.organizationId, orgId)))
         .innerJoin(invoices, eq(invoices.id, payments.invoiceId))
         .leftJoin(users, eq(users.id, payments.cashierId))
         .where(and(...paymentConditions))
