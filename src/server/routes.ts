@@ -3873,7 +3873,8 @@ apiRouter.get('/attendance', requireAuth, async (req: AuthenticatedRequest, res:
       }
     } else if (userRole === 'PROFESSEUR') {
       const assignedClassIds = await getTeacherAssignedClassIds(req.user!.id, orgId);
-      if (assignedClassIds.length === 0) return res.json([]);
+      const teacher = await getTeacherForUser(req.user!.id, orgId);
+      if (!teacher || assignedClassIds.length === 0) return res.json([]);
       if (requestedClassId) {
         if (!assignedClassIds.includes(requestedClassId)) {
           return res.status(403).json({ error: 'Accès non autorisé aux présences de cette classe.' });
@@ -3882,6 +3883,16 @@ apiRouter.get('/attendance', requireAuth, async (req: AuthenticatedRequest, res:
       } else {
         attendanceConditions.push(inArray(attendanceSessions.classId, assignedClassIds));
       }
+      attendanceConditions.push(eq(attendanceSessions.teacherId, teacher.id));
+      attendanceConditions.push(sql`(
+        ${attendanceSessions.subjectId} IS NULL OR EXISTS (
+          SELECT 1 FROM teacher_assignments ta
+          WHERE ta.organization_id = ${orgId}
+            AND ta.teacher_id = ${teacher.id}
+            AND ta.class_id = ${attendanceSessions.classId}
+            AND ta.subject_id = ${attendanceSessions.subjectId}
+        )
+      )`);
     } else if (userRole === 'ELEVE') {
       const student = await getStudentForUser(req.user!.id, orgId);
       if (!student || !student.classId) return res.json([]);
@@ -4389,15 +4400,17 @@ apiRouter.get('/assessments', requireAuth, requireDirectionPersonnelPermission('
     if (userRole === 'DIRECTION') {
       // Direction sees all in tenant
     } else if (userRole === 'PROFESSEUR') {
-      const assignedClassIds = await getTeacherAssignedClassIds(req.user!.id, orgId);
       const teacher = await getTeacherForUser(req.user!.id, orgId);
-      if (assignedClassIds.length === 0 && !teacher) {
-        return res.json([]);
-      }
+      if (!teacher) return res.json([]);
       assessmentConditions.push(
-        teacher
-          ? sql`(${inArray(assessments.classId, assignedClassIds)} OR ${assessments.teacherId} = ${teacher.id})`
-          : inArray(assessments.classId, assignedClassIds)
+        eq(assessments.teacherId, teacher.id),
+        sql`EXISTS (
+          SELECT 1 FROM teacher_assignments ta
+          WHERE ta.organization_id = ${orgId}
+            AND ta.teacher_id = ${teacher.id}
+            AND ta.class_id = ${assessments.classId}
+            AND ta.subject_id = ${assessments.subjectId}
+        )`
       );
     } else if (userRole === 'ELEVE') {
       const student = await getStudentForUser(req.user!.id, orgId);
@@ -9410,10 +9423,9 @@ async function getAuthorizedCourse(req: AuthenticatedRequest, res: Response) {
   }
   if (req.user!.role === 'DIRECTION') return course;
   if (req.user!.role === 'PROFESSEUR') {
-    const [teacher] = await db.select({ id: teachers.id }).from(teachers).where(and(
-      eq(teachers.userId, req.user!.id), eq(teachers.organizationId, orgId),
-    )).limit(1);
-    if (teacher && teacher.id === course.teacherId) return course;
+    const teacher = await getTeacherForUser(req.user!.id, orgId);
+    if (teacher && teacher.id === course.teacherId &&
+        await requireTeacherSubjectAccess(req.user!, course.classId, course.subjectId)) return course;
   } else if (req.user!.role === 'ELEVE') {
     const [student] = await db.select({ classId: students.classId }).from(students).where(and(
       eq(students.userId, req.user!.id), eq(students.organizationId, orgId),
