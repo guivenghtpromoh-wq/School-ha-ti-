@@ -58,6 +58,7 @@ export const CashFinance: React.FC = () => {
   }, {});
   const selectedInvoice = invoices.find((invoice) => invoice.id === selectedInvoiceId);
   const paymentCurrency = selectedInvoice?.currency || 'HTG';
+  const selectedOpenBalance = selectedInvoice ? Number(selectedInvoice.balance ?? selectedInvoice.amount) : 0;
 
   const loadData = async () => {
     setLoading(true);
@@ -111,10 +112,18 @@ export const CashFinance: React.FC = () => {
     void loadData();
   }, [canManageCash, isDirectorFinanceView, permissions]);
 
+  useEffect(() => {
+    if (!selectedCashSessionId || !selectedInvoice) return;
+    const selectedSession = cashSessions.find(session => session.id === selectedCashSessionId);
+    if (selectedSession && (selectedSession.registerCurrency || 'HTG') !== paymentCurrency) {
+      setSelectedCashSessionId('');
+    }
+  }, [selectedInvoiceId, selectedCashSessionId, selectedInvoice, cashSessions, paymentCurrency]);
+
   const handleCashPayment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedInvoiceId || cashAmount <= 0) {
-      showToast('Sélectionnez une facture et indiquez un montant valide.', 'error');
+    if (!selectedInvoiceId || cashAmount <= 0 || cashAmount > selectedOpenBalance) {
+      showToast('Sélectionnez une facture et indiquez un montant positif qui ne dépasse pas le solde restant.', 'error');
       return;
     }
 
@@ -364,11 +373,16 @@ export const CashFinance: React.FC = () => {
                 </select>
               </div>
 
+              {selectedInvoice && <div className="rounded-xl border border-[#E3EAE5] bg-[#F8FAF8] p-3">
+                <div className="flex items-start justify-between gap-3"><div><p className="text-xs font-bold text-[#14251C]">{selectedInvoice.studentFirstName} {selectedInvoice.studentLastName}</p><p className="mt-1 text-[11px] text-[#69736D]">{selectedInvoice.studentMatricule || 'Matricule non renseigné'} · {selectedInvoice.className || 'Classe non renseignée'}</p><p className="mt-1 text-xs text-[#46534B]">{selectedInvoice.title}</p></div><span className="rounded-full bg-[#EAF7EF] px-2.5 py-1 text-[10px] font-semibold text-[#087C4B]">{selectedInvoice.status}</span></div>
+                <div className="mt-3 grid grid-cols-2 gap-2 border-t border-[#E3EAE5] pt-3 text-xs"><div><p className="text-[#69736D]">Montant initial</p><p className="mt-1 font-semibold text-[#14251C]">{Number(selectedInvoice.amount).toFixed(2)} {paymentCurrency}</p></div><div><p className="text-[#69736D]">Solde restant</p><p className="mt-1 font-bold text-[#0B3D2E]">{selectedOpenBalance.toFixed(2)} {paymentCurrency}</p></div><div className="col-span-2"><p className="text-[#69736D]">Date limite</p><p className="mt-1 font-semibold text-[#14251C]">{selectedInvoice.dueDate ? new Date(selectedInvoice.dueDate).toLocaleDateString('fr-FR') : 'Non renseignée'}</p></div></div>
+              </div>}
+
               <div>
                 <label className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">Session de caisse (facultatif)</label>
                 <select value={selectedCashSessionId} onChange={(event) => setSelectedCashSessionId(event.target.value)} className="min-h-11 w-full rounded-xl border border-[#E8ECEA] px-3 text-sm focus:border-[#18A66A] focus:outline-none">
                   <option value="">Ne pas rattacher à une session</option>
-                  {cashSessions.filter((session) => session.status === 'OPEN').map((session) => <option key={session.id} value={session.id}>{session.registerName} — solde théorique {Number(session.theoreticalBalance).toFixed(2)}</option>)}
+                  {cashSessions.filter((session) => session.status === 'OPEN' && (!selectedInvoice || (session.registerCurrency || 'HTG') === paymentCurrency)).map((session) => <option key={session.id} value={session.id}>{session.registerName} — solde théorique {Number(session.theoreticalBalance).toFixed(2)} {session.registerCurrency || 'HTG'}</option>)}
                 </select>
               </div>
               <div>
@@ -377,7 +391,9 @@ export const CashFinance: React.FC = () => {
                 </label>
                 <input
                   type="number"
-                  min={1}
+                  min={0.01}
+                  max={selectedInvoice ? selectedOpenBalance : undefined}
+                  step="0.01"
                   required
                   placeholder="ex: 50.00"
                   value={cashAmount || ''}
@@ -388,7 +404,7 @@ export const CashFinance: React.FC = () => {
 
               <button
                 type="submit"
-                disabled={processing}
+                disabled={processing || !selectedInvoice || cashAmount <= 0 || cashAmount > selectedOpenBalance}
                 className="min-h-12 w-full py-3 rounded-xl bg-[#0B3D2E] hover:bg-[#18A66A] text-white text-sm font-bold transition disabled:opacity-50 cursor-pointer shadow-none flex items-center justify-center gap-2"
               >
                 <Banknote className="w-4 h-4" />
