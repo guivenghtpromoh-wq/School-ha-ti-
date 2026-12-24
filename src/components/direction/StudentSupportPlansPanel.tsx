@@ -57,9 +57,9 @@ const StudentSupportPlansPanel: React.FC<{ studentId: string; language: string }
     catch (e: any) { setError(e?.message || 'Impossible de charger le plan.'); }
   };
 
-  const run = async (operation: () => Promise<any>, success: string) => {
+  const run = async (operation: () => Promise<any>, success: string, refreshCurrentDetail = true) => {
     setBusy(true); setError(''); setNotice('');
-    try { await operation(); setNotice(success); await loadPlans(); if (detail) await refreshDetail(detail.id); }
+    try { await operation(); setNotice(success); await loadPlans(); if (refreshCurrentDetail && detail) await refreshDetail(detail.id); }
     catch (e: any) { setError(e?.message || (ht ? 'Aksyon an echwe.' : 'L’action a échoué.')); }
     finally { setBusy(false); }
   };
@@ -69,7 +69,7 @@ const StudentSupportPlansPanel: React.FC<{ studentId: string; language: string }
     if (targetDate < startDate) throw new Error(ht ? 'Dat fen an pa ka anvan dat kòmansman an.' : 'La date cible ne peut pas précéder la date de début.');
     const created = await apiFetch<Plan>(`/students/${studentId}/support-plans`, { method: 'POST', body: JSON.stringify({ title: title.trim(), context: context.trim(), responsibleUserId: responsible, startDate, targetDate }) });
     setTitle(''); setContext(''); setStartDate(''); setTargetDate(''); await refreshDetail(created.id);
-  }, ht ? 'Plan an kreye.' : 'Plan créé.');
+  }, ht ? 'Plan an kreye.' : 'Plan créé.', false);
 
   const addGoal = () => detail && run(async () => {
     if (!goalTitle.trim() || !goalTargetDate) throw new Error(ht ? 'Mete tit objektif la ak dat sib la.' : 'Saisissez le titre de l’objectif et sa date cible.');
