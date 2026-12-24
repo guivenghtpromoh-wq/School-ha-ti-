@@ -172,6 +172,13 @@ describe('Academic role access with isolated school records', () => {
     expect(denied.status).toBe(403);
   });
 
+  it('direction cannot inspect attendance history without explicit read permission', async () => {
+    const response = await request(app)
+      .get('/api/attendance/my-records')
+      .set('Authorization', `Bearer ${directionToken}`);
+    expect(response.status).toBe(403);
+  });
+
   it('student can see only their own published grades and attendance', async () => {
     const results = await request(app)
       .get('/api/grades/my-results')
