@@ -13,6 +13,7 @@ import {
   activationCodes,
   classes,
   subjects,
+  classSubjects,
   teachers,
   teacherAssignments,
   students,
@@ -1880,6 +1881,78 @@ apiRouter.post('/classes', requireAuth, requireRole(['DIRECTION']), requireOpera
     res.status(201).json({ id, name, level, section: section || 'A', room: room || '', capacity: capacity || 40 });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+// Liste des matières et barèmes configurés pour une classe.
+apiRouter.get('/classes/:id/subjects', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('academic.structure.manage'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const classId = req.params.id;
+    const [classRow] = await db.select({ id: classes.id }).from(classes)
+      .where(and(eq(classes.id, classId), eq(classes.organizationId, orgId))).limit(1);
+    if (!classRow) return res.status(404).json({ error: 'Classe introuvable.' });
+
+    const rows = await db.select({
+      id: classSubjects.id,
+      classId: classSubjects.classId,
+      subjectId: classSubjects.subjectId,
+      name: subjects.name,
+      code: subjects.code,
+      maxScore: classSubjects.maxScore,
+      coefficient: classSubjects.coefficient,
+    }).from(classSubjects)
+      .innerJoin(subjects, and(eq(subjects.id, classSubjects.subjectId), eq(subjects.organizationId, orgId)))
+      .where(and(eq(classSubjects.organizationId, orgId), eq(classSubjects.classId, classId)))
+      .orderBy(subjects.name);
+    return res.json(rows);
+  } catch (err: any) {
+    return sendError(res, err, req, 'GET_CLASS_SUBJECTS');
+  }
+});
+
+// Associer une matière à une classe ou actualiser son barème/coefficient.
+apiRouter.post('/classes/:id/subjects', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('academic.structure.manage'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const classId = req.params.id;
+    const subjectId = typeof req.body.subjectId === 'string' ? req.body.subjectId.trim() : '';
+    const maxScore = Number(req.body.maxScore);
+    const coefficient = Number(req.body.coefficient ?? 1);
+    if (!subjectId || !Number.isFinite(maxScore) || maxScore <= 0 || !Number.isInteger(coefficient) || coefficient < 1 || coefficient > 1000) {
+      return res.status(400).json({ error: 'Matière, barème positif et coefficient entier valide requis.' });
+    }
+
+    const [classRow] = await db.select({ id: classes.id }).from(classes)
+      .where(and(eq(classes.id, classId), eq(classes.organizationId, orgId))).limit(1);
+    if (!classRow) return res.status(404).json({ error: 'Classe introuvable.' });
+    const [subjectRow] = await db.select({ id: subjects.id }).from(subjects)
+      .where(and(eq(subjects.id, subjectId), eq(subjects.organizationId, orgId))).limit(1);
+    if (!subjectRow) return res.status(404).json({ error: 'Matière introuvable dans cet établissement.' });
+
+    const [saved] = await db.insert(classSubjects).values({
+      id: 'cls_sbj_' + crypto.randomUUID(),
+      organizationId: orgId,
+      classId,
+      subjectId,
+      maxScore,
+      coefficient,
+    }).onConflictDoUpdate({
+      target: [classSubjects.organizationId, classSubjects.classId, classSubjects.subjectId],
+      set: { maxScore, coefficient },
+    }).returning();
+
+    await logAudit({
+      organizationId: orgId,
+      userId: req.user!.id,
+      action: 'UPSERT_CLASS_SUBJECT',
+      entity: 'CLASS_SUBJECT',
+      entityId: saved.id,
+      details: `Configuration de la matière ${subjectId} pour la classe ${classId} : barème ${maxScore}, coefficient ${coefficient}.`,
+    });
+    return res.status(200).json({ ...saved, name: undefined, code: undefined });
+  } catch (err: any) {
+    return sendError(res, err, req, 'UPSERT_CLASS_SUBJECT');
   }
 });
 
@@ -4336,6 +4409,19 @@ apiRouter.post('/assessments', requireAuth, requireRole(['DIRECTION', 'PROFESSEU
       return res.status(403).json({ error: 'Matière non autorisée ou introuvable.' });
     }
 
+    const [classSubjectConfig] = await db.select({
+      maxScore: classSubjects.maxScore,
+      coefficient: classSubjects.coefficient,
+    }).from(classSubjects).where(and(
+      eq(classSubjects.organizationId, orgId),
+      eq(classSubjects.classId, classId),
+      eq(classSubjects.subjectId, subjectId),
+    )).limit(1);
+    if (!classSubjectConfig) {
+      return res.status(400).json({ error: 'Cette matière n’est pas encore configurée pour cette classe par la Direction.' });
+    }
+    const effectiveMaxScore = maxScore ?? classSubjectConfig.maxScore;
+
     // Resolve and verify active term
     let selectedTermId = termId;
     if (!selectedTermId) {
@@ -4413,13 +4499,13 @@ apiRouter.post('/assessments', requireAuth, requireRole(['DIRECTION', 'PROFESSEU
       teacherId,
       termId: selectedTermId,
       title,
-      maxScore,
+      maxScore: effectiveMaxScore,
       weight,
       date,
       status: 'DRAFT',
     });
 
-    res.status(201).json({ id, title, classId, subjectId, maxScore, weight, date });
+    res.status(201).json({ id, title, classId, subjectId, maxScore: effectiveMaxScore, weight, date });
   } catch (err: any) {
     return sendError(res, err, req, 'CREATE_ASSESSMENT');
   }
