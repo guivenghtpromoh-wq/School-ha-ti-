@@ -335,7 +335,7 @@ const SchoolOperations: React.FC<{ initialModuleId?: string }> = ({ initialModul
     };
     void loadLookups();
     return () => { cancelled = true; };
-  }, [activeId, showToast]);
+  }, [activeId, permissions, showToast]);
 
   const loadWorkflow = useCallback(async () => {
     if (!activeWorkflow) { setWorkflowRows([]); return; }
