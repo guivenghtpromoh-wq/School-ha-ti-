@@ -4774,7 +4774,11 @@ sql`EXISTS (
       const childrenClasses = await db
         .select({ classId: students.classId })
         .from(students)
-        .where(and(inArray(students.id, childrenIds), eq(students.organizationId, orgId)));
+        .where(and(
+          inArray(students.id, childrenIds),
+          eq(students.organizationId, orgId),
+          eq(students.status, 'ENROLLED'),
+        ));
       const classIds = childrenClasses.map((c: any) => c.classId).filter(Boolean);
       if (classIds.length === 0) {
         return res.json([]);
