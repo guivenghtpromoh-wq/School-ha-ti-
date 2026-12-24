@@ -196,6 +196,7 @@ const SchoolOperations: React.FC<{ initialModuleId?: string }> = ({ initialModul
   const [disciplineEvents, setDisciplineEvents] = useState<Record<string, any[]>>({});
   const [disciplineResolutionDrafts, setDisciplineResolutionDrafts] = useState<Record<string, string>>({});
   const [hrUsers, setHrUsers] = useState<any[]>([]);
+  const [payrollEmployees, setPayrollEmployees] = useState<any[]>([]);
   const [maintenanceStaff, setMaintenanceStaff] = useState<any[]>([]);
   const [maintenanceCostDrafts, setMaintenanceCostDrafts] = useState<Record<string, string>>({});
   const [maintenanceEvents, setMaintenanceEvents] = useState<Record<string, any[]>>({});
@@ -265,7 +266,7 @@ const SchoolOperations: React.FC<{ initialModuleId?: string }> = ({ initialModul
       if (!cancelled) showToast(error?.message || 'Impossible de charger les élèves et chambres.', 'error');
     });
     return () => { cancelled = true; };
-  }, [activeId, showToast]);
+  }, [activeId, permissions, showToast]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -316,8 +317,14 @@ const SchoolOperations: React.FC<{ initialModuleId?: string }> = ({ initialModul
             setDisciplineStaff(Array.isArray(staffData) ? staffData : []);
           }
         } else if (activeId === 'hr') {
-          const data = await apiFetch<any[]>('/operations/hr/users');
-          if (!cancelled) setHrUsers(Array.isArray(data) ? data : []);
+          const [data, payrollData] = await Promise.all([
+            apiFetch<any[]>('/operations/hr/users'),
+            permissions.includes('hr.payroll.read') ? apiFetch<any[]>('/operations/hr/payroll/employees') : Promise.resolve([]),
+          ]);
+          if (!cancelled) {
+            setHrUsers(Array.isArray(data) ? data : []);
+            setPayrollEmployees(Array.isArray(payrollData) ? payrollData : []);
+          }
         } else if (activeId === 'maintenance') {
           const data = await apiFetch<any[]>('/operations/maintenance/personnel');
           if (!cancelled) setMaintenanceStaff(Array.isArray(data) ? data : []);
@@ -671,7 +678,7 @@ const SchoolOperations: React.FC<{ initialModuleId?: string }> = ({ initialModul
                 {field.name === 'assignedToUserId' && activeId === 'maintenance' ? <select value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs"><option value="">Non attribué</option>{maintenanceStaff.map(person => <option key={person.id} value={person.id}>{person.fullName} — {person.role}</option>)}</select> : field.name === 'itemId' && activeId === 'inventory' ? <select required value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs"><option value="">Choisir un article...</option>{rows.map(item => <option key={item.id} value={item.id}>{item.name} — {item.quantity} en stock</option>)}</select> :
                 field.name === 'bookId' && activeId === 'library' ? <select required value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs"><option value="">Choisir un livre...</option>{rows.map(book => <option key={book.id} value={book.id}>{book.title} — {book.author} ({book.availableCopies} disponible(s))</option>)}</select> :
                 field.name === 'borrowerUserId' && activeId === 'library' ? <select required value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs"><option value="">Choisir un emprunteur...</option>{libraryBorrowers.map(item => <option key={item.id} value={item.id}>{item.fullName} — {item.role}</option>)}</select> :
-                field.name === 'employeeId' && activeId === 'hr' ? <select required value={workflowForm[field.name] || ''} onChange={e => { const employee = rows.find(item => item.id === e.target.value); setWorkflowForm(v => ({ ...v, employeeId: e.target.value, ...(activeWorkflow.id === 'payroll' ? { baseSalary: employee?.baseSalary != null ? String(employee.baseSalary) : '' } : {}) })); }} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs"><option value="">Choisir un dossier actif...</option>{rows.filter(employee => employee.status === 'ACTIVE').map(employee => <option key={employee.id} value={employee.id}>{employee.employeeName} — {employee.matricule} — {employee.position}</option>)}</select> :
+                field.name === 'employeeId' && activeId === 'hr' ? <select required value={workflowForm[field.name] || ''} onChange={e => { const employee = (activeWorkflow.id === 'payroll' ? payrollEmployees : rows).find(item => item.id === e.target.value); setWorkflowForm(v => ({ ...v, employeeId: e.target.value, ...(activeWorkflow.id === 'payroll' ? { baseSalary: employee?.baseSalary != null ? String(employee.baseSalary) : '' } : {}) })); }} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs"><option value="">Choisir un dossier actif...</option>{(activeWorkflow.id === 'payroll' ? payrollEmployees : rows.filter(employee => employee.status === 'ACTIVE')).map(employee => <option key={employee.id} value={employee.id}>{employee.employeeName} — {employee.matricule} — {employee.position}</option>)}</select> :
                 field.name === 'studentId' && activeId === 'transport' ? <select required value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs"><option value="">Choisir un élève...</option>{transportStudents.map(student => <option key={student.id} value={student.id}>{student.lastName} {student.firstName} — {student.matricule}</option>)}</select> :
                 field.name === 'studentId' && activeId === 'canteen' ? <select required value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs"><option value="">Choisir un élève...</option>{canteenStudents.map(student => <option key={student.id} value={student.id}>{student.lastName} {student.firstName} — {student.matricule}</option>)}</select> :
                 field.name === 'routeId' && activeId === 'transport' ? <select required value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs"><option value="">Choisir un itinéraire...</option>{transportRoutes.map(route => <option key={route.id} value={route.id}>{route.name} — {route.scheduleTime}</option>)}</select> :
