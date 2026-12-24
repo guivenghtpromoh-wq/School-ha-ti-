@@ -4282,11 +4282,13 @@ sql`EXISTS (
             AND ta.teacher_id = ${teacher.id}
             AND ta.class_id = ${timetables.classId}
             AND ta.subject_id = ${timetables.subjectId}
-            AND ta.created_at = (
-              SELECT MAX(ta_latest.created_at) FROM teacher_assignments ta_latest
+            AND ta.id = (
+              SELECT ta_latest.id FROM teacher_assignments ta_latest
               WHERE ta_latest.organization_id = ta.organization_id
                 AND ta_latest.class_id = ta.class_id
                 AND ta_latest.subject_id = ta.subject_id
+              ORDER BY ta_latest.created_at DESC, ta_latest.id DESC
+              LIMIT 1
             )
             AND EXISTS (
               SELECT 1 FROM class_subjects cs
@@ -4653,11 +4655,13 @@ sql`EXISTS (
             AND ta.teacher_id = ${teacher.id}
             AND ta.class_id = ${assessments.classId}
             AND ta.subject_id = ${assessments.subjectId}
-            AND ta.created_at = (
-              SELECT MAX(ta_latest.created_at) FROM teacher_assignments ta_latest
+            AND ta.id = (
+              SELECT ta_latest.id FROM teacher_assignments ta_latest
               WHERE ta_latest.organization_id = ta.organization_id
                 AND ta_latest.class_id = ta.class_id
                 AND ta_latest.subject_id = ta.subject_id
+              ORDER BY ta_latest.created_at DESC, ta_latest.id DESC
+              LIMIT 1
             )
             AND EXISTS (
               SELECT 1 FROM class_subjects cs
@@ -9557,11 +9561,13 @@ apiRouter.get('/courses', requireAuth, requireDirectionPersonnelPermission('acad
             AND ta.teacher_id = ${courses.teacherId}
             AND ta.class_id = ${courses.classId}
             AND ta.subject_id = ${courses.subjectId}
-            AND ta.created_at = (
-              SELECT MAX(ta_latest.created_at) FROM teacher_assignments ta_latest
+            AND ta.id = (
+              SELECT ta_latest.id FROM teacher_assignments ta_latest
               WHERE ta_latest.organization_id = ta.organization_id
                 AND ta_latest.class_id = ta.class_id
                 AND ta_latest.subject_id = ta.subject_id
+              ORDER BY ta_latest.created_at DESC, ta_latest.id DESC
+              LIMIT 1
             )
             AND EXISTS (
               SELECT 1 FROM class_subjects cs
@@ -10046,11 +10052,13 @@ const handleGetAssignments = async (req: AuthenticatedRequest, res: Response) =>
             AND ta.teacher_id = ${assignments.teacherId}
             AND ta.class_id = ${assignments.classId}
             AND ta.subject_id = ${assignments.subjectId}
-            AND ta.created_at = (
-              SELECT MAX(ta_latest.created_at) FROM teacher_assignments ta_latest
+            AND ta.id = (
+              SELECT ta_latest.id FROM teacher_assignments ta_latest
               WHERE ta_latest.organization_id = ta.organization_id
                 AND ta_latest.class_id = ta.class_id
                 AND ta_latest.subject_id = ta.subject_id
+              ORDER BY ta_latest.created_at DESC, ta_latest.id DESC
+              LIMIT 1
             )
             AND EXISTS (
               SELECT 1 FROM class_subjects cs
@@ -10281,11 +10289,13 @@ apiRouter.get('/dashboard/stats', requireAuth, async (req: AuthenticatedRequest,
             AND ta.teacher_id = ${teacherId}
             AND ta.class_id = ${courses.classId}
             AND ta.subject_id = ${courses.subjectId}
-            AND ta.created_at = (
-              SELECT MAX(ta_latest.created_at) FROM teacher_assignments ta_latest
+            AND ta.id = (
+              SELECT ta_latest.id FROM teacher_assignments ta_latest
               WHERE ta_latest.organization_id = ta.organization_id
                 AND ta_latest.class_id = ta.class_id
                 AND ta_latest.subject_id = ta.subject_id
+              ORDER BY ta_latest.created_at DESC, ta_latest.id DESC
+              LIMIT 1
             )
             AND EXISTS (
               SELECT 1 FROM class_subjects cs
@@ -10303,11 +10313,13 @@ apiRouter.get('/dashboard/stats', requireAuth, async (req: AuthenticatedRequest,
             AND ta.teacher_id = ${teacherId}
             AND ta.class_id = ${assignments.classId}
             AND ta.subject_id = ${assignments.subjectId}
-            AND ta.created_at = (
-              SELECT MAX(ta_latest.created_at) FROM teacher_assignments ta_latest
+            AND ta.id = (
+              SELECT ta_latest.id FROM teacher_assignments ta_latest
               WHERE ta_latest.organization_id = ta.organization_id
                 AND ta_latest.class_id = ta.class_id
                 AND ta_latest.subject_id = ta.subject_id
+              ORDER BY ta_latest.created_at DESC, ta_latest.id DESC
+              LIMIT 1
             )
             AND EXISTS (
               SELECT 1 FROM class_subjects cs
