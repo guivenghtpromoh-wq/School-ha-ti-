@@ -10249,11 +10249,8 @@ apiRouter.get('/dashboard/stats', requireAuth, async (req: AuthenticatedRequest,
         .where(and(eq(teachers.organizationId, orgId), eq(teachers.userId, actor.id))).limit(1);
       const teacherId = teacherRows[0]?.id;
       if (teacherId) {
-        const [classesRows, coursesRows, assignmentsRows, sessionsRows] = await Promise.all([
-          db.select({ count: sql<number>`count(DISTINCT ${teacherAssignments.classId})` })
-            .from(teacherAssignments)
-            .innerJoin(classes, and(eq(classes.id, teacherAssignments.classId), eq(classes.organizationId, orgId)))
-            .where(and(eq(teacherAssignments.organizationId, orgId), eq(teacherAssignments.teacherId, teacherId))),
+        const assignedClassIds = await getTeacherAssignedClassIds(actor.id, orgId);
+        const [coursesRows, assignmentsRows, sessionsRows] = await Promise.all([
           db.select({ count: count() }).from(courses).where(and(
             eq(courses.organizationId, orgId), eq(courses.teacherId, teacherId),
             sql`EXISTS (
@@ -10312,7 +10309,7 @@ apiRouter.get('/dashboard/stats', requireAuth, async (req: AuthenticatedRequest,
           )),
         ]);
         Object.assign(result, {
-          teacherClassesCount: Number(classesRows[0]?.count || 0),
+          teacherClassesCount: assignedClassIds.length,
           teacherCoursesCount: Number(coursesRows[0]?.count || 0),
           teacherAssignmentsCount: Number(assignmentsRows[0]?.count || 0),
           teacherAttendanceSessionsCount: Number(sessionsRows[0]?.count || 0),
