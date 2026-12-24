@@ -63,7 +63,7 @@ const labels: Record<string, string> = {
   plateNumber: 'Plaque', model: 'Modèle', driverName: 'Chauffeur', capacity: 'Places', occupiedBeds: 'Lits occupés', availableBeds: 'Lits disponibles', roomCode: 'Chambre', bedLabel: 'Lit', startDate: 'Date d’entrée', studentFirstName: 'Prénom élève', studentLastName: 'Nom élève', studentMatricule: 'Matricule élève', routeName: 'Itinéraire',
   weekDate: 'Semaine', dayOfWeek: 'Jour', mealDescription: 'Menu', allergens: 'Allergènes',
   code: 'Code', name: 'Nom', quantity: 'Quantité', unit: 'Unité', minThreshold: 'Seuil minimum', unitValue: 'Valeur unitaire', lowStock: 'Alerte de stock', asset: 'Équipement', priority: 'Priorité',
-  matricule: 'Matricule', department: 'Service', position: 'Fonction', studentId: 'ID élève',
+  matricule: 'Matricule', department: 'Service', position: 'Fonction', studentId: 'Élève',
   bloodGroup: 'Groupe sanguin', allergies: 'Allergies', hasAllergies: 'Allergies déclarées', studentName: 'Élève', reviewedAt: 'Dernière vérification', incidentDate: 'Date', incidentType: 'Catégorie', severity: 'Gravité', assignedToUserId: 'Responsable du suivi',
   type: 'Type', isRead: 'Lu', createdAt: 'Créé le', updatedAt: 'Mis à jour',
   bookId: 'Livre', borrowerUserId: 'Compte emprunteur', borrowDate: 'Date d’emprunt', dueDate: 'Retour prévu',
@@ -145,7 +145,7 @@ const workflows: Record<string, WorkflowConfig[]> = {
     ] },
   ],
   canteen: [{ id: 'subscriptions', title: 'Abonnements cantine', endpoint: '/operations/canteen/subscriptions', summary: ['studentId', 'planType', 'validUntil', 'status'], fields: [
-    { name: 'studentId', label: 'Identifiant de l’élève' }, { name: 'planType', label: 'Formule', type: 'select', options: [{ value: 'DAILY', label: 'Journalière' }, { value: 'MONTHLY', label: 'Mensuelle' }, { value: 'ANNUAL', label: 'Annuelle' }] }, { name: 'validUntil', label: 'Valable jusqu’au', type: 'date' },
+    { name: 'studentId', label: 'Élève concerné' }, { name: 'planType', label: 'Formule', type: 'select', options: [{ value: 'DAILY', label: 'Journalière' }, { value: 'MONTHLY', label: 'Mensuelle' }, { value: 'ANNUAL', label: 'Annuelle' }] }, { name: 'validUntil', label: 'Valable jusqu’au', type: 'date' },
   ] }],
   inventory: [{ id: 'transactions', title: 'Mouvements de stock', endpoint: '/operations/inventory/transactions', summary: ['itemName', 'transactionType', 'quantity', 'date', 'reference', 'notes'], fields: [
     { name: 'itemId', label: 'Article' }, { name: 'transactionType', label: 'Type de mouvement', type: 'select', options: [{ value: 'ENTRY', label: 'Entrée' }, { value: 'EXIT', label: 'Sortie' }, { value: 'ADJUSTMENT', label: 'Ajustement du stock' }] }, { name: 'quantity', label: 'Quantité', type: 'number' }, { name: 'date', label: 'Date', type: 'date', required: false }, { name: 'reference', label: 'Référence', required: false }, { name: 'notes', label: 'Notes', type: 'textarea', required: false },
@@ -155,10 +155,10 @@ const workflows: Record<string, WorkflowConfig[]> = {
       { name: 'employeeId', label: 'Employé concerné' }, { name: 'contractType', label: 'Type de contrat', type: 'select', options: [{ value: 'CDI', label: 'CDI' }, { value: 'CDD', label: 'CDD' }, { value: 'VACATION', label: 'Vacation' }] }, { name: 'startDate', label: 'Date de début', type: 'date' }, { name: 'endDate', label: 'Date de fin', type: 'date', required: false }, { name: 'terms', label: 'Conditions', type: 'textarea', required: false },
     ] },
     { id: 'leaves', title: 'Congés', endpoint: '/operations/hr/leaves', summary: ['employeeName', 'employeeMatricule', 'leaveType', 'startDate', 'endDate', 'status'], fields: [
-      { name: 'employeeId', label: 'Identifiant du dossier employé' }, { name: 'leaveType', label: 'Type de congé', type: 'select', options: [{ value: 'ANNUAL', label: 'Annuel' }, { value: 'SICK', label: 'Maladie' }, { value: 'MATERNITY', label: 'Maternité' }, { value: 'SPECIAL', label: 'Spécial' }] }, { name: 'startDate', label: 'Début', type: 'date' }, { name: 'endDate', label: 'Fin', type: 'date' }, { name: 'reason', label: 'Motif', type: 'textarea' },
+      { name: 'employeeId', label: 'Employé concerné' }, { name: 'leaveType', label: 'Type de congé', type: 'select', options: [{ value: 'ANNUAL', label: 'Annuel' }, { value: 'SICK', label: 'Maladie' }, { value: 'MATERNITY', label: 'Maternité' }, { value: 'SPECIAL', label: 'Spécial' }] }, { name: 'startDate', label: 'Début', type: 'date' }, { name: 'endDate', label: 'Fin', type: 'date' }, { name: 'reason', label: 'Motif', type: 'textarea' },
     ] },
     { id: 'payroll', title: 'Paie', endpoint: '/operations/hr/payroll', summary: ['employeeName', 'employeeMatricule', 'period', 'baseSalary', 'allowances', 'deductions', 'netSalary', 'status', 'paymentDate'], fields: [
-      { name: 'employeeId', label: 'Identifiant du dossier employé' }, { name: 'period', label: 'Période (AAAA-MM)' }, { name: 'baseSalary', label: 'Salaire de base', type: 'number', required: false }, { name: 'allowances', label: 'Indemnités', type: 'number', required: false }, { name: 'deductions', label: 'Déductions', type: 'number', required: false },
+      { name: 'employeeId', label: 'Employé concerné' }, { name: 'period', label: 'Période (AAAA-MM)' }, { name: 'baseSalary', label: 'Salaire de base', type: 'number', required: false }, { name: 'allowances', label: 'Indemnités', type: 'number', required: false }, { name: 'deductions', label: 'Déductions', type: 'number', required: false },
     ] },
   ],
 };
