@@ -620,7 +620,7 @@ export const CashFinance: React.FC = () => {
           <div><h3 className="text-sm font-bold text-[#14231D]">Remboursements en espèces</h3><p className="mt-1 text-[11px] text-[#69736D]">Un remboursement conserve le paiement initial, restaure le solde de la facture et génère une écriture comptable inverse. Une session de caisse ouverte est obligatoire.</p></div>
           <form onSubmit={handleRefund} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="space-y-1 text-xs font-semibold text-[#46534B] sm:col-span-2">Paiement d’origine
-              <select required value={selectedRefundPaymentId} onChange={(event) => { setSelectedRefundPaymentId(event.target.value); setRefundAmount(''); }} className="min-h-11 w-full rounded-lg border border-[#D8E1DA] bg-white px-3 text-sm">
+              <select required value={selectedRefundPaymentId} onChange={(event) => { setSelectedRefundPaymentId(event.target.value); setRefundAmount(''); setSelectedRefundCashSessionId(''); }} className="min-h-11 w-full rounded-lg border border-[#D8E1DA] bg-white px-3 text-sm">
                 <option value="">Choisir un paiement...</option>
                 {paymentRows.map((payment) => {
                   const refunded = refundRows.filter((refund) => refund.paymentId === payment.id).reduce((sum, refund) => sum + Number(refund.amount || 0), 0);
