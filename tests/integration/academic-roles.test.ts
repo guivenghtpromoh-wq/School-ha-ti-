@@ -612,6 +612,44 @@ describe('Academic role access with isolated school records', () => {
     expect(new Set(parentCards.body.map((card: any) => card.studentId))).toEqual(new Set([ids.studentA, ids.studentB]));
   });
 
+  it('withdrawn students and parents cannot read published report cards', async () => {
+    const directionCards = await request(app)
+      .get(`/api/report-cards?classId=${ids.class}&termId=${ids.term}`)
+      .set('Authorization', `Bearer ${directionToken}`);
+    expect(directionCards.status).toBe(200);
+    const studentACard = directionCards.body.find((card: any) => card.studentId === ids.studentA);
+    expect(studentACard).toBeTruthy();
+
+    try {
+      await db.update(students).set({ status: 'WITHDRAWN' }).where(eq(students.id, ids.studentA));
+
+      const studentCards = await request(app)
+        .get(`/api/report-cards?termId=${ids.term}`)
+        .set('Authorization', `Bearer ${studentToken}`);
+      expect(studentCards.status).toBe(200);
+      expect(studentCards.body).toHaveLength(0);
+
+      const parentCards = await request(app)
+        .get(`/api/report-cards?termId=${ids.term}`)
+        .set('Authorization', `Bearer ${parentToken}`);
+      expect(parentCards.status).toBe(200);
+      expect(parentCards.body).toHaveLength(1);
+      expect(parentCards.body[0].studentId).toBe(ids.studentB);
+
+      const studentDetails = await request(app)
+        .get(`/api/report-cards/${studentACard.id}/details`)
+        .set('Authorization', `Bearer ${studentToken}`);
+      expect(studentDetails.status).toBe(403);
+
+      const parentDetails = await request(app)
+        .get(`/api/report-cards/${studentACard.id}/details`)
+        .set('Authorization', `Bearer ${parentToken}`);
+      expect(parentDetails.status).toBe(403);
+    } finally {
+      await db.update(students).set({ status: 'ENROLLED' }).where(eq(students.id, ids.studentA));
+    }
+  });
+
   it('direction can read historical attendance after the class assignment is no longer active, while the former teacher cannot', async () => {
     await seedDirectionPersonnelPermissions(ids.org, ids.direction, ['academic.attendance.read']);
 
