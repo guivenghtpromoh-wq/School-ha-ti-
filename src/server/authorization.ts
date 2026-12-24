@@ -11,12 +11,13 @@ import {
   invoices,
   classes,
   subjects,
+  classSubjects,
   documents,
   users,
   organizations,
   messages,
 } from '../db/schema.ts';
-import { eq, and, inArray, isNull } from 'drizzle-orm';
+import { eq, and, inArray, isNull, desc } from 'drizzle-orm';
 import type { User } from '../types/index.ts';
 
 export async function getTeacherForUser(userId: string, orgId: string) {
@@ -164,21 +165,26 @@ export async function requireTeacherSubjectAccess(user: User, classId: string, s
   if (!teacher) return false;
 
   const assignment = await db
-    .select({ id: teacherAssignments.id })
+    .select({ teacherId: teacherAssignments.teacherId })
     .from(teacherAssignments)
     .innerJoin(classes, and(eq(classes.id, teacherAssignments.classId), eq(classes.organizationId, orgId)))
     .innerJoin(subjects, and(eq(subjects.id, teacherAssignments.subjectId), eq(subjects.organizationId, orgId)))
+    .innerJoin(classSubjects, and(
+      eq(classSubjects.organizationId, teacherAssignments.organizationId),
+      eq(classSubjects.classId, teacherAssignments.classId),
+      eq(classSubjects.subjectId, teacherAssignments.subjectId),
+    ))
     .where(and(
       eq(teacherAssignments.organizationId, orgId),
       eq(classes.organizationId, orgId),
       eq(subjects.organizationId, orgId),
-      eq(teacherAssignments.teacherId, teacher.id),
       eq(teacherAssignments.classId, classId),
       eq(teacherAssignments.subjectId, subjectId)
     ))
+    .orderBy(desc(teacherAssignments.createdAt))
     .limit(1);
 
-  return assignment.length > 0;
+  return assignment[0]?.teacherId === teacher.id;
 }
 
 /**
@@ -359,16 +365,36 @@ export async function getTeacherAssignedClassIds(userId: string, orgId: string):
   if (!teacher) return [];
 
   const assignments = await db
-    .select({ classId: teacherAssignments.classId })
+    .select({
+      classId: teacherAssignments.classId,
+      subjectId: teacherAssignments.subjectId,
+      teacherId: teacherAssignments.teacherId,
+      createdAt: teacherAssignments.createdAt,
+    })
     .from(teacherAssignments)
     .innerJoin(classes, and(eq(classes.id, teacherAssignments.classId), eq(classes.organizationId, orgId)))
+    .innerJoin(subjects, and(eq(subjects.id, teacherAssignments.subjectId), eq(subjects.organizationId, orgId)))
+    .innerJoin(classSubjects, and(
+      eq(classSubjects.organizationId, teacherAssignments.organizationId),
+      eq(classSubjects.classId, teacherAssignments.classId),
+      eq(classSubjects.subjectId, teacherAssignments.subjectId),
+    ))
     .where(and(
       eq(teacherAssignments.organizationId, orgId),
       eq(classes.organizationId, orgId),
-      eq(teacherAssignments.teacherId, teacher.id)
-    ));
+    ))
+    .orderBy(desc(teacherAssignments.createdAt));
 
-  return Array.from(new Set(assignments.map((a: { classId: string }) => a.classId)));
+  const latestByClassSubject = new Map<string, typeof assignments[number]>();
+  for (const assignment of assignments) {
+    const key = `${assignment.classId}:${assignment.subjectId}`;
+    if (!latestByClassSubject.has(key)) latestByClassSubject.set(key, assignment);
+  }
+  return Array.from(new Set(
+    [...latestByClassSubject.values()]
+      .filter(assignment => assignment.teacherId === teacher.id)
+      .map(assignment => assignment.classId)
+  ));
 }
 
 /**
