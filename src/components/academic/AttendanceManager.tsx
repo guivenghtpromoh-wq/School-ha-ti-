@@ -35,7 +35,9 @@ export const AttendanceManager: React.FC = () => {
     apiFetch<{ permissions: string[] }>('/auth/permissions')
       .then(data => { if (!cancelled) setPermissions(Array.isArray(data.permissions) ? data.permissions : []); })
       .catch(() => { if (!cancelled) setPermissions([]); });
-    return () => { cancelled = true; };
+    const attendanceCompletion = students.length ? Math.round(((students.length - attendanceCounts.unrecorded) / students.length) * 100) : 0;
+
+  return () => { cancelled = true; };
   }, [user?.role]);
 
   useEffect(() => {
@@ -202,7 +204,22 @@ export const AttendanceManager: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="attendance-workspace space-y-6">
+      <style>{`
+        @keyframes attendance-enter { from { opacity: 0; transform: translateY(12px) scale(.99); } to { opacity: 1; transform: translateY(0) scale(1); } }
+        @keyframes attendance-count { 0% { opacity: .35; transform: translateY(5px); } 100% { opacity: 1; transform: translateY(0); } }
+        @keyframes attendance-pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(39,183,101,0); } 50% { box-shadow: 0 0 0 5px rgba(39,183,101,.12); } }
+        .attendance-workspace .attendance-reveal { animation: attendance-enter .48s cubic-bezier(.2,.75,.25,1) both; }
+        .attendance-workspace .attendance-stat { transition: transform .24s ease, border-color .24s ease, background .24s ease; }
+        .attendance-workspace .attendance-stat:hover { transform: translateY(-3px); border-color: rgba(39,183,101,.45); }
+        .attendance-workspace .attendance-number { animation: attendance-count .35s ease both; }
+        .attendance-workspace .attendance-student { animation: attendance-enter .42s cubic-bezier(.2,.75,.25,1) both; }
+        .attendance-workspace .attendance-action { transition: transform .18s ease, box-shadow .18s ease, background .18s ease; }
+        .attendance-workspace .attendance-action:active { transform: scale(.96); }
+        .attendance-workspace .attendance-action[aria-pressed="true"] { animation: attendance-pulse .55s ease-out; }
+        .attendance-workspace .attendance-progress { transition: width .65s cubic-bezier(.2,.75,.25,1); }
+        @media (prefers-reduced-motion: reduce) { .attendance-workspace *, .attendance-workspace *::before, .attendance-workspace *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; } }
+      `}</style>
       {canReadAttendance && (
         <div className="max-w-md space-y-1">
           <label htmlFor="attendance-subject" className="text-xs font-semibold text-[#344054]">Matière / séance</label>
