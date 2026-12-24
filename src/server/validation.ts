@@ -108,7 +108,7 @@ export const attendanceSessionSchema = z.object({
 export const timetableCreateSchema = z.object({
   classId: z.string().min(1, 'Classe requise.'),
   subjectId: z.string().min(1, 'Matière requise.'),
-  teacherId: z.string().min(1, 'Enseignant requis.'),
+  teacherId: z.string().min(1, 'Enseignant requis.').optional(),
   dayOfWeek: z.union([z.number().int().min(1).max(7), z.string()]),
   startTime: z.string().regex(/^\d{2}:\d{2}$/, 'Format heure de début: HH:mm'),
   endTime: z.string().regex(/^\d{2}:\d{2}$/, 'Format heure de fin: HH:mm'),
