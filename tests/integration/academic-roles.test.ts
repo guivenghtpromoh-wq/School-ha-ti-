@@ -5,6 +5,7 @@ import { createExpressApp } from '../../server.ts';
 import { db, initDatabase } from '../../src/db/index.ts';
 import {
   academicYears,
+  assignments,
   assessments,
   attendanceRecords,
   attendanceSessions,
@@ -274,6 +275,47 @@ describe('Academic role access with isolated school records', () => {
       expect(noEnrolledChildrenResults.body).toHaveLength(0);
     } finally {
       await db.update(students).set({ status: 'ENROLLED' }).where(inArray(students.id, [ids.studentA, ids.studentB]));
+    }
+  });
+
+  it('withdrawn students and parents cannot see published homework', async () => {
+    const homeworkId = 'academic_roles_published_homework';
+    await db.insert(assignments).values({
+      id: homeworkId,
+      organizationId: ids.org,
+      classId: ids.class,
+      subjectId: ids.subject,
+      teacherId: ids.teacher,
+      title: 'Devoir de vérification',
+      description: 'Travail destiné aux élèves actuellement inscrits.',
+      dueDate: '2026-12-30',
+      status: 'PUBLISHED',
+    }).onConflictDoNothing();
+
+    try {
+      await db.update(students).set({ status: 'WITHDRAWN' }).where(eq(students.id, ids.studentA));
+
+      const withdrawnStudentHomework = await request(app)
+        .get('/api/assignments')
+        .set('Authorization', `Bearer ${studentToken}`);
+      expect(withdrawnStudentHomework.status).toBe(200);
+      expect(withdrawnStudentHomework.body).toHaveLength(0);
+
+      const parentHomeworkWithOneEnrolledChild = await request(app)
+        .get('/api/assignments')
+        .set('Authorization', `Bearer ${parentToken}`);
+      expect(parentHomeworkWithOneEnrolledChild.status).toBe(200);
+      expect(parentHomeworkWithOneEnrolledChild.body.map((item: any) => item.id)).toContain(homeworkId);
+
+      await db.update(students).set({ status: 'WITHDRAWN' }).where(eq(students.id, ids.studentB));
+      const parentHomeworkWithoutEnrolledChildren = await request(app)
+        .get('/api/assignments')
+        .set('Authorization', `Bearer ${parentToken}`);
+      expect(parentHomeworkWithoutEnrolledChildren.status).toBe(200);
+      expect(parentHomeworkWithoutEnrolledChildren.body).toHaveLength(0);
+    } finally {
+      await db.update(students).set({ status: 'ENROLLED' }).where(inArray(students.id, [ids.studentA, ids.studentB]));
+      await db.delete(assignments).where(eq(assignments.id, homeworkId));
     }
   });
 
