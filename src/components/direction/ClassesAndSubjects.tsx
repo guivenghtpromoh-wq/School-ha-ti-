@@ -8,6 +8,7 @@ export const ClassesAndSubjects: React.FC = () => {
   const [classes, setClasses] = useState<any[]>([]);
   const [subjects, setSubjects] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   const [activeTab, setActiveTab] = useState<'CLASSES' | 'SUBJECTS'>('CLASSES');
   const [newClassModal, setNewClassModal] = useState(false);
@@ -23,8 +24,8 @@ export const ClassesAndSubjects: React.FC = () => {
     setLoading(true);
     try {
       const [cRes, sRes] = await Promise.all([
-        apiFetch<any[]>('/classes').catch(() => []),
-        apiFetch<any[]>('/subjects').catch(() => []),
+        apiFetch<any[]>('/classes'),
+        apiFetch<any[]>('/subjects'),
       ]);
       setClasses(cRes || []);
       setSubjects(sRes || []);
@@ -41,34 +42,42 @@ export const ClassesAndSubjects: React.FC = () => {
 
   const handleCreateClass = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving || !className.trim()) return;
+    setSaving(true);
     try {
       await apiFetch('/classes', {
         method: 'POST',
-        body: JSON.stringify({ name: className, level: classLevel }),
+        body: JSON.stringify({ name: className.trim(), level: classLevel }),
       });
-      showToast('Classe ajoutée !', 'success');
+      showToast('Classe ajoutée.', 'success');
       setNewClassModal(false);
       setClassName('');
-      loadData();
+      await loadData();
     } catch (err: any) {
-      showToast(err.message || 'Erreur lors de la création.', 'error');
+      showToast(err.message || 'Erreur lors de la création de la classe.', 'error');
+    } finally {
+      setSaving(false);
     }
   };
 
   const handleCreateSubject = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving || !subjectName.trim() || !subjectCode.trim()) return;
+    setSaving(true);
     try {
       await apiFetch('/subjects', {
         method: 'POST',
-        body: JSON.stringify({ name: subjectName, code: subjectCode.toUpperCase(), coefficient }),
+        body: JSON.stringify({ name: subjectName.trim(), code: subjectCode.trim().toUpperCase(), coefficient }),
       });
-      showToast('Matière ajoutée !', 'success');
+      showToast('Matière ajoutée.', 'success');
       setNewSubjectModal(false);
       setSubjectName('');
       setSubjectCode('');
-      loadData();
+      await loadData();
     } catch (err: any) {
-      showToast(err.message || 'Erreur lors de la création.', 'error');
+      showToast(err.message || 'Erreur lors de la création de la matière.', 'error');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -97,8 +106,8 @@ export const ClassesAndSubjects: React.FC = () => {
         subjects.length===0 ? <div className="rounded-xl border border-dashed border-[#C9D6CD] bg-white px-5 py-12 text-center"><BookOpen className="mx-auto h-9 w-9 text-[#9BAAA0]" /><h3 className="mt-3 text-sm font-bold text-[#14251C]">Aucune matière enregistrée</h3><p className="mt-1 text-xs text-[#69736D]">Ajoutez les matières et leurs coefficients pour préparer l’organisation pédagogique.</p><button onClick={()=>setNewSubjectModal(true)} className="mt-4 rounded-lg bg-[#0B3D2E] px-4 py-2.5 text-xs font-bold text-white">Ajouter la première matière</button></div> :
         <div className="overflow-hidden rounded-xl border border-[#E3EAE5] bg-white"><div className="hidden overflow-x-auto sm:block"><table className="w-full text-left text-sm"><thead className="bg-[#F4F7F4] text-[11px] uppercase tracking-wide text-[#69736D]"><tr><th className="px-4 py-3">Matière</th><th className="px-4 py-3">Code</th><th className="px-4 py-3">Coefficient</th></tr></thead><tbody className="divide-y divide-[#EDF1ED]">{subjects.map(s=><tr key={s.id} className="hover:bg-[#F8FAF8]"><td className="px-4 py-3 font-semibold text-[#14251C]">{s.name}</td><td className="px-4 py-3 font-mono text-xs font-semibold text-[#0B3D2E]">{s.code}</td><td className="px-4 py-3"><span className="rounded-md bg-[#EEF4F0] px-2.5 py-1 font-mono text-xs font-bold text-[#0B3D2E]">{s.coefficient||1}</span></td></tr>)}</tbody></table></div><div className="space-y-2 p-3 sm:hidden">{subjects.map(s=><article key={s.id} className="flex items-center justify-between gap-3 rounded-lg border border-[#E3EAE5] p-3"><div className="min-w-0"><h3 className="truncate text-sm font-bold text-[#14251C]">{s.name}</h3><p className="mt-1 font-mono text-[11px] text-[#69736D]">{s.code}</p></div><div className="shrink-0 text-right"><p className="text-[10px] uppercase text-[#87918A]">Coef.</p><p className="text-lg font-bold text-[#0B3D2E]">{s.coefficient||1}</p></div></article>)}</div></div>
       )}
-      {newClassModal && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4" role="dialog" aria-modal="true" aria-labelledby="create-class-title"><div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl sm:p-6"><div className="mb-5"><p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#0B3D2E]">Structure pédagogique</p><h3 id="create-class-title" className="mt-1 text-lg font-bold text-[#14251C]">Créer une classe</h3><p className="mt-1 text-xs text-[#69736D]">Renseignez le nom et le niveau de cette classe.</p></div><form onSubmit={handleCreateClass} className="space-y-4"><label className="block text-xs font-semibold text-[#46534B]">Nom de la classe *<input type="text" required maxLength={80} placeholder="Ex. : NS4, 9e AF…" value={className} onChange={e=>setClassName(e.target.value)} className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm outline-none focus:border-[#0B3D2E]" /></label><label className="block text-xs font-semibold text-[#46534B]">Niveau *<select value={classLevel} onChange={e=>setClassLevel(e.target.value)} className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D8E1DA] bg-white px-3 text-sm"><option value="Fondamentale">Fondamentale</option><option value="Secondaire">Secondaire</option><option value="Professionnel">Professionnel</option></select></label><div className="flex flex-col-reverse gap-2 border-t border-[#EDF1ED] pt-4 sm:flex-row sm:justify-end"><button type="button" onClick={()=>setNewClassModal(false)} className="min-h-11 rounded-lg border border-[#D8E1DA] px-4 text-sm font-semibold text-[#46534B]">Annuler</button><button type="submit" disabled={!className.trim()} className="min-h-11 rounded-lg bg-[#0B3D2E] px-4 text-sm font-bold text-white disabled:opacity-50">Créer la classe</button></div></form></div></div>}
-      {newSubjectModal && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4" role="dialog" aria-modal="true" aria-labelledby="create-subject-title"><div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl sm:p-6"><div className="mb-5"><p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#0B3D2E]">Structure pédagogique</p><h3 id="create-subject-title" className="mt-1 text-lg font-bold text-[#14251C]">Créer une matière</h3><p className="mt-1 text-xs text-[#69736D]">Définissez son intitulé, son code et son coefficient.</p></div><form onSubmit={handleCreateSubject} className="space-y-4"><label className="block text-xs font-semibold text-[#46534B]">Nom de la matière *<input type="text" required maxLength={100} placeholder="Ex. : Mathématiques" value={subjectName} onChange={e=>setSubjectName(e.target.value)} className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm outline-none focus:border-[#0B3D2E]" /></label><label className="block text-xs font-semibold text-[#46534B]">Code / sigle *<input type="text" required maxLength={12} placeholder="Ex. : MATH" value={subjectCode} onChange={e=>setSubjectCode(e.target.value.toUpperCase())} className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 font-mono text-sm uppercase outline-none focus:border-[#0B3D2E]" /></label><label className="block text-xs font-semibold text-[#46534B]">Coefficient *<input type="number" min={1} max={1000000} required value={coefficient} onChange={e=>setCoefficient(parseInt(e.target.value)||1)} className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm outline-none focus:border-[#0B3D2E]" /></label><div className="flex flex-col-reverse gap-2 border-t border-[#EDF1ED] pt-4 sm:flex-row sm:justify-end"><button type="button" onClick={()=>setNewSubjectModal(false)} className="min-h-11 rounded-lg border border-[#D8E1DA] px-4 text-sm font-semibold text-[#46534B]">Annuler</button><button type="submit" disabled={!subjectName.trim()||!subjectCode.trim()} className="min-h-11 rounded-lg bg-[#0B3D2E] px-4 text-sm font-bold text-white disabled:opacity-50">Créer la matière</button></div></form></div></div>}
+      {newClassModal && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4" role="dialog" aria-modal="true" aria-labelledby="create-class-title"><div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl sm:p-6"><div className="mb-5"><p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#0B3D2E]">Structure pédagogique</p><h3 id="create-class-title" className="mt-1 text-lg font-bold text-[#14251C]">Créer une classe</h3><p className="mt-1 text-xs text-[#69736D]">Renseignez le nom et le niveau de cette classe.</p></div><form onSubmit={handleCreateClass} className="space-y-4"><label className="block text-xs font-semibold text-[#46534B]">Nom de la classe *<input type="text" required maxLength={80} placeholder="Ex. : NS4, 9e AF…" value={className} onChange={e=>setClassName(e.target.value)} className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm outline-none focus:border-[#0B3D2E]" /></label><label className="block text-xs font-semibold text-[#46534B]">Niveau *<select value={classLevel} onChange={e=>setClassLevel(e.target.value)} className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D8E1DA] bg-white px-3 text-sm"><option value="Fondamentale">Fondamentale</option><option value="Secondaire">Secondaire</option><option value="Professionnel">Professionnel</option></select></label><div className="flex flex-col-reverse gap-2 border-t border-[#EDF1ED] pt-4 sm:flex-row sm:justify-end"><button type="button" onClick={()=>setNewClassModal(false)} className="min-h-11 rounded-lg border border-[#D8E1DA] px-4 text-sm font-semibold text-[#46534B]">Annuler</button><button type="submit" disabled={saving || !className.trim()} className="min-h-11 rounded-lg bg-[#0B3D2E] px-4 text-sm font-bold text-white disabled:opacity-50">{saving ? 'Création…' : 'Créer la classe'}</button></div></form></div></div>}
+      {newSubjectModal && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4" role="dialog" aria-modal="true" aria-labelledby="create-subject-title"><div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl sm:p-6"><div className="mb-5"><p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#0B3D2E]">Structure pédagogique</p><h3 id="create-subject-title" className="mt-1 text-lg font-bold text-[#14251C]">Créer une matière</h3><p className="mt-1 text-xs text-[#69736D]">Définissez son intitulé, son code et son coefficient.</p></div><form onSubmit={handleCreateSubject} className="space-y-4"><label className="block text-xs font-semibold text-[#46534B]">Nom de la matière *<input type="text" required maxLength={100} placeholder="Ex. : Mathématiques" value={subjectName} onChange={e=>setSubjectName(e.target.value)} className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm outline-none focus:border-[#0B3D2E]" /></label><label className="block text-xs font-semibold text-[#46534B]">Code / sigle *<input type="text" required maxLength={10} placeholder="Ex. : MATH" value={subjectCode} onChange={e=>setSubjectCode(e.target.value.toUpperCase())} className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 font-mono text-sm uppercase outline-none focus:border-[#0B3D2E]" /></label><label className="block text-xs font-semibold text-[#46534B]">Coefficient *<input type="number" min={1} max={1000000} required value={coefficient} onChange={e=>setCoefficient(parseInt(e.target.value)||1)} className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm outline-none focus:border-[#0B3D2E]" /></label><div className="flex flex-col-reverse gap-2 border-t border-[#EDF1ED] pt-4 sm:flex-row sm:justify-end"><button type="button" onClick={()=>setNewSubjectModal(false)} className="min-h-11 rounded-lg border border-[#D8E1DA] px-4 text-sm font-semibold text-[#46534B]">Annuler</button><button type="submit" disabled={saving || !subjectName.trim()||!subjectCode.trim()} className="min-h-11 rounded-lg bg-[#0B3D2E] px-4 text-sm font-bold text-white disabled:opacity-50">{saving ? 'Création…' : 'Créer la matière'}</button></div></form></div></div>}
     </section>
   );
 };
