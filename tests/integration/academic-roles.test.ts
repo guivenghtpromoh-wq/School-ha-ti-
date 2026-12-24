@@ -9,6 +9,7 @@ import {
   attendanceRecords,
   attendanceSessions,
   classes,
+  classSubjects,
   grades,
   reportCards,
   guardians,
@@ -107,6 +108,10 @@ describe('Academic role access with isolated school records', () => {
     }).onConflictDoNothing();
     await db.insert(subjects).values({
       id: ids.subject, organizationId: ids.org, name: 'Mathématiques ACR', code: 'MATH-ACR', coefficient: 2,
+    }).onConflictDoNothing();
+    await db.insert(classSubjects).values({
+      id: 'academic_roles_class_subject', organizationId: ids.org, classId: ids.class,
+      subjectId: ids.subject, maxScore: 20, coefficient: 2,
     }).onConflictDoNothing();
     await db.insert(teachers).values({
       id: ids.teacher, organizationId: ids.org, userId: ids.teacherUser, matricule: 'T-ACR-01', specialty: 'Mathématiques',

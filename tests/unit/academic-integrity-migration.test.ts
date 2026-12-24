@@ -15,7 +15,7 @@ describe('Academic database integrity constraints', () => {
         AND indexname IN (
           'grades_assessment_student_uq',
           'attendance_records_session_student_uq',
-          'attendance_sessions_org_class_date_subject_uq',
+          'attendance_sessions_org_class_date_subject_slot_uq',
           'report_cards_org_student_term_uq'
         )
     `);
@@ -24,7 +24,7 @@ describe('Academic database integrity constraints', () => {
     expect(names).toEqual(expect.arrayContaining([
       'grades_assessment_student_uq',
       'attendance_records_session_student_uq',
-      'attendance_sessions_org_class_date_subject_uq',
+      'attendance_sessions_org_class_date_subject_slot_uq',
       'report_cards_org_student_term_uq',
     ]));
   });

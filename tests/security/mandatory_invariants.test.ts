@@ -12,6 +12,7 @@ import {
   guardians,
   studentGuardians,
   classes,
+  classSubjects,
   subjects,
   academicYears,
   invoices,
@@ -1078,6 +1079,14 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
       { id: subjectAId, organizationId: schoolAId, name: 'Matière A', code: 'REL-A', coefficient: 1 },
       { id: subjectBId, organizationId: schoolBId, name: 'Matière B', code: 'REL-B', coefficient: 1 },
     ]);
+    await db.insert(classSubjects).values({
+      id: 'cs_rel_valid_' + crypto.randomUUID().slice(0, 8),
+      organizationId: schoolAId,
+      classId: attendanceClassAId,
+      subjectId: subjectAId,
+      maxScore: 100,
+      coefficient: 1,
+    });
     await db.insert(teachers).values({
       id: teacherAId, organizationId: schoolAId, userId: teacherUserA.id, matricule: 'REL-' + crypto.randomUUID().slice(0, 8), specialty: 'Test', hireDate: '',
     });
