@@ -15,6 +15,8 @@ export const AttendanceManager: React.FC = () => {
   const [classes, setClasses] = useState<any[]>([]);
   const [teachers, setTeachers] = useState<any[]>([]);
   const [selectedTeacherId, setSelectedTeacherId] = useState('');
+  const [eligibleOptions, setEligibleOptions] = useState<any[]>([]);
+  const [selectedSubjectId, setSelectedSubjectId] = useState('');
   const [selectedClassId, setSelectedClassId] = useState<string>('');
   const [students, setStudents] = useState<any[]>([]);
   const [attendanceDate, setAttendanceDate] = useState(getLocalDateString());
@@ -49,23 +51,30 @@ export const AttendanceManager: React.FC = () => {
 
   useEffect(() => {
     let active = true;
-    setTeachers([]);
+    setEligibleOptions([]);
+    setSelectedSubjectId('');
     setSelectedTeacherId('');
-    async function loadEligibleTeachers() {
-      if (user?.role !== 'DIRECTION' || !canTakeAttendance || !selectedClassId) return;
+    async function loadEligibleOptions() {
+      if (!canTakeAttendance || !selectedClassId) return;
       try {
-        const rows = await apiFetch<any[]>(`/attendance/eligible-teachers?classId=${encodeURIComponent(selectedClassId)}`);
+        const rows = await apiFetch<any[]>(`/attendance/eligible-options?classId=${encodeURIComponent(selectedClassId)}`);
         if (!active) return;
         const available = Array.isArray(rows) ? rows : [];
-        setTeachers(available);
-        setSelectedTeacherId(available[0]?.id || '');
+        setEligibleOptions(available);
+        setSelectedSubjectId(available[0]?.subjectId || '');
+        setSelectedTeacherId(available[0]?.teacherId || '');
       } catch (error: any) {
-        if (active) showToast(error.message || 'Impossible de charger les enseignants affectés à cette classe.', 'error');
+        if (active) showToast(error.message || 'Impossible de charger les matières affectées à cette classe.', 'error');
       }
     }
-    loadEligibleTeachers();
+    loadEligibleOptions();
     return () => { active = false; };
   }, [user?.role, canTakeAttendance, selectedClassId, showToast]);
+
+  useEffect(() => {
+    const option = eligibleOptions.find((item) => item.subjectId === selectedSubjectId);
+    setSelectedTeacherId(option?.teacherId || '');
+  }, [eligibleOptions, selectedSubjectId]);
 
   useEffect(() => {
     if (!canReadAttendance || !selectedClassId) return;
@@ -81,7 +90,7 @@ export const AttendanceManager: React.FC = () => {
           hasMore = Boolean(pageResult?.pagination?.hasMore);
           page += 1;
         }
-        const attRes = await apiFetch<any[]>(`/attendance/records?classId=${encodeURIComponent(selectedClassId)}&date=${encodeURIComponent(attendanceDate)}`);
+        const attRes = await apiFetch<any[]>(`/attendance/records?classId=${encodeURIComponent(selectedClassId)}&date=${encodeURIComponent(attendanceDate)}&subjectId=${encodeURIComponent(selectedSubjectId)}`);
         setStudents(stRes);
         const recMap: Record<string, string> = {};
         stRes.forEach((s) => {
@@ -98,7 +107,7 @@ export const AttendanceManager: React.FC = () => {
       }
     }
     loadStudentsAndAttendance();
-  }, [selectedClassId, attendanceDate, canReadAttendance]);
+  }, [selectedClassId, selectedSubjectId, attendanceDate, canReadAttendance]);
 
   const filteredStudents = useMemo(() => { const term=studentSearch.trim().toLocaleLowerCase('fr'); return students.filter((student) => !term || [student.name, student.firstName, student.lastName, student.matricule].some((value) => String(value || '').toLocaleLowerCase('fr').includes(term))); }, [students, studentSearch]);
   const attendanceCounts = useMemo(() => ({ present:students.filter(student=>(records[student.id]||'PRESENT')==='PRESENT').length, absent:students.filter(student=>records[student.id]==='ABSENT').length, late:students.filter(student=>records[student.id]==='LATE').length, excused:students.filter(student=>records[student.id]==='EXCUSED').length }), [students, records]);
@@ -125,7 +134,8 @@ export const AttendanceManager: React.FC = () => {
         method: 'POST',
         body: JSON.stringify({
           classId: selectedClassId,
-          teacherId: user?.role === 'DIRECTION' ? selectedTeacherId : undefined,
+          teacherId: selectedTeacherId || undefined,
+          subjectId: selectedSubjectId || undefined,
           date: attendanceDate,
           records: payload.map(({ studentId, status }) => ({ studentId, status })),
         }),
@@ -140,6 +150,15 @@ export const AttendanceManager: React.FC = () => {
 
   return (
     <div className="space-y-6">
+      {canTakeAttendance && (
+        <div className="max-w-md space-y-1">
+          <label htmlFor="attendance-subject" className="text-xs font-semibold text-[#344054]">Matière / séance</label>
+          <select id="attendance-subject" value={selectedSubjectId} onChange={(e) => setSelectedSubjectId(e.target.value)} className="w-full rounded-lg border border-[#D0D5DD] bg-white px-3 py-2 text-sm" required disabled={!eligibleOptions.length}>
+            {!eligibleOptions.length && <option value="">Aucune matière affectée</option>}
+            {eligibleOptions.map((option) => <option key={option.subjectId} value={option.subjectId}>{option.subjectName} — {option.teacherName}</option>)}
+          </select>
+        </div>
+      )}
       {user?.role === 'DIRECTION' && canTakeAttendance && (
         <div className="max-w-md space-y-1">
           <label htmlFor="attendance-teacher" className="text-xs font-semibold text-[#344054]">Enseignant responsable de l’appel</label>
@@ -153,7 +172,7 @@ export const AttendanceManager: React.FC = () => {
         <div><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/65">{canTakeAttendance ? 'Gestion scolaire' : 'Supervision scolaire'}</p><h2 className="mt-1 text-xl font-bold sm:text-2xl">{canTakeAttendance ? 'Appel et contrôle des présences' : 'Synthèse des présences'}</h2><p className="mt-2 text-sm leading-6 text-white/75">{canTakeAttendance ? 'Enregistrez le statut de chaque élève pour la classe et la date sélectionnées.' : 'Consultez les présences de la classe et de la date sélectionnées.'}</p></div>
         {canTakeAttendance && <button
           onClick={handleSave}
-          disabled={saving || students.length === 0 || (user?.role === 'DIRECTION' && !selectedTeacherId)}
+          disabled={saving || students.length === 0 || !selectedSubjectId || !selectedTeacherId}
           className="min-h-11 self-start rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-[#0B3D2E] transition hover:bg-[#F0F5F1] disabled:opacity-50"
         >
           {saving ? 'Enregistrement...' : 'Enregistrer la présence'}
