@@ -370,29 +370,41 @@ export const StudentsManager: React.FC = () => {
               <div><h3 id="student-modal-title" className="text-base font-bold">{editingId ? (ht ? 'Modifye dosye elèv la' : 'Modifier le dossier élève') : (ht ? 'Enskri yon elèv' : 'Inscrire un élève')}</h3><p className="mt-1 text-xs text-[#69736D]">{ht ? 'Pa gen okenn enfòmasyon lekòl oswa finans ki envante davans.' : 'Aucune donnée scolaire ou financière n’est préremplie artificiellement.'}</p></div>
               <button type="button" onClick={() => setModalOpen(false)} aria-label={ht ? 'Fèmen' : 'Fermer'} className="rounded-lg px-2 py-1 text-lg text-[#69736D] hover:bg-[#F7F8F7]">×</button>
             </div>
-            <form onSubmit={saveStudent} className="mt-4 space-y-3">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <label className="text-xs font-semibold">Prénom *
-                  <input required maxLength={100} value={form.firstName} onChange={(event) => setForm((current) => ({ ...current, firstName: event.target.value }))} className={inputClass} />
-                </label>
-                <label className="text-xs font-semibold">Nom *
-                  <input required maxLength={100} value={form.lastName} onChange={(event) => setForm((current) => ({ ...current, lastName: event.target.value }))} className={inputClass} />
-                </label>
-                <label className="text-xs font-semibold">Genre *
-                  <select value={form.gender} onChange={(event) => setForm((current) => ({ ...current, gender: event.target.value as 'F' | 'M' }))} className={inputClass}><option value="F">F</option><option value="M">M</option></select>
-                </label>
-                <label className="text-xs font-semibold">Date de naissance *
-                  <input required type="date" value={form.birthDate} onChange={(event) => setForm((current) => ({ ...current, birthDate: event.target.value }))} className={inputClass} />
-                </label>
-                {!editingId && <label className="text-xs font-semibold">Matricule (facultatif)
-                  <input maxLength={80} value={form.matricule} onChange={(event) => setForm((current) => ({ ...current, matricule: event.target.value }))} className={inputClass} />
-                </label>}
-                <label className="text-xs font-semibold">Classe
-                  <select value={form.classId} onChange={(event) => setForm((current) => ({ ...current, classId: event.target.value }))} className={inputClass}>
-                    <option value="">Sans affectation</option>
-                    {classes.map((schoolClass) => <option key={schoolClass.id} value={schoolClass.id}>{schoolClass.name}{schoolClass.level ? ` — ${schoolClass.level}` : ''}</option>)}
-                  </select>
-                </label>
+            <form onSubmit={saveStudent} className="mt-5 space-y-5">
+              <fieldset className="space-y-3">
+                <legend className="text-xs font-bold uppercase tracking-[0.12em] text-[#315C43]">Identité et état civil</legend>
+                <div className="grid grid-cols-1 gap-3 rounded-xl border border-[#E3EAE5] bg-[#FAFBFA] p-3 sm:grid-cols-2">
+                  <label className="text-xs font-semibold">Prénom *
+                    <input required maxLength={100} autoComplete="given-name" value={form.firstName} onChange={(event) => setForm((current) => ({ ...current, firstName: event.target.value }))} className={inputClass} />
+                  </label>
+                  <label className="text-xs font-semibold">Nom *
+                    <input required maxLength={100} autoComplete="family-name" value={form.lastName} onChange={(event) => setForm((current) => ({ ...current, lastName: event.target.value }))} className={inputClass} />
+                  </label>
+                  <label className="text-xs font-semibold">Genre *
+                    <select value={form.gender} onChange={(event) => setForm((current) => ({ ...current, gender: event.target.value as 'F' | 'M' }))} className={inputClass}><option value="F">{ht ? 'Fi' : 'Féminin'}</option><option value="M">{ht ? 'Gason' : 'Masculin'}</option></select>
+                  </label>
+                  <label className="text-xs font-semibold">Date de naissance *
+                    <input required type="date" max={new Date().toISOString().slice(0, 10)} value={form.birthDate} onChange={(event) => setForm((current) => ({ ...current, birthDate: event.target.value }))} className={inputClass} />
+                  </label>
+                </div>
+              </fieldset>
+              <fieldset className="space-y-3">
+                <legend className="text-xs font-bold uppercase tracking-[0.12em] text-[#315C43]">Inscription scolaire</legend>
+                <div className="grid grid-cols-1 gap-3 rounded-xl border border-[#E3EAE5] bg-[#FAFBFA] p-3 sm:grid-cols-2">
+                  {!editingId && <label className="text-xs font-semibold">Matricule (facultatif)
+                    <input maxLength={80} autoComplete="off" value={form.matricule} onChange={(event) => setForm((current) => ({ ...current, matricule: event.target.value }))} placeholder="Attribué automatiquement si vide" className={inputClass} />
+                  </label>}
+                  <label className="text-xs font-semibold">Classe d’affectation
+                    <select value={form.classId} onChange={(event) => setForm((current) => ({ ...current, classId: event.target.value }))} className={inputClass}>
+                      <option value="">{ht ? 'Pa gen klas pou kounye a' : 'En attente d’affectation'}</option>
+                      {classes.map((schoolClass) => <option key={schoolClass.id} value={schoolClass.id}>{schoolClass.name}{schoolClass.level ? ` — ${schoolClass.level}` : ''}</option>)}
+                    </select>
+                  </label>
+                </div>
+              </fieldset>
+              <div className="flex items-start gap-3 rounded-xl border border-[#DCE8DF] bg-[#F3F8F4] p-3">
+                <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-[#315C43]">ID</span>
+                <div><p className="text-xs font-semibold text-[#26372E]">Photo de profil de l’élève</p><p className="mt-1 text-[11px] leading-5 text-[#69736D]">Après l’activation de son compte, l’élève pourra ajouter sa photo depuis ses paramètres. Elle apparaîtra automatiquement dans les listes, les présences, les notes et son dossier à la Direction.</p></div>
               </div>
               <div className="flex justify-end gap-2 border-t border-[#E8ECEA] pt-3">
                 <button type="button" onClick={() => setModalOpen(false)} className="rounded-lg border border-[#D8DED9] px-4 py-2 text-xs font-semibold">{ht ? 'Anile' : 'Annuler'}</button>
