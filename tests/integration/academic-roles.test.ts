@@ -252,6 +252,28 @@ describe('Academic role access with isolated school records', () => {
       .send({ status: 'PUBLISHED' });
     expect(published.status).toBe(200);
 
+    const studentSummary = await request(app)
+      .get(`/api/students/${ids.studentA}/academic-summary`)
+      .set('Authorization', `Bearer ${directionToken}`);
+    expect(studentSummary.status).toBe(200);
+    expect(studentSummary.body.student.matricule).toBeTruthy();
+    expect(studentSummary.body.average).toBe(87.5);
+    expect(studentSummary.body.publishedAssessments.length).toBeGreaterThan(0);
+
+    const profilePhoto = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/xioAAAAASUVORK5CYII=';
+    const profileUpdated = await request(app)
+      .patch('/api/auth/profile')
+      .set('Authorization', `Bearer ${studentToken}`)
+      .send({ fullName: 'Élève Test A', avatarData: profilePhoto });
+    expect(profileUpdated.status).toBe(200);
+    expect(profileUpdated.body.profile.avatarUrl).toBe('/api/auth/profile/avatar');
+
+    const visibleAvatar = await request(app)
+      .get(`/api/students/${ids.studentA}/avatar`)
+      .set('Authorization', `Bearer ${directionToken}`);
+    expect(visibleAvatar.status).toBe(200);
+    expect(visibleAvatar.headers['content-type']).toContain('image/png');
+
     const generated = await request(app)
       .post('/api/report-cards/generate')
       .set('Authorization', `Bearer ${directionToken}`)
