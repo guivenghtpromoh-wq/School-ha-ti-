@@ -31,6 +31,7 @@ export const TimetableManager: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [rosterSlot, setRosterSlot] = useState<any | null>(null);
   const [classStudents, setClassStudents] = useState<any[]>([]);
+  const [rosterSearch, setRosterSearch] = useState('');
   const [rosterLoading, setRosterLoading] = useState(false);
   const [studentSummary, setStudentSummary] = useState<any | null>(null);
   const [summaryLoading, setSummaryLoading] = useState(false);
@@ -95,10 +96,17 @@ export const TimetableManager: React.FC = () => {
     setRosterSlot(entry);
     setStudentSummary(null);
     setClassStudents([]);
+    setRosterSearch('');
     setRosterLoading(true);
     try {
-      const rows = await apiFetch<any[]>(`/students?classId=${encodeURIComponent(entry.classId)}`);
-      setClassStudents(Array.isArray(rows) ? rows : []);
+      const firstPage = await apiFetch<{ data: any[]; pagination: { totalPages: number } }>(`/students?classId=${encodeURIComponent(entry.classId)}&page=1&limit=100&paginated=true`);
+      const allRows = Array.isArray(firstPage.data) ? [...firstPage.data] : [];
+      const totalPages = Math.max(1, Number(firstPage.pagination?.totalPages) || 1);
+      for (let page = 2; page <= totalPages; page += 1) {
+        const nextPage = await apiFetch<{ data: any[] }>(`/students?classId=${encodeURIComponent(entry.classId)}&page=${page}&limit=100&paginated=true`);
+        if (Array.isArray(nextPage.data)) allRows.push(...nextPage.data);
+      }
+      setClassStudents(allRows);
     } catch (err: any) {
       showToast(err.message || 'Impossible de charger les élèves de cette classe.', 'error');
       setRosterSlot(null);
@@ -282,7 +290,10 @@ export const TimetableManager: React.FC = () => {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-3 sm:p-5" role="dialog" aria-modal="true" aria-labelledby="class-roster-title">
           <section className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-[#E3EAE5] bg-white p-4 shadow-xl sm:p-6">
             <header className="flex items-start justify-between gap-4"><div><p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#0B3D2E]">Emploi du temps · {rosterSlot.subjectName}</p><h2 id="class-roster-title" className="mt-1 text-xl font-bold text-[#14251C]">Élèves de {rosterSlot.className || 'la classe'}</h2><p className="mt-1 text-xs text-[#69736D]">Sélectionnez un élève pour consulter son dossier scolaire.</p></div><button type="button" onClick={() => { setRosterSlot(null); setStudentSummary(null); }} className="rounded-lg border border-[#D8DED9] px-3 py-2 text-sm">Fermer</button></header>
-            {rosterLoading ? <p className="py-12 text-center text-sm text-[#69736D]">Chargement des élèves…</p> : classStudents.length ? <div className="mt-4 divide-y divide-[#E8ECEA] rounded-xl border border-[#E3EAE5]">{classStudents.map(student => <div key={student.id} className="flex items-center gap-3 p-3"><div className="flex min-w-0 flex-1 items-center gap-3">{student.avatarUrl ? <img src={student.avatarUrl} alt="" className="h-11 w-11 rounded-full border border-[#E3EAE5] object-cover" /> : <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#EAF0EB] text-xs font-bold text-[#315C43]">{student.firstName?.[0]}{student.lastName?.[0]}</span>}<div className="min-w-0"><p className="truncate text-sm font-semibold text-[#14251C]">{student.firstName} {student.lastName}</p><p className="mt-1 text-[11px] text-[#69736D]">{student.matricule || 'Matricule non renseigné'} · Né(e) le {formatDateOnly(student.birthDate)}</p></div></div><button type="button" onClick={() => void openStudentSummary(student)} className="shrink-0 rounded-lg border border-[#0B3D2E] px-3 py-2 text-[11px] font-semibold text-[#0B3D2E]">Voir la fiche</button></div>)}</div> : <p className="mt-4 rounded-xl border border-dashed border-[#D8E2DC] p-8 text-center text-sm text-[#69736D]">Aucun élève n’est inscrit dans cette classe.</p>}
+            {rosterLoading ? <p className="py-12 text-center text-sm text-[#69736D]">Chargement de tous les élèves de la classe…</p> : classStudents.length ? <>
+              <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"><p className="text-xs font-semibold text-[#46534B]">{classStudents.length} élève(s) inscrit(s)</p><input type="search" value={rosterSearch} onChange={event => setRosterSearch(event.target.value)} placeholder="Rechercher par nom ou matricule…" className="min-h-10 w-full rounded-lg border border-[#D8E1DA] px-3 text-xs sm:max-w-xs" /></div>
+              <div className="mt-3 divide-y divide-[#E8ECEA] rounded-xl border border-[#E3EAE5]">{classStudents.filter(student => [student.firstName, student.lastName, student.matricule].some(value => String(value || '').toLocaleLowerCase('fr').includes(rosterSearch.trim().toLocaleLowerCase('fr')))).map(student => <div key={student.id} className="flex items-center gap-3 p-3"><div className="flex min-w-0 flex-1 items-center gap-3">{student.avatarUrl ? <img src={student.avatarUrl} alt="" className="h-11 w-11 rounded-full border border-[#E3EAE5] object-cover" loading="lazy" /> : <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#EAF0EB] text-xs font-bold text-[#315C43]">{student.firstName?.[0]}{student.lastName?.[0]}</span>}<div className="min-w-0"><p className="truncate text-sm font-semibold text-[#14251C]">{student.firstName} {student.lastName}</p><p className="mt-1 text-[11px] text-[#69736D]">{student.matricule || 'Matricule non renseigné'} · Né(e) le {formatDateOnly(student.birthDate)}</p><div className="mt-1 flex flex-wrap items-center gap-1.5"><span className="rounded-full bg-[#EEF2EF] px-2 py-0.5 text-[10px] font-semibold text-[#46534B]">{student.className || rosterSlot.className || 'Classe non affectée'}</span><span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${student.status === 'ENROLLED' ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-700'}`}>{student.status === 'ENROLLED' ? 'Inscrit' : student.status || 'Statut non renseigné'}</span></div></div></div><button type="button" onClick={() => void openStudentSummary(student)} className="shrink-0 rounded-lg border border-[#0B3D2E] px-3 py-2 text-[11px] font-semibold text-[#0B3D2E]">Dossier complet</button></div>)}</div>
+            </> : <p className="mt-4 rounded-xl border border-dashed border-[#D8E2DC] p-8 text-center text-sm text-[#69736D]">Aucun élève n’est inscrit dans cette classe.</p>}
           </section>
         </div>
       )}
