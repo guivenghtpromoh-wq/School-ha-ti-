@@ -10,7 +10,7 @@ type ModuleConfig = { id: string; title: string; description: string; endpoint: 
 
 const modules: ModuleConfig[] = [
   { id: 'admissions', title: 'Admissions', description: 'Demandes, suivi des dossiers et décisions d’inscription.', endpoint: '/operations/admissions', icon: ClipboardList, summary: ['candidateFirstName', 'candidateLastName', 'parentPhone', 'status'], fields: [
-    { name: 'candidateFirstName', label: 'Prénom du candidat' }, { name: 'candidateLastName', label: 'Nom du candidat' }, { name: 'birthDate', label: 'Date de naissance', type: 'date' }, { name: 'gender', label: 'Sexe', type: 'select', options: [{ value: 'M', label: 'Masculin' }, { value: 'F', label: 'Féminin' }, { value: 'OTHER', label: 'Autre' }] }, { name: 'targetClassId', label: 'ID de la classe souhaitée', required: false }, { name: 'parentName', label: 'Nom du parent' }, { name: 'parentEmail', label: 'Courriel du parent', type: 'email' }, { name: 'parentPhone', label: 'Téléphone du parent' }, { name: 'notes', label: 'Notes', type: 'textarea', required: false },
+    { name: 'candidateFirstName', label: 'Prénom du candidat' }, { name: 'candidateLastName', label: 'Nom du candidat' }, { name: 'birthDate', label: 'Date de naissance', type: 'date' }, { name: 'gender', label: 'Sexe', type: 'select', options: [{ value: 'M', label: 'Masculin' }, { value: 'F', label: 'Féminin' }, { value: 'OTHER', label: 'Autre' }] }, { name: 'targetClassId', label: 'Classe souhaitée', required: false }, { name: 'parentName', label: 'Nom du parent' }, { name: 'parentEmail', label: 'Courriel du parent', type: 'email' }, { name: 'parentPhone', label: 'Téléphone du parent' }, { name: 'notes', label: 'Notes', type: 'textarea', required: false },
   ] },
   { id: 'library', title: 'Bibliothèque', description: 'Catalogue des livres et gestion des exemplaires.', endpoint: '/operations/library/books', icon: BookOpen, summary: ['title', 'author', 'category', 'availableCopies'], fields: [
     { name: 'title', label: 'Titre du livre' }, { name: 'author', label: 'Auteur' }, { name: 'category', label: 'Catégorie' }, { name: 'totalCopies', label: 'Nombre d’exemplaires', type: 'number' }, { name: 'isbn', label: 'ISBN', required: false }, { name: 'location', label: 'Emplacement', required: false },
@@ -22,7 +22,7 @@ const modules: ModuleConfig[] = [
     { name: 'code', label: 'Code de chambre' }, { name: 'name', label: 'Nom de la chambre' }, { name: 'building', label: 'Bâtiment', required: false }, { name: 'floor', label: 'Étage', required: false }, { name: 'capacity', label: 'Nombre de lits', type: 'number' }, { name: 'genderPolicy', label: 'Politique d’occupation', type: 'select', options: [{ value: 'MIXED', label: 'Mixte' }, { value: 'BOYS', label: 'Garçons' }, { value: 'GIRLS', label: 'Filles' }] }, { name: 'notes', label: 'Notes', type: 'textarea', required: false },
   ] },
   { id: 'boardingAssignments', title: 'Internat — Affectations', description: 'Attribuer un élève à une chambre et suivre les entrées et sorties.', endpoint: '/operations/boarding/assignments', icon: BedDouble, summary: ['studentFirstName', 'studentLastName', 'studentMatricule', 'roomCode', 'bedLabel', 'startDate', 'status'], fields: [
-    { name: 'studentId', label: 'Identifiant de l’élève' }, { name: 'roomId', label: 'Identifiant de la chambre' }, { name: 'bedLabel', label: 'Numéro du lit', required: false }, { name: 'startDate', label: 'Date d’entrée', type: 'date' }, { name: 'notes', label: 'Notes', type: 'textarea', required: false },
+    { name: 'studentId', label: 'Élève à héberger' }, { name: 'roomId', label: 'Chambre disponible' }, { name: 'bedLabel', label: 'Numéro du lit', required: false }, { name: 'startDate', label: 'Date d’entrée', type: 'date' }, { name: 'notes', label: 'Notes', type: 'textarea', required: false },
   ] },
   { id: 'canteen', title: 'Cantine', description: 'Menus hebdomadaires et informations sur les allergènes.', endpoint: '/operations/canteen/menus', icon: Utensils, summary: ['weekDate', 'dayOfWeek', 'mealDescription', 'allergens'], fields: [
     { name: 'weekDate', label: 'Début de semaine', type: 'date' }, { name: 'dayOfWeek', label: 'Jour', type: 'select', options: [{ value: '1', label: 'Lundi' }, { value: '2', label: 'Mardi' }, { value: '3', label: 'Mercredi' }, { value: '4', label: 'Jeudi' }, { value: '5', label: 'Vendredi' }] }, { name: 'mealDescription', label: 'Menu du jour', type: 'textarea' }, { name: 'allergens', label: 'Allergènes', required: false },
@@ -34,7 +34,7 @@ const modules: ModuleConfig[] = [
     { name: 'title', label: 'Objet de l’intervention' }, { name: 'description', label: 'Description', type: 'textarea' }, { name: 'asset', label: 'Nom de la salle ou de l’équipement' }, { name: 'assetType', label: 'Type de bien', type: 'select', options: [{ value: 'EQUIPMENT', label: 'Équipement' }, { value: 'ROOM', label: 'Salle / local' }, { value: 'BUILDING', label: 'Bâtiment' }, { value: 'OTHER', label: 'Autre' }] }, { name: 'priority', label: 'Priorité', type: 'select', options: [{ value: 'LOW', label: 'Faible' }, { value: 'MEDIUM', label: 'Moyenne' }, { value: 'HIGH', label: 'Élevée' }, { value: 'URGENT', label: 'Urgente' }] }, { name: 'assignedToUserId', label: 'Responsable du personnel', required: false }, { name: 'dueDate', label: 'Échéance souhaitée', type: 'date', required: false }, { name: 'cost', label: 'Coût estimé', type: 'number', required: false },
   ] },
   { id: 'hr', title: 'Ressources humaines', description: 'Dossiers du personnel, contrats, congés et paie.', endpoint: '/operations/hr/employees', icon: Users, summary: ['matricule', 'department', 'position', 'status'], fields: [
-    { name: 'userId', label: 'ID du compte utilisateur' }, { name: 'matricule', label: 'Matricule du personnel' }, { name: 'department', label: 'Service' }, { name: 'position', label: 'Fonction' }, { name: 'hireDate', label: 'Date d’embauche', type: 'date' }, { name: 'baseSalary', label: 'Salaire de base', type: 'number' },
+    { name: 'userId', label: 'Compte du membre du personnel' }, { name: 'matricule', label: 'Matricule du personnel' }, { name: 'department', label: 'Service' }, { name: 'position', label: 'Fonction' }, { name: 'hireDate', label: 'Date d’embauche', type: 'date' }, { name: 'baseSalary', label: 'Salaire de base', type: 'number' },
   ] },
   { id: 'health', title: 'Santé des élèves', description: 'Dossiers médicaux confidentiels, historique des modifications et vérification périodique.', endpoint: '/operations/health', icon: HeartPulse, summary: ['studentName', 'matricule', 'bloodGroup', 'hasAllergies', 'updatedAt', 'reviewedAt'], fields: [
     { name: 'studentId', label: 'Élève' },
@@ -74,6 +74,21 @@ const labels: Record<string, string> = {
   deductions: 'Déductions', netSalary: 'Net à payer', paymentDate: 'Date de paiement', leaveType: 'Type de congé', reason: 'Motif',
 };
 
+const formGuidance: Record<string, { title: string; description: string }> = {
+  admissions: { title: 'Construire un dossier de candidature', description: 'Saisissez l’identité du candidat et les coordonnées du responsable légal. La classe souhaitée sert à orienter l’étude du dossier ; elle ne confirme pas encore l’inscription.' },
+  library: { title: 'Enregistrer un ouvrage au catalogue', description: 'Décrivez le livre et le nombre d’exemplaires physiques. Les prêts seront ensuite suivis séparément par exemplaire et par emprunteur.' },
+  transport: { title: 'Enregistrer un véhicule scolaire', description: 'Renseignez l’identification, la capacité et le conducteur responsable. Seuls les véhicules actifs peuvent être affectés aux itinéraires.' },
+  boardingRooms: { title: 'Créer une chambre d’internat', description: 'Définissez le nombre de lits et la politique d’occupation. Les affectations ne pourront utiliser que les lits réellement disponibles.' },
+  boardingAssignments: { title: 'Affecter un élève à l’internat', description: 'Choisissez l’élève, puis une chambre compatible avec sa politique d’occupation et disposant d’un lit libre.' },
+  canteen: { title: 'Publier un menu journalier', description: 'Décrivez le repas du jour et indiquez précisément les allergènes pour permettre aux familles et aux services scolaires de vérifier le menu.' },
+  inventory: { title: 'Créer une fiche d’article', description: 'Identifiez le matériel, son unité de suivi, son stock initial et le seuil qui déclenchera une alerte de réapprovisionnement.' },
+  maintenance: { title: 'Ouvrir une intervention de maintenance', description: 'Décrivez le problème constaté, son emplacement, son urgence et la personne chargée du suivi. Le coût indiqué est une estimation initiale.' },
+  hr: { title: 'Créer un dossier professionnel', description: 'Reliez le dossier à un compte existant, puis renseignez le matricule, le service, la fonction, la date d’embauche et la rémunération de base.' },
+  health: { title: 'Mettre à jour un dossier médical confidentiel', description: 'Ces informations sont sensibles. Ne saisissez que les éléments utiles à la sécurité de l’élève et aux interventions d’urgence.' },
+  discipline: { title: 'Consigner un incident de vie scolaire', description: 'Décrivez des faits observables, sans jugement personnel. Le responsable du suivi et la mesure prise pourront être documentés dans l’historique.' },
+  notifications: { title: 'Préparer une communication ciblée', description: 'Rédigez un message compréhensible et choisissez précisément les destinataires. Laisser la cible vide diffuse l’annonce à tout l’établissement.' },
+};
+
 const moduleReadPermissions: Record<string, string> = {
   admissions: 'admissions.read',
   library: 'library.read',
@@ -108,14 +123,14 @@ const moduleManagePermissions: Record<string, string[]> = {
 type WorkflowConfig = { id: string; title: string; endpoint: string; fields: Field[]; summary: string[] };
 const workflows: Record<string, WorkflowConfig[]> = {
   library: [{ id: 'loans', title: 'Prêts et retours', endpoint: '/operations/library/loans', summary: ['bookId', 'borrowerUserId', 'borrowDate', 'dueDate', 'status'], fields: [
-    { name: 'bookId', label: 'Identifiant du livre' }, { name: 'borrowerUserId', label: 'Identifiant du compte emprunteur' }, { name: 'borrowDate', label: 'Date d’emprunt', type: 'date', required: false }, { name: 'dueDate', label: 'Date de retour prévue', type: 'date' },
+    { name: 'bookId', label: 'Livre à emprunter' }, { name: 'borrowerUserId', label: 'Emprunteur' }, { name: 'borrowDate', label: 'Date d’emprunt', type: 'date', required: false }, { name: 'dueDate', label: 'Date de retour prévue', type: 'date' },
   ] }],
   transport: [
     { id: 'routes', title: 'Itinéraires', endpoint: '/operations/transport/routes', summary: ['name', 'stops', 'scheduleTime', 'vehicleId'], fields: [
-      { name: 'name', label: 'Nom de l’itinéraire' }, { name: 'stops', label: 'Arrêts (ordre de passage)', type: 'textarea' }, { name: 'scheduleTime', label: 'Horaire' }, { name: 'vehicleId', label: 'Identifiant du véhicule', required: false },
+      { name: 'name', label: 'Nom de l’itinéraire' }, { name: 'stops', label: 'Arrêts (ordre de passage)', type: 'textarea' }, { name: 'scheduleTime', label: 'Horaire' }, { name: 'vehicleId', label: 'Véhicule associé', required: false },
     ] },
     { id: 'assignments', title: 'Affectations des élèves', endpoint: '/operations/transport/assignments', summary: ['studentFirstName', 'studentLastName', 'studentMatricule', 'routeName', 'status'], fields: [
-      { name: 'studentId', label: 'Identifiant de l’élève' }, { name: 'routeId', label: 'Identifiant de l’itinéraire' },
+      { name: 'studentId', label: 'Élève concerné' }, { name: 'routeId', label: 'Itinéraire à attribuer' },
     ] },
   ],
   canteen: [{ id: 'subscriptions', title: 'Abonnements cantine', endpoint: '/operations/canteen/subscriptions', summary: ['studentId', 'planType', 'validUntil', 'status'], fields: [
@@ -126,7 +141,7 @@ const workflows: Record<string, WorkflowConfig[]> = {
   ] }],
   hr: [
     { id: 'contracts', title: 'Contrats', endpoint: '/operations/hr/contracts', summary: ['employeeName', 'employeeMatricule', 'contractType', 'startDate', 'endDate', 'status'], fields: [
-      { name: 'employeeId', label: 'Identifiant du dossier employé' }, { name: 'contractType', label: 'Type de contrat', type: 'select', options: [{ value: 'CDI', label: 'CDI' }, { value: 'CDD', label: 'CDD' }, { value: 'VACATION', label: 'Vacation' }] }, { name: 'startDate', label: 'Date de début', type: 'date' }, { name: 'endDate', label: 'Date de fin', type: 'date', required: false }, { name: 'terms', label: 'Conditions', type: 'textarea', required: false },
+      { name: 'employeeId', label: 'Employé concerné' }, { name: 'contractType', label: 'Type de contrat', type: 'select', options: [{ value: 'CDI', label: 'CDI' }, { value: 'CDD', label: 'CDD' }, { value: 'VACATION', label: 'Vacation' }] }, { name: 'startDate', label: 'Date de début', type: 'date' }, { name: 'endDate', label: 'Date de fin', type: 'date', required: false }, { name: 'terms', label: 'Conditions', type: 'textarea', required: false },
     ] },
     { id: 'leaves', title: 'Congés', endpoint: '/operations/hr/leaves', summary: ['employeeName', 'employeeMatricule', 'leaveType', 'startDate', 'endDate', 'status'], fields: [
       { name: 'employeeId', label: 'Identifiant du dossier employé' }, { name: 'leaveType', label: 'Type de congé', type: 'select', options: [{ value: 'ANNUAL', label: 'Annuel' }, { value: 'SICK', label: 'Maladie' }, { value: 'MATERNITY', label: 'Maternité' }, { value: 'SPECIAL', label: 'Spécial' }] }, { name: 'startDate', label: 'Début', type: 'date' }, { name: 'endDate', label: 'Fin', type: 'date' }, { name: 'reason', label: 'Motif', type: 'textarea' },
@@ -178,6 +193,22 @@ const SchoolOperations: React.FC<{ initialModuleId?: string }> = ({ initialModul
 
   const activeWorkflows = (workflows[activeId] || []).filter(item => item.id !== 'payroll' || permissions.includes('hr.payroll.read'));
   const activeWorkflow = activeWorkflows.find(item => item.id === workflowId) || activeWorkflows[0];
+  const selectedBoardingStudent = boardingStudents.find(student => student.id === form.studentId);
+  const compatibleBoardingRooms = boardingRooms.filter(room =>
+    room.genderPolicy === 'MIXED' ||
+    (selectedBoardingStudent?.gender === 'M' && room.genderPolicy === 'BOYS') ||
+    (selectedBoardingStudent?.gender === 'F' && room.genderPolicy === 'GIRLS')
+  );
+  const selectedInventoryItem = rows.find(item => item.id === workflowForm.itemId);
+  const inventoryQuantity = Number(workflowForm.quantity) || 0;
+  const inventoryAfter = workflowForm.transactionType === 'ENTRY'
+    ? Number(selectedInventoryItem?.quantity || 0) + inventoryQuantity
+    : workflowForm.transactionType === 'EXIT'
+      ? Number(selectedInventoryItem?.quantity || 0) - inventoryQuantity
+      : inventoryQuantity;
+  const inventoryExitExceedsStock = activeId === 'inventory' && activeWorkflow?.id === 'transactions' &&
+    workflowForm.transactionType === 'EXIT' && inventoryQuantity > Number(selectedInventoryItem?.quantity || 0);
+  const payrollNetPreview = (Number(workflowForm.baseSalary) || 0) + (Number(workflowForm.allowances) || 0) - (Number(workflowForm.deductions) || 0);
   const visibleModules = useMemo(
     () => modules.filter((module) => {
       const required = moduleReadPermissions[module.id];
@@ -595,6 +626,7 @@ const SchoolOperations: React.FC<{ initialModuleId?: string }> = ({ initialModul
 
         {showForm && canManage && <form onSubmit={submit} className="p-4 bg-[#F7F8F7] rounded-xl border border-[#E8ECEA] space-y-3">
           <div className="flex items-center justify-between"><h4 className="text-xs font-bold text-[#0B3D2E]">{active.title} — {activeId === 'health' && form.studentId && rows.some(row => row.studentId === form.studentId) ? 'modifier le dossier' : 'nouvel enregistrement'}</h4><button type="button" onClick={() => setShowForm(false)} className="text-xs text-[#69736D]">Fermer</button></div>
+          {formGuidance[activeId] && <div className="rounded-lg border border-[#DCE8DF] bg-white p-3"><p className="text-xs font-bold text-[#26372E]">{formGuidance[activeId].title}</p><p className="mt-1 text-[11px] leading-5 text-[#69736D]">{formGuidance[activeId].description}</p></div>}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {active.fields.map(field => <label key={field.name} className={field.type === 'textarea' ? 'sm:col-span-2 lg:col-span-3 space-y-1' : 'space-y-1'}>
               <span className="text-[11px] font-semibold text-[#46534B]">{field.label}{field.required === false ? ' (facultatif)' : ' *'}</span>
@@ -604,8 +636,8 @@ const SchoolOperations: React.FC<{ initialModuleId?: string }> = ({ initialModul
               field.name === 'studentId' && activeId === 'health' ? <select required disabled={Boolean(form.studentId && rows.some(row => row.studentId === form.studentId))} value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]"><option value="">Choisir un élève...</option>{healthStudents.map(student => <option key={student.id} value={student.id}>{student.lastName} {student.firstName} — {student.matricule}</option>)}</select> :
               field.name === 'studentId' && activeId === 'discipline' ? <select required value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]"><option value="">Choisir un élève...</option>{disciplineStudents.map(student => <option key={student.id} value={student.id}>{student.lastName} {student.firstName} — {student.matricule}</option>)}</select> :
               field.name === 'assignedToUserId' && activeId === 'discipline' ? <select value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs"><option value="">Aucun responsable</option>{disciplineStaff.map(person => <option key={person.id} value={person.id}>{person.fullName} — {person.role}</option>)}</select> :
-              field.name === 'studentId' && activeId === 'boardingAssignments' ? <select required value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]"><option value="">Choisir un élève...</option>{boardingStudents.map(student => <option key={student.id} value={student.id}>{student.lastName} {student.firstName} — {student.matricule}</option>)}</select> :
-              field.name === 'roomId' && activeId === 'boardingAssignments' ? <select required value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]"><option value="">Choisir une chambre...</option>{boardingRooms.map(room => <option key={room.id} value={room.id}>{room.code} — {room.name} ({room.availableBeds} lit(s) disponible(s))</option>)}</select> :
+              field.name === 'studentId' && activeId === 'boardingAssignments' ? <select required value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, studentId: e.target.value, roomId: '' }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]"><option value="">Choisir un élève...</option>{boardingStudents.map(student => <option key={student.id} value={student.id}>{student.lastName} {student.firstName} — {student.matricule}</option>)}</select> :
+              field.name === 'roomId' && activeId === 'boardingAssignments' ? <select required disabled={!form.studentId} value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]"><option value="">{form.studentId ? 'Choisir une chambre compatible...' : 'Sélectionner d’abord un élève'}</option>{compatibleBoardingRooms.map(room => <option key={room.id} value={room.id}>{room.code} — {room.name} ({room.availableBeds} lit(s) disponible(s))</option>)}</select> :
               field.type === 'select' ? <select required={field.required !== false} value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]"><option value="">Choisir...</option>{field.options?.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select> :
               <input required={field.required !== false} type={field.type || 'text'} min={activeId === 'inventory' && field.name === 'quantity' ? 0 : undefined} max={activeId === 'inventory' && field.name === 'quantity' ? 1000000 : undefined} step={activeId === 'inventory' && field.name === 'unitValue' ? '0.01' : undefined} value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]" />}
             </label>)}
