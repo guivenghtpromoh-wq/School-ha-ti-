@@ -85,11 +85,11 @@ export async function requireStudentAccess(user: User, studentId: string): Promi
   if (user.role === 'DIRECTION') return true;
 
   if (user.role === 'ELEVE') {
-    return student.userId === user.id;
+    return student.userId === user.id && student.status === 'ENROLLED';
   }
 
   if (user.role === 'PARENT') {
-    return await requireParentChildAccess(user, studentId);
+    return student.status === 'ENROLLED' && await requireParentChildAccess(user, studentId);
   }
 
   if (user.role === 'PROFESSEUR') {
@@ -124,7 +124,8 @@ export async function requireParentChildAccess(user: User, studentId: string): P
       eq(studentGuardians.organizationId, orgId),
       eq(students.organizationId, orgId),
       eq(studentGuardians.guardianId, guardian.id),
-      eq(studentGuardians.studentId, studentId)
+      eq(studentGuardians.studentId, studentId),
+      eq(students.status, 'ENROLLED'),
     ))
     .limit(1);
 
