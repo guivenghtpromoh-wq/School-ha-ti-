@@ -77,6 +77,13 @@ export const CashFinance: React.FC = () => {
     return totals;
   }, {});
   const selectedInvoice = invoices.find((invoice) => invoice.id === selectedInvoiceId);
+  const selectedRefundPayment = paymentRows.find((payment) => payment.id === selectedRefundPaymentId);
+  const refundedForSelectedPayment = selectedRefundPayment
+    ? refundRows.filter((refund) => refund.paymentId === selectedRefundPayment.id).reduce((sum, refund) => sum + Number(refund.amount || 0), 0)
+    : 0;
+  const remainingRefundableAmount = selectedRefundPayment
+    ? Math.max(0, Number(selectedRefundPayment.amountReceived || 0) - refundedForSelectedPayment)
+    : 0;
   const paymentCurrency = selectedInvoice?.currency || 'HTG';
   const selectedOpenBalance = selectedInvoice ? Number(selectedInvoice.balance ?? selectedInvoice.amount) : 0;
   const installmentAmount = Number(installmentForm.amount) || 0;
@@ -208,8 +215,13 @@ export const CashFinance: React.FC = () => {
     event.preventDefault();
     const payment = paymentRows.find((row) => row.id === selectedRefundPaymentId);
     const amount = Number(refundAmount);
-    if (!payment || !Number.isFinite(amount) || amount <= 0 || !refundReason.trim() || !selectedCashSessionId) {
-      showToast('Sélectionnez un paiement, une session ouverte, un montant et un motif.', 'error');
+    const refundSession = cashSessions.find((session) => session.id === selectedCashSessionId && session.status === 'OPEN');
+    if (!payment || !Number.isFinite(amount) || amount <= 0 || amount > remainingRefundableAmount || !refundReason.trim() || !refundSession) {
+      showToast('Sélectionnez un paiement, un montant inférieur au solde remboursable, une session ouverte et un motif.', 'error');
+      return;
+    }
+    if ((refundSession.registerCurrency || 'HTG') !== (payment.currency || 'HTG')) {
+      showToast('La devise de la session de caisse doit correspondre à celle du paiement.', 'error');
       return;
     }
     setRefundSaving(true);
@@ -616,12 +628,12 @@ export const CashFinance: React.FC = () => {
               </select>
             </label>
             <label className="space-y-1 text-xs font-semibold text-[#46534B]">Montant à rembourser
-              <input required type="number" min="0.01" step="0.01" value={refundAmount} onChange={(event) => setRefundAmount(event.target.value)} className="min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm" />
+              <input required type="number" min="0.01" max={remainingRefundableAmount || undefined} step="0.01" value={refundAmount} onChange={(event) => setRefundAmount(event.target.value)} disabled={!selectedRefundPaymentId || remainingRefundableAmount <= 0} className="min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm disabled:bg-[#F4F6F4]" />
             </label>
             <label className="space-y-1 text-xs font-semibold text-[#46534B]">Session de caisse de sortie
               <select required value={selectedCashSessionId} onChange={(event) => setSelectedCashSessionId(event.target.value)} className="min-h-11 w-full rounded-lg border border-[#D8E1DA] bg-white px-3 text-sm">
                 <option value="">Choisir une session ouverte...</option>
-                {cashSessions.filter((session) => session.status === 'OPEN').map((session) => <option key={session.id} value={session.id}>{session.registerName} — {Number(session.theoreticalBalance).toFixed(2)} {session.registerCurrency || 'HTG'}</option>)}
+                {cashSessions.filter((session) => session.status === 'OPEN' && (!selectedRefundPayment || (session.registerCurrency || 'HTG') === (selectedRefundPayment.currency || 'HTG'))).map((session) => <option key={session.id} value={session.id}>{session.registerName} — {Number(session.theoreticalBalance).toFixed(2)} {session.registerCurrency || 'HTG'}</option>)}
               </select>
             </label>
             <label className="space-y-1 text-xs font-semibold text-[#46534B] sm:col-span-2">Motif obligatoire
