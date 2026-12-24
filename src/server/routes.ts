@@ -5081,6 +5081,96 @@ const handleGetReportCards = async (req: AuthenticatedRequest, res: Response) =>
 apiRouter.get('/report-cards', requireAuth, requireDirectionPersonnelPermission('academic.report_cards.read'), handleGetReportCards);
 apiRouter.get('/bulletins', requireAuth, requireDirectionPersonnelPermission('academic.report_cards.read'), handleGetReportCards);
 
+// Return one complete, role-scoped report card for on-screen and A4 rendering.
+apiRouter.get('/report-cards/:id/details', requireAuth, requireDirectionPersonnelPermission('academic.report_cards.read'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const [card] = await db.select({
+      id: reportCards.id, studentId: reportCards.studentId, termId: reportCards.termId,
+      classId: reportCards.classId, average: reportCards.average, totalAbsences: reportCards.totalAbsences,
+      rank: reportCards.rank, classSize: reportCards.classSize, mention: reportCards.mention,
+      status: reportCards.status, generatedAt: reportCards.generatedAt,
+      studentFirstName: students.firstName, studentLastName: students.lastName,
+      studentMatricule: students.matricule, birthDate: students.birthDate,
+      studentAvatarUrl: users.avatarUrl, className: classes.name,
+      termName: terms.name, academicYearName: academicYears.name,
+    }).from(reportCards)
+      .innerJoin(students, and(eq(students.id, reportCards.studentId), eq(students.organizationId, orgId)))
+      .leftJoin(users, and(eq(users.id, students.userId), eq(users.organizationId, orgId)))
+      .innerJoin(classes, and(eq(classes.id, reportCards.classId), eq(classes.organizationId, orgId)))
+      .innerJoin(terms, eq(terms.id, reportCards.termId))
+      .innerJoin(academicYears, and(eq(academicYears.id, terms.academicYearId), eq(academicYears.organizationId, orgId)))
+      .where(and(eq(reportCards.id, req.params.id), eq(reportCards.organizationId, orgId))).limit(1);
+    if (!card) return res.status(404).json({ error: 'Bulletin introuvable.' });
+
+    const role = req.user!.role;
+    if (role === 'PROFESSEUR') {
+      const assignedClassIds = await getTeacherAssignedClassIds(req.user!.id, orgId);
+      if (!assignedClassIds.includes(card.classId)) return res.status(403).json({ error: 'Accès non autorisé à ce bulletin.' });
+    } else if (role === 'ELEVE') {
+      const student = await getStudentForUser(req.user!.id, orgId);
+      if (!student || student.id !== card.studentId) return res.status(403).json({ error: 'Accès non autorisé à ce bulletin.' });
+    } else if (role === 'PARENT') {
+      const childrenIds = await getGuardianChildrenIds(req.user!.id, orgId);
+      if (!childrenIds.includes(card.studentId)) return res.status(403).json({ error: 'Accès non autorisé à ce bulletin.' });
+    } else if (role !== 'DIRECTION') {
+      return res.status(403).json({ error: 'Accès non autorisé à ce bulletin.' });
+    }
+
+    if (role === 'ELEVE' || role === 'PARENT') {
+      const gateResult: any = await db.execute(sql`
+        SELECT COUNT(*)::int AS blocked_count
+        FROM student_fee_installments sfi
+        INNER JOIN fee_installments fi ON fi.id = sfi.fee_installment_id
+        INNER JOIN invoices inv ON inv.id = sfi.invoice_id
+        WHERE sfi.organization_id = ${orgId}
+          AND sfi.student_id = ${card.studentId}
+          AND fi.is_active = TRUE
+          AND fi.is_required_for_report_card = TRUE
+          AND (COALESCE(inv.balance, inv.amount)::numeric > 0 OR inv.status <> 'PAID')
+      `);
+      const gateRows = gateResult.rows || gateResult;
+      if (Number(gateRows?.[0]?.blocked_count || 0) > 0) {
+        return res.status(403).json({ error: 'Bulletin verrouillé : au moins un versement obligatoire n’est pas intégralement réglé.', code: 'REPORT_CARD_PAYMENT_REQUIRED' });
+      }
+    }
+
+    const evaluations = await db.select({
+      id: assessments.id, title: assessments.title, date: assessments.date,
+      maxScore: assessments.maxScore, weight: assessments.weight,
+      score: grades.score, comment: grades.comment, subjectName: subjects.name,
+    }).from(assessments)
+      .innerJoin(subjects, and(eq(subjects.id, assessments.subjectId), eq(subjects.organizationId, orgId)))
+      .leftJoin(grades, and(eq(grades.assessmentId, assessments.id), eq(grades.studentId, card.studentId)))
+      .where(and(
+        eq(assessments.organizationId, orgId),
+        eq(assessments.classId, card.classId),
+        eq(assessments.termId, card.termId),
+        inArray(assessments.status, ['PUBLISHED', 'LOCKED']),
+      ))
+      .orderBy(asc(subjects.name), asc(assessments.date));
+
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+    return res.json({
+      reportCard: {
+        id: card.id, average: card.average, totalAbsences: card.totalAbsences,
+        rank: card.rank, classSize: card.classSize, mention: card.mention,
+        status: card.status, generatedAt: card.generatedAt,
+      },
+      student: {
+        id: card.studentId, firstName: card.studentFirstName, lastName: card.studentLastName,
+        matricule: card.studentMatricule, birthDate: card.birthDate,
+        avatarUrl: card.studentAvatarUrl ? `/api/students/${encodeURIComponent(card.studentId)}/avatar` : '',
+      },
+      className: card.className, termName: card.termName, academicYearName: card.academicYearName,
+      evaluations,
+    });
+  } catch (err: any) {
+    return sendError(res, err, req, 'GET_REPORT_CARD_DETAILS');
+  }
+});
+
+
 
 apiRouter.get('/finance/installment-context', requireAuth, requireRole(['DIRECTION']), requireFinanceStaffPermission('finance.invoices.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
