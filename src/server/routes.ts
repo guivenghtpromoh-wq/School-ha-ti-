@@ -2317,6 +2317,59 @@ apiRouter.get('/students/:id/avatar', requireAuth, requireStudentDirectoryPermis
   }
 });
 
+apiRouter.get('/students/:id/academic-summary', requireAuth, requireStudentDirectoryPermission('students.read'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const studentId = req.params.id;
+    const hasAccess = req.user!.role === 'ADMINISTRATION' || await requireStudentAccess(req.user!, studentId);
+    if (!hasAccess) return res.status(403).json({ error: 'Accès refusé à ce dossier scolaire.' });
+    const [student] = await db.select({
+      id: students.id, userId: students.userId, firstName: students.firstName,
+      lastName: students.lastName, matricule: students.matricule, birthDate: students.birthDate,
+      classId: students.classId, className: classes.name, avatarUrl: users.avatarUrl, status: students.status,
+    }).from(students)
+      .leftJoin(classes, and(eq(classes.id, students.classId), eq(classes.organizationId, orgId)))
+      .leftJoin(users, and(eq(users.id, students.userId), eq(users.organizationId, orgId)))
+      .where(and(eq(students.id, studentId), eq(students.organizationId, orgId))).limit(1);
+    if (!student) return res.status(404).json({ error: 'Élève introuvable.' });
+
+    const publishedGrades = await db.select({
+      id: grades.id, assessmentId: assessments.id, assessmentTitle: assessments.title,
+      assessmentDate: assessments.date, score: grades.score, maxScore: assessments.maxScore,
+      weight: assessments.weight, subjectName: subjects.name, termName: terms.name,
+      status: assessments.status,
+    }).from(grades)
+      .innerJoin(assessments, and(eq(assessments.id, grades.assessmentId), eq(assessments.organizationId, orgId)))
+      .innerJoin(subjects, and(eq(subjects.id, assessments.subjectId), eq(subjects.organizationId, orgId)))
+      .innerJoin(terms, eq(terms.id, assessments.termId))
+      .innerJoin(academicYears, and(eq(academicYears.id, terms.academicYearId), eq(academicYears.organizationId, orgId)))
+      .where(and(eq(grades.studentId, studentId), inArray(assessments.status, ['PUBLISHED', 'LOCKED'])))
+      .orderBy(desc(assessments.date));
+
+    const validGrades = publishedGrades.filter(row =>
+      Number.isFinite(Number(row.score)) && Number(row.maxScore) > 0 &&
+      Number.isFinite(Number(row.weight)) && Number(row.weight) > 0
+    );
+    const totalWeight = validGrades.reduce((sum, row) => sum + Number(row.weight), 0);
+    const weightedScore = validGrades.reduce((sum, row) =>
+      sum + (Number(row.score) / Number(row.maxScore)) * 100 * Number(row.weight), 0);
+    const average = totalWeight > 0 ? Math.round((weightedScore / totalWeight) * 100) / 100 : null;
+
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+    return res.json({
+      student: {
+        ...student,
+        avatarUrl: student.avatarUrl ? `/api/students/${encodeURIComponent(student.id)}/avatar` : '',
+      },
+      average,
+      averageScale: 100,
+      publishedAssessments: publishedGrades,
+    });
+  } catch (err: any) {
+    return sendError(res, err, req, 'GET_STUDENT_ACADEMIC_SUMMARY');
+  }
+});
+
 // School-configured early-warning rules. No defaults are enabled or inferred.
 apiRouter.get('/students/risk-rules', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('students.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
