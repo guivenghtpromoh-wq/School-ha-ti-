@@ -645,6 +645,16 @@ describe('Academic role access with isolated school records', () => {
         .get(`/api/report-cards/${studentACard.id}/details`)
         .set('Authorization', `Bearer ${parentToken}`);
       expect(parentDetails.status).toBe(403);
+
+      const studentAvatar = await request(app)
+        .get(`/api/report-cards/${studentACard.id}/avatar`)
+        .set('Authorization', `Bearer ${studentToken}`);
+      expect(studentAvatar.status).toBe(403);
+
+      const parentAvatar = await request(app)
+        .get(`/api/report-cards/${studentACard.id}/avatar`)
+        .set('Authorization', `Bearer ${parentToken}`);
+      expect(parentAvatar.status).toBe(403);
     } finally {
       await db.update(students).set({ status: 'ENROLLED' }).where(eq(students.id, ids.studentA));
     }
