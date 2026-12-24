@@ -15,6 +15,7 @@ import {
   documents,
   users,
   organizations,
+  personnel,
   messages,
 } from '../db/schema.ts';
 import { eq, and, inArray, isNull, desc } from 'drizzle-orm';
@@ -26,7 +27,21 @@ export async function getTeacherForUser(userId: string, orgId: string) {
     .from(teachers)
     .where(and(eq(teachers.userId, userId), eq(teachers.organizationId, orgId)))
     .limit(1);
-  return list[0] || null;
+  const teacher = list[0];
+  if (!teacher) return null;
+
+  // Linked personnel records are authoritative for staff lifecycle. A suspended
+  // or archived teacher must not retain access through an otherwise active login.
+  if (teacher.personnelId) {
+    const [activePersonnel] = await db.select({ id: personnel.id }).from(personnel).where(and(
+      eq(personnel.id, teacher.personnelId),
+      eq(personnel.organizationId, orgId),
+      eq(personnel.userId, userId),
+      eq(personnel.status, 'ACTIVE'),
+    )).limit(1);
+    if (!activePersonnel) return null;
+  }
+  return teacher;
 }
 
 export async function getGuardianForUser(userId: string, orgId: string) {
