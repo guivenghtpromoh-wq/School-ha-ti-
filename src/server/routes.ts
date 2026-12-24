@@ -2333,7 +2333,7 @@ apiRouter.get('/students/:id/avatar', requireAuth, requireStudentDirectoryPermis
   }
 });
 
-apiRouter.get('/students/:id/academic-summary', requireAuth, requireStudentDirectoryPermission('students.read'), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.get('/students/:id/academic-summary', requireAuth, requireRole(['DIRECTION', 'ADMINISTRATION']), requireStudentDirectoryPermission('students.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const studentId = req.params.id;
@@ -2349,7 +2349,7 @@ apiRouter.get('/students/:id/academic-summary', requireAuth, requireStudentDirec
       .where(and(eq(students.id, studentId), eq(students.organizationId, orgId))).limit(1);
     if (!student) return res.status(404).json({ error: 'Élève introuvable.' });
 
-    const publishedGrades = student.classId ? await db.select({
+    const evaluations = student.classId ? await db.select({
       id: assessments.id, assessmentId: assessments.id, assessmentTitle: assessments.title,
       assessmentDate: assessments.date, score: grades.score, maxScore: assessments.maxScore,
       weight: assessments.weight, subjectName: subjects.name, termName: terms.name,
@@ -2359,8 +2359,9 @@ apiRouter.get('/students/:id/academic-summary', requireAuth, requireStudentDirec
       .innerJoin(subjects, and(eq(subjects.id, assessments.subjectId), eq(subjects.organizationId, orgId)))
       .innerJoin(terms, eq(terms.id, assessments.termId))
       .innerJoin(academicYears, and(eq(academicYears.id, terms.academicYearId), eq(academicYears.organizationId, orgId)))
-      .where(and(eq(assessments.organizationId, orgId), eq(assessments.classId, student.classId), inArray(assessments.status, ['PUBLISHED', 'LOCKED'])))
+      .where(and(eq(assessments.organizationId, orgId), eq(assessments.classId, student.classId)))
       .orderBy(desc(assessments.date)) : [];
+    const publishedGrades = evaluations.filter(row => ['PUBLISHED', 'LOCKED'].includes(row.status));
 
     const missingPublishedAssessments = publishedGrades.filter(row => row.score === null || row.score === undefined).length;
     const validGrades = publishedGrades.filter(row =>
@@ -2385,6 +2386,7 @@ apiRouter.get('/students/:id/academic-summary', requireAuth, requireStudentDirec
       averageScale: 100,
       missingPublishedAssessments,
       publishedAssessments: publishedGrades,
+      evaluations,
     });
   } catch (err: any) {
     return sendError(res, err, req, 'GET_STUDENT_ACADEMIC_SUMMARY');
