@@ -3875,7 +3875,7 @@ apiRouter.get('/attendance/my-records', requireAuth, requireDirectionPersonnelPe
 });
 
 // Get Attendance Sessions (Role-scoped access control)
-apiRouter.get('/attendance', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.get('/attendance', requireAuth, requireDirectionPersonnelPermission('academic.attendance.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const userRole = req.user!.role;
     const orgId = req.user!.organizationId;
