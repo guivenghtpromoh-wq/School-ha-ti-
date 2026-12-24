@@ -352,13 +352,15 @@ export const GradesManager: React.FC = () => {
       ) : (
         <div className="overflow-hidden rounded-xl border border-[#E3EAE5] bg-white">
           <div className="flex flex-col gap-2 border-b border-[#E3EAE5] p-4 sm:flex-row sm:items-center sm:justify-between">
-            <div><h3 className="font-bold text-[#14251C]">{selectedAssessment.title}</h3><p className="text-xs text-[#69736D]">Note maximale : {selectedAssessment.maxScore} · Coefficient : {selectedAssessment.weight} · Statut : {selectedAssessment.status}</p></div>
+            <div><h3 className="font-bold text-[#14251C]">{selectedAssessment.title}</h3><div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#69736D]"><span>Note maximale : {selectedAssessment.maxScore}</span><span>Coefficient : {selectedAssessment.weight}</span><span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${selectedAssessment.status === 'SUBMITTED' ? 'bg-amber-100 text-amber-800' : selectedAssessment.status === 'APPROVED' ? 'bg-blue-100 text-blue-800' : selectedAssessment.status === 'PUBLISHED' ? 'bg-emerald-100 text-emerald-800' : selectedAssessment.status === 'LOCKED' ? 'bg-slate-200 text-slate-700' : 'bg-slate-100 text-slate-700'}`}>{({ DRAFT: 'Brouillon', SUBMITTED: 'Soumise', APPROVED: 'Approuvée', PUBLISHED: 'Publiée', LOCKED: 'Verrouillée' } as Record<string, string>)[selectedAssessment.status] || selectedAssessment.status}</span></div></div>
             <div className="flex flex-wrap gap-2">
               {user?.role === 'DIRECTION' && canManageAssessments && selectedAssessment.status !== 'LOCKED' && <button type="button" onClick={transitionAssessment} className="min-h-11 rounded-lg border border-[#0B3D2E] px-4 py-2 text-sm font-semibold text-[#0B3D2E]">{selectedAssessment.status === 'DRAFT' ? 'Soumettre' : selectedAssessment.status === 'SUBMITTED' ? 'Approuver' : selectedAssessment.status === 'APPROVED' ? 'Publier' : 'Verrouiller'}</button>}
               {user?.role === 'PROFESSEUR' && selectedAssessment.status === 'DRAFT' && <button type="button" onClick={transitionAssessment} className="min-h-11 rounded-lg border border-[#0B3D2E] px-4 py-2 text-sm font-semibold text-[#0B3D2E]">Soumettre l’évaluation</button>}
               {canManageGrades && <button type="button" onClick={saveGrades} disabled={saving || loading || students.length === 0 || !canEditSelectedGrades} className="min-h-11 rounded-lg bg-[#0B3D2E] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{saving ? 'Enregistrement…' : 'Enregistrer les notes'}</button>}
             </div>
           </div>
+          {user?.role === 'PROFESSEUR' && selectedAssessment.status !== 'DRAFT' && <p className="mx-4 mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">Notes soumises : elles sont maintenant en lecture seule pendant la vérification par la Direction.</p>}
+          {user?.role === 'DIRECTION' && selectedAssessment.status === 'SUBMITTED' && <p className="mx-4 mt-3 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-900">Le professeur a soumis les notes. Vérifiez les résultats avant de les approuver et de les publier.</p>}
           {loading ? <p className="p-8 text-center text-sm text-[#69736D]">Chargement…</p> : students.length === 0 ? <p className="p-8 text-center text-sm text-[#69736D]">Aucun élève trouvé pour cette classe.</p> : (
             <div className="divide-y divide-[#E8ECEA]">
               {filteredStudents.map(student => {
@@ -370,7 +372,7 @@ export const GradesManager: React.FC = () => {
                     <input type="number" min="0" max={selectedAssessment.maxScore} step="0.01" value={value.score} onChange={event => updateGrade(student.id, 'score', event.target.value)} disabled={!canEditSelectedGrades} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 font-mono text-sm" />
                   </label>
                   <label className="text-xs font-semibold text-[#46534B]">Commentaire pédagogique
-                    <input value={value.comment} onChange={event => updateGrade(student.id, 'comment', event.target.value)} maxLength={500} disabled={selectedAssessment.status === 'LOCKED'} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm" />
+                    <input value={value.comment} onChange={event => updateGrade(student.id, 'comment', event.target.value)} maxLength={500} disabled={!canEditSelectedGrades} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm" />
                   </label>
                   <p className="text-xs text-[#69736D] md:col-span-3">{score === null || !Number.isFinite(score) ? 'Aucune note saisie' : `Équivalent : ${((score / Number(selectedAssessment.maxScore)) * 20).toFixed(2)} / 20`}</p>
                 </article>;
