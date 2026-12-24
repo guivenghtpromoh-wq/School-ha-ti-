@@ -211,7 +211,8 @@ export async function requireAssessmentAccess(user: User, assessmentId: string):
 
   if (user.role === 'PROFESSEUR') {
     const teacher = await getTeacherForUser(user.id, orgId);
-    return teacher ? asm.teacherId === teacher.id : false;
+    if (!teacher || asm.teacherId !== teacher.id) return false;
+    return requireTeacherSubjectAccess(user, asm.classId, asm.subjectId);
   }
 
   if (user.role === 'ELEVE') {
