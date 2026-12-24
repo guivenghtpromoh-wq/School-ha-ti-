@@ -3956,6 +3956,9 @@ apiRouter.get('/attendance', requireAuth, async (req: AuthenticatedRequest, res:
         teacherId: attendanceSessions.teacherId,
         date: attendanceSessions.date,
         timetableId: attendanceSessions.timetableId,
+        startTime: timetables.startTime,
+        endTime: timetables.endTime,
+        room: timetables.room,
         status: attendanceSessions.status,
         className: classes.name,
         subjectName: subjects.name,
@@ -3963,6 +3966,7 @@ apiRouter.get('/attendance', requireAuth, async (req: AuthenticatedRequest, res:
       .from(attendanceSessions)
       .innerJoin(classes, and(eq(classes.id, attendanceSessions.classId), eq(classes.organizationId, orgId)))
       .leftJoin(subjects, and(eq(subjects.id, attendanceSessions.subjectId), eq(subjects.organizationId, orgId)))
+      .leftJoin(timetables, and(eq(timetables.id, attendanceSessions.timetableId), eq(timetables.organizationId, orgId)))
       .where(and(...attendanceConditions))
       .orderBy(desc(attendanceSessions.date));
 
