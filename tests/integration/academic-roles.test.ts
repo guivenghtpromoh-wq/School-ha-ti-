@@ -321,6 +321,17 @@ describe('Academic role access with isolated school records', () => {
     try {
       await db.update(students).set({ status: 'WITHDRAWN' }).where(eq(students.id, ids.studentA));
 
+      const withdrawnStudentProfile = await request(app)
+        .get(`/api/students/${ids.studentA}`)
+        .set('Authorization', `Bearer ${studentToken}`);
+      expect(withdrawnStudentProfile.status).toBe(403);
+
+      const parentDirectoryWithOneEnrolledChild = await request(app)
+        .get('/api/students')
+        .set('Authorization', `Bearer ${parentToken}`);
+      expect(parentDirectoryWithOneEnrolledChild.status).toBe(200);
+      expect(parentDirectoryWithOneEnrolledChild.body.map((item: any) => item.id)).toEqual([ids.studentB]);
+
       const withdrawnStudentHomework = await request(app)
         .get('/api/assignments')
         .set('Authorization', `Bearer ${studentToken}`);
@@ -403,6 +414,18 @@ describe('Academic role access with isolated school records', () => {
       expect(parentCoursesWithOneEnrolledChild.body.map((item: any) => item.id)).toContain(ids.course);
 
       await db.update(students).set({ status: 'WITHDRAWN' }).where(eq(students.id, ids.studentB));
+
+      const parentWithdrawnChildProfile = await request(app)
+        .get(`/api/students/${ids.studentB}`)
+        .set('Authorization', `Bearer ${parentToken}`);
+      expect(parentWithdrawnChildProfile.status).toBe(403);
+
+      const parentDirectoryWithoutEnrolledChildren = await request(app)
+        .get('/api/students')
+        .set('Authorization', `Bearer ${parentToken}`);
+      expect(parentDirectoryWithoutEnrolledChildren.status).toBe(200);
+      expect(parentDirectoryWithoutEnrolledChildren.body).toHaveLength(0);
+
       const parentHomeworkWithoutEnrolledChildren = await request(app)
         .get('/api/assignments')
         .set('Authorization', `Bearer ${parentToken}`);
