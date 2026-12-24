@@ -26,6 +26,9 @@ export const CashFinance: React.FC = () => {
   const refundAttemptKey = useRef<{ key: string; payload: string } | null>(null);
   const [permissions, setPermissions] = useState<string[]>([]);
   const financeStaff = user?.role === 'DIRECTION' || user?.role === 'COMPTABILITE';
+  const canReadInvoices = !financeStaff || permissions.includes('finance.invoices.read');
+  const canReadCash = !financeStaff || permissions.includes('finance.cash.read');
+  const canReadCashOperations = financeStaff && permissions.includes('finance.cash.read');
   const canManageCash = financeStaff && ['finance.cash.manage', 'finance.cash.read', 'finance.invoices.read', 'finance.payments.manage'].every((permission) => permissions.includes(permission));
   const canManageInstallments = financeStaff && permissions.includes('finance.invoices.manage') && permissions.includes('finance.invoices.read');
   const isFinanceStaffView = financeStaff && permissions.some((permission) => permission.startsWith('finance.'));
@@ -82,15 +85,13 @@ export const CashFinance: React.FC = () => {
   const loadData = async () => {
     setLoading(true);
     try {
-      const canReadInvoices = permissions.includes('finance.invoices.read');
-      const canReadCash = permissions.includes('finance.cash.read');
       const results = await Promise.allSettled([
         canReadInvoices ? fetchAllFinancePages<any>('/finance/invoices') : Promise.resolve([]),
         canReadCash ? apiFetch<any[]>('/finance/receipts') : Promise.resolve([]),
-        canReadCash ? apiFetch<any[]>('/finance/registers') : Promise.resolve([]),
-        canReadCash ? apiFetch<any[]>('/finance/sessions') : Promise.resolve([]),
+        canReadCashOperations ? apiFetch<any[]>('/finance/registers') : Promise.resolve([]),
+        canReadCashOperations ? apiFetch<any[]>('/finance/sessions') : Promise.resolve([]),
         canReadCash ? fetchAllFinancePages<any>('/finance/payments') : Promise.resolve([]),
-        canReadCash ? apiFetch<any[]>('/finance/refunds') : Promise.resolve([]),
+        canReadCashOperations ? apiFetch<any[]>('/finance/refunds') : Promise.resolve([]),
       ]);
       const failures: string[] = [];
       const readResult = <T,>(index: number, fallback: T): T => {
@@ -309,14 +310,14 @@ export const CashFinance: React.FC = () => {
             {canManageCash ? 'Guichet Encaissement' : (user?.role === 'PARENT' ? 'Mes factures' : 'Factures')}
           </button>
           {canManageInstallments && <button type="button" onClick={() => setShowInstallmentSetup((value) => !value)} className="min-h-10 rounded-lg border border-white/30 px-3 py-2 text-white hover:bg-white/10">{showInstallmentSetup ? 'Fermer les versements' : 'Configurer les versements'}</button>}
-          <button
+          {(!financeStaff || canReadCash) && <button
             onClick={() => setActiveTab('HISTORY')}
             className={`min-h-10 rounded-lg px-3 py-2 transition cursor-pointer ${
               activeTab === 'HISTORY' ? 'bg-[#0B3D2E] text-white' : 'bg-white border border-[#E8ECEA] text-[#69736D]'
             }`}
           >
             {user?.role === 'PARENT' ? 'Mes reçus' : `Historique des reçus (${receipts.length})`}
-          </button>
+          </button>}
         </div>
       </header>
 
@@ -389,9 +390,9 @@ export const CashFinance: React.FC = () => {
         </section>
       )}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-[11px] font-semibold text-[#69736D]">Factures non soldées</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#0B3D2E]">{openInvoices.length}</p></div>
-        <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-[11px] font-semibold text-[#69736D]">Quittances enregistrées</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#0B3D2E]">{receipts.length}</p></div>
-        <div className="col-span-2 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:col-span-1"><p className="text-[11px] font-semibold text-[#69736D]">Solde facturé restant</p><p className="mt-2 text-xl font-bold tabular-nums text-[#0B3D2E]">{Object.entries(openBalanceByCurrency).map(([currency, amount]) => `${Number(amount).toLocaleString('fr-FR')} ${currency}`).join(' · ') || '0.00'}</p></div>
+        <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-[11px] font-semibold text-[#69736D]">Factures non soldées</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#0B3D2E]">{canReadInvoices ? openInvoices.length : '—'}</p></div>
+        <div className="rounded-xl border border-[#E3EAE5] bg-white p-4"><p className="text-[11px] font-semibold text-[#69736D]">Quittances enregistrées</p><p className="mt-2 text-2xl font-bold tabular-nums text-[#0B3D2E]">{canReadCash ? receipts.length : '—'}</p></div>
+        <div className="col-span-2 rounded-xl border border-[#E3EAE5] bg-white p-4 sm:col-span-1"><p className="text-[11px] font-semibold text-[#69736D]">Solde facturé restant</p><p className="mt-2 text-xl font-bold tabular-nums text-[#0B3D2E]">{canReadInvoices ? (Object.entries(openBalanceByCurrency).map(([currency, amount]) => `${Number(amount).toLocaleString('fr-FR')} ${currency}`).join(' · ') || '0.00') : '—'}</p></div>
       </div>
 
       {activeTab === 'COUNTER' ? (
