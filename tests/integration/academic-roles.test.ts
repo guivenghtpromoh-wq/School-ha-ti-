@@ -242,6 +242,12 @@ describe('Academic role access with isolated school records', () => {
       .send({ title: 'Objectif de lecture' });
     expect(missingGoalDate.status).toBe(400);
 
+    const outOfRangeGoal = await request(app)
+      .post(`/api/students/support-plans/${createdPlan.body.id}/goals`)
+      .set('Authorization', `Bearer ${directionToken}`)
+      .send({ title: 'Objectif hors période', targetDate: '2026-12-02' });
+    expect(outOfRangeGoal.status).toBe(400);
+
     const createdGoal = await request(app)
       .post(`/api/students/support-plans/${createdPlan.body.id}/goals`)
       .set('Authorization', `Bearer ${directionToken}`)
@@ -253,6 +259,12 @@ describe('Academic role access with isolated school records', () => {
       .set('Authorization', `Bearer ${directionToken}`)
       .send({ title: 'Exercices hebdomadaires', responsibleUserId: ids.direction });
     expect(missingActionDate.status).toBe(400);
+
+    const outOfRangeAction = await request(app)
+      .post(`/api/students/support-plans/${createdPlan.body.id}/actions`)
+      .set('Authorization', `Bearer ${directionToken}`)
+      .send({ title: 'Action hors période', responsibleUserId: ids.direction, dueDate: '2026-12-02' });
+    expect(outOfRangeAction.status).toBe(400);
 
     const createdAction = await request(app)
       .post(`/api/students/support-plans/${createdPlan.body.id}/actions`)
