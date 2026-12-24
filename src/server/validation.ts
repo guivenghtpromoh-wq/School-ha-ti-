@@ -87,6 +87,7 @@ export const attendanceSessionSchema = z.object({
   classId: z.string().min(1, 'Classe requise.'),
   teacherId: z.string().optional(),
   subjectId: z.string().optional().nullable(),
+  timetableId: z.string().optional().nullable(),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date requise au format AAAA-MM-JJ.').refine((value) => { const parsed = new Date(value + 'T00:00:00.000Z'); return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value; }, 'Date de calendrier invalide.'),
   records: z.array(
     z.object({
