@@ -7,7 +7,8 @@ import { Banknote, Receipt, Plus, Printer, CheckCircle2, History } from 'lucide-
 export const CashFinance: React.FC = () => {
   const { showToast } = useToast();
   const { user, organization } = useAuth();
-  const paymentAttemptKey = useRef('');
+  const paymentAttemptKey = useRef<{ key: string; payload: string } | null>(null);
+  const refundAttemptKey = useRef<{ key: string; payload: string } | null>(null);
   const [permissions, setPermissions] = useState<string[]>([]);
   const financeStaff = user?.role === 'DIRECTION' || user?.role === 'COMPTABILITE';
   const canManageCash = financeStaff && ['finance.cash.manage', 'finance.cash.read', 'finance.invoices.read', 'finance.payments.manage'].every((permission) => permissions.includes(permission));
@@ -129,23 +130,26 @@ export const CashFinance: React.FC = () => {
 
     setProcessing(true);
     try {
-      const idempotencyKey = paymentAttemptKey.current || `cash-payment-${crypto.randomUUID()}`;
-      paymentAttemptKey.current = idempotencyKey;
+      const paymentPayload = {
+        invoiceId: selectedInvoiceId,
+        amountReceived: cashAmount,
+        ...(selectedCashSessionId ? { cashSessionId: selectedCashSessionId } : {}),
+      };
+      const payloadFingerprint = JSON.stringify(paymentPayload);
+      const idempotencyKey = paymentAttemptKey.current?.payload === payloadFingerprint
+        ? paymentAttemptKey.current.key
+        : `cash-payment-${crypto.randomUUID()}`;
+      paymentAttemptKey.current = { key: idempotencyKey, payload: payloadFingerprint };
       const res = await apiFetch<any>('/finance/payments', {
         method: 'POST',
-        body: JSON.stringify({
-          invoiceId: selectedInvoiceId,
-          amountReceived: cashAmount,
-          idempotencyKey,
-          ...(selectedCashSessionId ? { cashSessionId: selectedCashSessionId } : {}),
-        }),
+        body: JSON.stringify({ ...paymentPayload, idempotencyKey }),
       });
       const receipt = res?.receiptNumber
         ? await apiFetch<any>('/finance/receipts/' + encodeURIComponent(res.receiptNumber))
         : null;
       showToast('Encaissement en espèces enregistré et quittance générée.', 'success');
       setLastReceipt(receipt);
-      paymentAttemptKey.current = '';
+      paymentAttemptKey.current = null;
       setCashAmount(0);
       await loadData();
     } catch (err: any) {
@@ -165,19 +169,21 @@ export const CashFinance: React.FC = () => {
     }
     setRefundSaving(true);
     try {
+      const refundPayload = { amount, reason: refundReason.trim(), cashSessionId: selectedCashSessionId };
+      const payloadFingerprint = JSON.stringify({ paymentId: payment.id, ...refundPayload });
+      const idempotencyKey = refundAttemptKey.current?.payload === payloadFingerprint
+        ? refundAttemptKey.current.key
+        : `refund-${crypto.randomUUID()}`;
+      refundAttemptKey.current = { key: idempotencyKey, payload: payloadFingerprint };
       await apiFetch<any>('/finance/payments/' + encodeURIComponent(payment.id) + '/refund', {
         method: 'POST',
-        body: JSON.stringify({
-          amount,
-          reason: refundReason.trim(),
-          cashSessionId: selectedCashSessionId,
-          idempotencyKey: 'refund-' + payment.id + '-' + Date.now() + '-' + Math.random().toString(36).slice(2),
-        }),
+        body: JSON.stringify({ ...refundPayload, idempotencyKey }),
       });
       showToast('Remboursement enregistré avec son écriture comptable inverse.', 'success');
       setRefundAmount('');
       setRefundReason('');
       setSelectedRefundPaymentId('');
+      refundAttemptKey.current = null;
       await loadData();
     } catch (error: any) {
       showToast(error.message || 'Impossible d’enregistrer le remboursement.', 'error');
