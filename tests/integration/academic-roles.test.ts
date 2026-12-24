@@ -10,6 +10,9 @@ import {
   attendanceSessions,
   classes,
   classSubjects,
+  courses,
+  virtualClassAttendance,
+  virtualClassSessions,
   grades,
   reportCards,
   guardians,
@@ -53,6 +56,8 @@ const ids = {
   publishedAssessment: 'academic_roles_published_assessment',
   draftAssessment: 'academic_roles_draft_assessment',
   attendance: 'academic_roles_attendance',
+  course: 'academic_roles_course',
+  virtualSession: 'academic_roles_virtual_session',
 };
 
 describe('Academic role access with isolated school records', () => {
@@ -119,6 +124,15 @@ describe('Academic role access with isolated school records', () => {
     await db.insert(teacherAssignments).values({
       id: ids.assignment, organizationId: ids.org, teacherId: ids.teacher,
       subjectId: ids.subject, classId: ids.class,
+    }).onConflictDoNothing();
+    await db.insert(courses).values({
+      id: ids.course, organizationId: ids.org, classId: ids.class, subjectId: ids.subject,
+      teacherId: ids.teacher, title: 'Cours de mathématiques', description: 'Cours de test', status: 'PUBLISHED',
+    }).onConflictDoNothing();
+    await db.insert(virtualClassSessions).values({
+      id: ids.virtualSession, organizationId: ids.org, courseId: ids.course, classId: ids.class,
+      teacherId: ids.teacher, title: 'Séance virtuelle de test', scheduledAt: new Date('2027-01-15T14:00:00.000Z'),
+      durationMinutes: 45, status: 'SCHEDULED', createdByUserId: ids.teacherUser,
     }).onConflictDoNothing();
 
     await db.insert(students).values([
@@ -344,6 +358,44 @@ describe('Academic role access with isolated school records', () => {
     expect(createdAction.status).toBe(201);
   });
 
+  it('virtual classroom sessions enforce start, attendance and terminal-state rules', async () => {
+    const earlyJoin = await request(app)
+      .post(`/api/courses/${ids.course}/virtual-sessions/${ids.virtualSession}/join`)
+      .set('Authorization', `Bearer ${studentToken}`);
+    expect(earlyJoin.status).toBe(409);
+
+    const skippedTransition = await request(app)
+      .patch(`/api/courses/${ids.course}/virtual-sessions/${ids.virtualSession}/status`)
+      .set('Authorization', `Bearer ${teacherToken}`)
+      .send({ status: 'COMPLETED' });
+    expect(skippedTransition.status).toBe(409);
+
+    const started = await request(app)
+      .patch(`/api/courses/${ids.course}/virtual-sessions/${ids.virtualSession}/status`)
+      .set('Authorization', `Bearer ${teacherToken}`)
+      .send({ status: 'IN_PROGRESS' });
+    expect(started.status).toBe(200);
+    expect(started.body.status).toBe('IN_PROGRESS');
+
+    const joined = await request(app)
+      .post(`/api/courses/${ids.course}/virtual-sessions/${ids.virtualSession}/join`)
+      .set('Authorization', `Bearer ${studentToken}`);
+    expect(joined.status).toBe(200);
+    expect(joined.body.attendance.status).toBe('PRESENT');
+
+    const completed = await request(app)
+      .patch(`/api/courses/${ids.course}/virtual-sessions/${ids.virtualSession}/status`)
+      .set('Authorization', `Bearer ${teacherToken}`)
+      .send({ status: 'COMPLETED' });
+    expect(completed.status).toBe(200);
+
+    const reopened = await request(app)
+      .patch(`/api/courses/${ids.course}/virtual-sessions/${ids.virtualSession}/status`)
+      .set('Authorization', `Bearer ${teacherToken}`)
+      .send({ status: 'IN_PROGRESS' });
+    expect(reopened.status).toBe(409);
+  });
+
   it('teacher submits complete grades, direction publishes them, and report cards are calculated and scoped', async () => {
     const incompleteSubmission = await request(app)
       .patch(`/api/assessments/${ids.draftAssessment}/status`)
@@ -486,6 +538,9 @@ describe('Academic role access with isolated school records', () => {
     await db.delete(studentSupportActions).where(eq(studentSupportActions.organizationId, ids.org));
     await db.delete(studentSupportGoals).where(eq(studentSupportGoals.organizationId, ids.org));
     await db.delete(studentSupportPlans).where(eq(studentSupportPlans.organizationId, ids.org));
+    await db.delete(virtualClassAttendance).where(eq(virtualClassAttendance.sessionId, ids.virtualSession));
+    await db.delete(virtualClassSessions).where(eq(virtualClassSessions.id, ids.virtualSession));
+    await db.delete(courses).where(eq(courses.id, ids.course));
     await db.delete(attendanceRecords).where(eq(attendanceRecords.sessionId, ids.attendance));
     await db.delete(attendanceSessions).where(eq(attendanceSessions.id, ids.attendance));
     await db.delete(reportCards).where(eq(reportCards.organizationId, ids.org));
