@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { apiFetch } from '../../api/client';
 import { useToast } from '../../context/ToastContext';
 import { useAuth } from '../../context/AuthContext';
@@ -75,6 +75,8 @@ export const CoursesManager: React.FC = () => {
   const [sessionAttendance, setSessionAttendance] = useState<any[]>([]);
   const [attendanceLoading, setAttendanceLoading] = useState(false);
   const [activeVirtualSessionId, setActiveVirtualSessionId] = useState('');
+  const courseLoadRequestRef = useRef(0);
+  const attendanceLoadRequestRef = useRef(0);
 
 
   const filteredCourses = useMemo(() => {
@@ -177,10 +179,13 @@ export const CoursesManager: React.FC = () => {
   };
 
   const openCourse = async (course: Course) => {
+    const requestId = ++courseLoadRequestRef.current;
+    attendanceLoadRequestRef.current += 1;
     setSelectedCourse(course);
     setLessons([]);
     setLessonsLoading(true);
     setVirtualSessions([]);
+    setActiveVirtualSessionId('');
     setAttendanceSessionId('');
     setSessionAttendance([]);
     try {
@@ -188,12 +193,13 @@ export const CoursesManager: React.FC = () => {
         apiFetch<Lesson[]>(`/courses/${encodeURIComponent(course.id)}/lessons`),
         apiFetch<VirtualClassSession[]>(`/courses/${encodeURIComponent(course.id)}/virtual-sessions`),
       ]);
+      if (courseLoadRequestRef.current !== requestId) return;
       setLessons(Array.isArray(lessonData) ? lessonData : []);
       setVirtualSessions(Array.isArray(sessionData) ? sessionData : []);
     } catch (err: any) {
-      showToast(err.message || 'Impossible de charger les leçons et séances de ce cours.', 'error');
+      if (courseLoadRequestRef.current === requestId) showToast(err.message || 'Impossible de charger les leçons et séances de ce cours.', 'error');
     } finally {
-      setLessonsLoading(false);
+      if (courseLoadRequestRef.current === requestId) setLessonsLoading(false);
     }
   };
 
@@ -282,15 +288,22 @@ export const CoursesManager: React.FC = () => {
 
   const loadSessionAttendance = async (sessionId: string) => {
     if (!selectedCourse) return;
+    const courseId = selectedCourse.id;
+    const requestId = ++attendanceLoadRequestRef.current;
     setAttendanceLoading(true);
     setAttendanceSessionId(sessionId);
     try {
-      const data = await apiFetch<any[]>(`/courses/${encodeURIComponent(selectedCourse.id)}/virtual-sessions/${encodeURIComponent(sessionId)}/attendance`);
+      const data = await apiFetch<any[]>(`/courses/${encodeURIComponent(courseId)}/virtual-sessions/${encodeURIComponent(sessionId)}/attendance`);
+      if (attendanceLoadRequestRef.current !== requestId || courseLoadRequestRef.current === 0) return;
       setSessionAttendance(Array.isArray(data) ? data : []);
     } catch (err: any) {
-      setSessionAttendance([]);
-      showToast(err.message || 'Impossible de charger le registre de présence.', 'error');
-    } finally { setAttendanceLoading(false); }
+      if (attendanceLoadRequestRef.current === requestId) {
+        setSessionAttendance([]);
+        showToast(err.message || 'Impossible de charger le registre de présence.', 'error');
+      }
+    } finally {
+      if (attendanceLoadRequestRef.current === requestId) setAttendanceLoading(false);
+    }
   };
 
   const handleAddLesson = async (event: React.FormEvent) => {
@@ -364,7 +377,7 @@ export const CoursesManager: React.FC = () => {
         <div className="rounded-xl border border-[#E8ECEA] bg-white p-4">
           <div className="flex flex-col gap-2 border-b border-[#E8ECEA] pb-3 sm:flex-row sm:items-start sm:justify-between">
             <div><p className="text-[10px] font-bold uppercase tracking-wide text-[#69736D]">Contenu du cours</p><h3 className="mt-1 text-sm font-bold text-[#0A0A0A]">{selectedCourse.title}</h3><p className="mt-1 text-xs text-[#69736D]">{selectedCourse.className} · {selectedCourse.subjectName}</p></div>
-            <button type="button" onClick={() => setSelectedCourse(null)} className="self-start rounded-lg border border-[#D8DED9] px-3 py-1.5 text-xs font-semibold">Fermer</button>
+            <button type="button" onClick={() => { courseLoadRequestRef.current += 1; attendanceLoadRequestRef.current += 1; setSelectedCourse(null); setLessons([]); setVirtualSessions([]); setActiveVirtualSessionId(''); setAttendanceSessionId(''); setSessionAttendance([]); setLessonsLoading(false); setAttendanceLoading(false); }} className="self-start rounded-lg border border-[#D8DED9] px-3 py-1.5 text-xs font-semibold">Fermer</button>
           </div>
           <div className="space-y-3 py-3">
             {lessons.map((lesson) => (
