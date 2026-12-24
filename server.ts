@@ -16,7 +16,7 @@ import crypto from 'crypto';
 import dotenv from 'dotenv';
 import { validateEnvironment } from './src/server/env.ts';
 import { SignalingBroker, type AuthenticatedSocket } from './src/server/signaling.ts';
-import { authorizeMessageRelay } from './src/server/authorization.ts';
+import { authorizeMessageRelay, getTeacherForUser } from './src/server/authorization.ts';
 import { redisClient } from './src/server/redis.ts';
 import { createRedisRateLimitStore } from './src/server/rate-limit-store.ts';
 import { generateSecureBase32Secret } from './src/utils/totp.ts';
@@ -653,10 +653,8 @@ async function startServer() {
         return grants.length ? room : null;
       }
       if (ws.role === 'PROFESSEUR') {
-        const [teacher] = await db.select({ id: teachers.id }).from(teachers).where(and(
-          eq(teachers.id, room.teacherId), eq(teachers.organizationId, currentOrgId), eq(teachers.userId, currentUserId),
-        )).limit(1);
-        if (!teacher || course.teacherId !== teacher.id) return null;
+        const teacher = await getTeacherForUser(currentUserId, currentOrgId);
+        if (!teacher || teacher.id !== room.teacherId || course.teacherId !== teacher.id) return null;
         const [assignment] = await db.select({ teacherId: teacherAssignments.teacherId }).from(teacherAssignments)
           .innerJoin(classSubjects, and(
             eq(classSubjects.organizationId, teacherAssignments.organizationId),
