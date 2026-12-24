@@ -1159,6 +1159,7 @@ apiRouter.get('/auth/profile/avatar', requireAuth, async (req: AuthenticatedRequ
 });
 
 const updateOwnProfile = async (req: AuthenticatedRequest, res: Response) => {
+  let pendingAvatarUpload: { fileUrl: string; organizationId: string } | null = null;
   try {
     const profileSchema = z.object({
       fullName: z.string().trim().min(2).max(120),
@@ -1198,6 +1199,7 @@ const updateOwnProfile = async (req: AuthenticatedRequest, res: Response) => {
         category: 'PROFILE_AVATAR',
       });
       avatarUrl = uploaded.fileUrl;
+      pendingAvatarUpload = { fileUrl: uploaded.fileUrl, organizationId: orgId };
     }
     const updateValues: Record<string, any> = {
       fullName: input.fullName, phone: input.phone, bio: input.bio,
@@ -1207,6 +1209,7 @@ const updateOwnProfile = async (req: AuthenticatedRequest, res: Response) => {
     if (avatarUrl) updateValues.avatarUrl = avatarUrl;
     const [updated] = await db.update(users).set(updateValues).where(eq(users.id, req.user!.id)).returning({ id: users.id });
     if (!updated) return res.status(404).json({ error: 'Profil introuvable.' });
+    pendingAvatarUpload = null;
 
     const [firstName, ...lastParts] = input.fullName.trim().split(/\s+/);
     const lastName = lastParts.join(' ');
@@ -1229,6 +1232,11 @@ const updateOwnProfile = async (req: AuthenticatedRequest, res: Response) => {
     const visibleProfile = profile ? { ...profile, avatarUrl: profile.avatarUrl ? '/api/auth/profile/avatar' : '' } : profile;
     return res.json({ success: true, profile: visibleProfile, user: visibleProfile });
   } catch (err: any) {
+    if (pendingAvatarUpload) {
+      await deleteFile(pendingAvatarUpload.fileUrl, pendingAvatarUpload.organizationId).catch((cleanupError: any) => {
+        console.error('[PROFILE_AVATAR_ROLLBACK_FAILED]', { organizationId: pendingAvatarUpload?.organizationId, errorName: cleanupError?.name || 'UnknownError' });
+      });
+    }
     return sendError(res, err, req, 'UPDATE_PROFILE');
   }
 };
