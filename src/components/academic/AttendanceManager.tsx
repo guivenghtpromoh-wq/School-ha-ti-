@@ -92,12 +92,12 @@ export const AttendanceManager: React.FC = () => {
         const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay() || 7;
         const slots = (Array.isArray(rows) ? rows : []).filter(slot => slot.subjectId === selectedSubjectId && slot.dayOfWeek === weekday);
         setTimetableSlots(slots);
-        setSelectedTimetableId(current => slots.some(slot => slot.id === current) ? current : (slots.length === 1 ? slots[0].id : ''));
+        setSelectedTimetableId(current => slots.some(slot => slot.id === current) || attendanceSessions.some(session => session.date === attendanceDate && session.subjectId === selectedSubjectId && session.timetableId === current) ? current : (slots.length === 1 ? slots[0].id : ''));
         setLoadingTimetableSlots(false);
       })
       .catch((error: any) => { if (active) { setLoadingTimetableSlots(false); showToast(error.message || 'Impossible de charger les créneaux de cette date.', 'error'); } });
     return () => { active = false; };
-  }, [selectedClassId, selectedSubjectId, attendanceDate, showToast]);
+  }, [selectedClassId, selectedSubjectId, attendanceDate, attendanceSessions, showToast]);
   useEffect(() => {
     const option = eligibleOptions.find((item) => item.subjectId === selectedSubjectId);
     setSelectedTeacherId(option?.teacherId || '');
@@ -269,8 +269,9 @@ export const AttendanceManager: React.FC = () => {
 
         <div>
           <label htmlFor="attendance-slot" className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">Créneau horaire</label>
-          <select id="attendance-slot" value={selectedTimetableId} onChange={(e) => setSelectedTimetableId(e.target.value)} disabled={!timetableSlots.length} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] bg-white px-3 py-2 text-sm font-semibold">
+          <select id="attendance-slot" value={selectedTimetableId} onChange={(e) => setSelectedTimetableId(e.target.value)} disabled={!timetableSlots.length && !attendanceSessions.some(session => session.date === attendanceDate && session.subjectId === selectedSubjectId && session.timetableId === selectedTimetableId)} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] bg-white px-3 py-2 text-sm font-semibold">
             <option value="">{loadingTimetableSlots ? 'Chargement des créneaux…' : timetableSlots.length ? 'Choisir un créneau…' : 'Aucun créneau prévu ce jour'}</option>
+            {selectedTimetableId && !timetableSlots.some(slot => slot.id === selectedTimetableId) && attendanceSessions.some(session => session.date === attendanceDate && session.subjectId === selectedSubjectId && session.timetableId === selectedTimetableId) && <option value={selectedTimetableId}>Créneau historique</option>}
             {timetableSlots.map(slot => <option key={slot.id} value={slot.id}>{slot.startTime}–{slot.endTime}{slot.room ? ` · ${slot.room}` : ''}</option>)}
           </select>
         </div>
