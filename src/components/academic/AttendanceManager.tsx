@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { apiFetch } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
-import { UserCheck, Check, X, Clock, AlertCircle } from 'lucide-react';
+import { Check, X, Clock, AlertCircle } from 'lucide-react';
 
 const getLocalDateString = () => { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`; };
 
@@ -289,6 +289,7 @@ export const AttendanceManager: React.FC = () => {
                           </button>
                           </> : <span className="rounded-lg bg-[#F7F8F7] px-3 py-1.5 text-xs font-semibold text-[#46534B]">{currentStatus === 'LATE' ? 'En retard' : currentStatus === 'EXCUSED' ? 'Justifié' : currentStatus === 'ABSENT' ? 'Absent' : currentStatus === 'UNRECORDED' ? 'Non renseigné' : 'Présent'}</span>}
                         </div>
+                        {canTakeAttendance && <input value={notes[st.id] || ''} onChange={(event) => setNotes((previous) => ({ ...previous, [st.id]: event.target.value }))} maxLength={500} placeholder="Observation (facultative)" className="mt-2 min-h-9 w-full max-w-md rounded-lg border border-[#E3EAE5] px-3 text-xs outline-none focus:border-[#0B3D2E]" />}
                       </td>
                     </tr>
                   );
