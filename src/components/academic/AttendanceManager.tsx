@@ -172,13 +172,16 @@ export const AttendanceManager: React.FC = () => {
     if (!canTakeAttendance) return;
     setSaving(true);
     try {
-      const payload = Object.entries(records).map(([studentId, status]) => ({
-        studentId,
-        classId: selectedClassId,
-        date: attendanceDate,
-        status: status === 'LATE' ? 'RETARD' : status === 'EXCUSED' ? 'EXCUSE' : status,
-        note: notes[studentId]?.trim() || undefined,
-      }));
+      const payload = Object.entries(records)
+        .filter(([, status]) => ['PRESENT', 'ABSENT', 'LATE', 'EXCUSED'].includes(status))
+        .map(([studentId, status]) => ({
+          studentId,
+          status: status === 'LATE' ? 'RETARD' : status === 'EXCUSED' ? 'EXCUSE' : status,
+          note: notes[studentId]?.trim() || undefined,
+        }));
+      if (payload.length === 0) {
+        throw new Error('Renseignez au moins une présence avant d’enregistrer la feuille.');
+      }
       if (user?.role === 'DIRECTION' && !selectedTeacherId) {
         throw new Error('Sélectionnez l’enseignant responsable de cette séance.');
       }
@@ -236,7 +239,7 @@ export const AttendanceManager: React.FC = () => {
         <div className="relative z-10 max-w-2xl"><p className="text-[10px] font-bold uppercase tracking-[.22em] text-[#65D99A]">{canTakeAttendance ? 'Registre académique · Appel de classe' : 'Registre académique · Consultation'}</p><h2 className="mt-2 text-2xl font-semibold tracking-tight sm:text-[1.85rem]">{canTakeAttendance ? 'Suivi des présences' : 'Synthèse des présences'}</h2><p className="mt-2 max-w-xl text-sm leading-6 text-[#B6C5BB]">{canTakeAttendance ? 'Enregistrez les présences, retards et absences de votre classe.' : 'Consultez les présences enregistrées pour la classe sélectionnée.'}</p><div className="mt-5 max-w-md"><div className="mb-2 flex items-center justify-between text-[11px] font-medium text-[#B6C5BB]"><span>Appel renseigné</span><span className="tabular-nums text-white">{attendanceCompletion}%</span></div><div className="h-1.5 overflow-hidden rounded-full bg-white/10"><div className="attendance-progress h-full rounded-full bg-[#36C879]" style={{ width: `${attendanceCompletion}%` }} /></div></div></div><div aria-hidden="true" className="pointer-events-none absolute -right-10 -top-24 h-64 w-64 rounded-full border border-[#36C879]/15" /><div aria-hidden="true" className="pointer-events-none absolute -right-2 -top-16 h-48 w-48 rounded-full border border-[#36C879]/10" />
         {canTakeAttendance && <button
           onClick={handleSave}
-          disabled={saving || loadingTimetableSlots || students.length === 0 || !selectedSubjectId || !selectedTeacherId || (timetableSlots.length > 0 && !selectedTimetableId)}
+          disabled={saving || loadingTimetableSlots || students.length === 0 || !Object.values(records).some(status => ['PRESENT', 'ABSENT', 'LATE', 'EXCUSED'].includes(status)) || !selectedSubjectId || !selectedTeacherId || (timetableSlots.length > 0 && !selectedTimetableId)}
           className="attendance-action relative z-10 min-h-12 self-start rounded-xl bg-[#EAF8EF] px-5 py-3 text-sm font-bold text-[#0B3D2E] shadow-lg shadow-black/10 transition hover:-translate-y-0.5 hover:bg-white disabled:cursor-not-allowed disabled:opacity-45"
         >
           {saving ? 'Enregistrement...' : 'Enregistrer la présence'}
