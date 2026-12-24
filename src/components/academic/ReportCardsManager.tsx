@@ -12,7 +12,7 @@ type ReportCardDetails = {
   className: string;
   termName: string;
   academicYearName?: string;
-  evaluations: { id: string; title: string; date: string; maxScore: number; weight: number; score: number | null; comment?: string | null; subjectName: string; subjectCoefficient: number }[];
+  evaluations: { id: string; title: string; date: string; maxScore: number; weight: number; score: number | null; comment?: string | null; subjectId: string; subjectName: string; subjectCoefficient: number }[];
 };
 type ReportCard = {
   id: string;
@@ -139,7 +139,7 @@ export const ReportCardsManager: React.FC = () => {
   const selectedClass = classes.find(item => item.id === selectedClassId);
   const selectedTerm = terms.find(item => item.id === selectedTermId);
   const subjectResults = reportCardDetails ? Object.values(reportCardDetails.evaluations.reduce((groups, evaluation) => {
-    const key = evaluation.subjectName;
+    const key = evaluation.subjectId;
     const group = groups[key] || { subjectName: key, coefficient: Number(evaluation.subjectCoefficient) || 1, evaluations: [] as ReportCardDetails['evaluations'], weightedTotal: 0, totalWeight: 0, hasMissing: false };
     group.evaluations.push(evaluation);
     const score = evaluation.score === null ? null : Number(evaluation.score);
@@ -250,7 +250,7 @@ export const ReportCardsManager: React.FC = () => {
                         <thead className="bg-[#F0F4F1]"><tr><th className="p-2">Matière</th><th className="p-2 text-right">Moyenne /100</th><th className="p-2 text-right">Coef.</th><th className="p-2">Appréciation</th></tr></thead>
                         <tbody>{subjectResults.map((subject, index) => {
                           const average = !subject.hasMissing && subject.totalWeight > 0 ? subject.weightedTotal / subject.totalWeight : null;
-                          return <tr key={subject.subjectName} className={index % 2 ? 'bg-[#FAFBFA]' : ''}>
+                          return <tr key={subject.evaluations[0]?.subjectId || subject.subjectName} className={index % 2 ? 'bg-[#FAFBFA]' : ''}>
                             <td className="border-t border-[#E5EAE6] p-2"><strong>{subject.subjectName}</strong><div className="mt-1 space-y-1 text-[10px] text-[#69736D]">{subject.evaluations.map(evaluation => <p key={evaluation.id}>{evaluation.title} : <strong>{evaluation.score === null ? '—' : Number(evaluation.score).toFixed(2) + ' / ' + Number(evaluation.maxScore).toFixed(2)}</strong>{evaluation.comment ? ' · ' + evaluation.comment : ''}</p>)}</div></td>
                             <td className="border-t border-[#E5EAE6] p-2 text-right font-semibold">{average === null ? '—' : average.toFixed(2)}</td>
                             <td className="border-t border-[#E5EAE6] p-2 text-right">{subject.coefficient.toFixed(2)}</td>
