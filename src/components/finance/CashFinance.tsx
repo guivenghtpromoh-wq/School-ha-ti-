@@ -43,6 +43,7 @@ export const CashFinance: React.FC = () => {
   const [receiptSearch, setReceiptSearch] = useState('');
   const [showInstallmentSetup, setShowInstallmentSetup] = useState(false);
   const [academicYears, setAcademicYears] = useState<any[]>([]);
+  const [enrolledStudentsCount, setEnrolledStudentsCount] = useState(0);
   const [installments, setInstallments] = useState<any[]>([]);
   const [installmentForm, setInstallmentForm] = useState({ academicYearId: '', name: '', installmentNumber: '1', amount: '', currency: 'HTG', dueDate: '', requiredForReportCard: true });
   const [savingInstallment, setSavingInstallment] = useState(false);
@@ -60,6 +61,8 @@ export const CashFinance: React.FC = () => {
   const selectedInvoice = invoices.find((invoice) => invoice.id === selectedInvoiceId);
   const paymentCurrency = selectedInvoice?.currency || 'HTG';
   const selectedOpenBalance = selectedInvoice ? Number(selectedInvoice.balance ?? selectedInvoice.amount) : 0;
+  const installmentAmount = Number(installmentForm.amount) || 0;
+  const installmentEstimatedTotal = installmentAmount * enrolledStudentsCount;
 
   const loadData = async () => {
     setLoading(true);
@@ -82,14 +85,20 @@ export const CashFinance: React.FC = () => {
       setSelectedCashSessionId((current) => openRows.some((session: any) => session.id === current) ? current : (openRows[0]?.id || ''));
       setOpeningRegisterId((current) => current || (Array.isArray(registerRows) ? registerRows.find((register: any) => !register.isOpen)?.id : '') || '');
       if (isDirectorFinanceView && permissions.includes('finance.invoices.read')) {
-        const [feeRows, yearRows] = await Promise.all([
+        const [feeRows, context] = await Promise.all([
           apiFetch<any[]>('/finance/installments').catch(() => []),
-          apiFetch<any[]>('/finance/installment-context').catch(() => []),
+          apiFetch<{ academicYears?: any[]; enrolledStudentsCount?: number; currency?: string }>('/finance/installment-context').catch(() => ({ academicYears: [], enrolledStudentsCount: 0, currency: 'HTG' })),
         ]);
+        const yearRows = Array.isArray(context.academicYears) ? context.academicYears : [];
         setInstallments(feeRows || []);
-        setAcademicYears(yearRows || []);
-        const current = (yearRows || []).find((year: any) => year.isCurrent) || (yearRows || [])[0];
-        if (current) setInstallmentForm((previous) => ({ ...previous, academicYearId: previous.academicYearId || current.id }));
+        setAcademicYears(yearRows);
+        setEnrolledStudentsCount(Number(context.enrolledStudentsCount || 0));
+        const current = yearRows.find((year: any) => year.isCurrent) || yearRows[0];
+        if (current) setInstallmentForm((previous) => ({
+          ...previous,
+          academicYearId: previous.academicYearId || current.id,
+          currency: previous.name || previous.amount || previous.dueDate ? previous.currency : (context.currency === 'USD' ? 'USD' : 'HTG'),
+        }));
       }
     } catch (err: any) {
       showToast(err.message || 'Erreur lors du chargement des données financières.', 'error');
@@ -287,7 +296,15 @@ export const CashFinance: React.FC = () => {
             <label className="text-xs font-semibold text-[#46534B]">Devise<select value={installmentForm.currency} onChange={(event) => setInstallmentForm({ ...installmentForm, currency: event.target.value })} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm"><option value="USD">Dollar américain (USD)</option><option value="HTG">Gourde (HTG)</option></select></label>
             <label className="text-xs font-semibold text-[#46534B]">Date limite<input required type="date" value={installmentForm.dueDate} onChange={(event) => setInstallmentForm({ ...installmentForm, dueDate: event.target.value })} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm"/></label>
             <label className="flex items-center gap-2 text-xs font-semibold text-[#46534B] sm:col-span-2"><input type="checkbox" checked={installmentForm.requiredForReportCard} onChange={(event) => setInstallmentForm({ ...installmentForm, requiredForReportCard: event.target.checked })}/> Ce versement doit être intégralement payé pour débloquer le bulletin.</label>
-            <button type="submit" disabled={savingInstallment || !academicYears.length} className="min-h-11 rounded-lg bg-[#0B3D2E] px-4 text-xs font-bold text-white disabled:opacity-50">{savingInstallment ? 'Création…' : 'Créer le versement et les factures'}</button>
+            <div className="sm:col-span-2 rounded-xl border border-[#DCE8DF] bg-[#F3F8F4] p-3">
+              <div className="grid grid-cols-3 gap-2 text-xs">
+                <div><p className="text-[10px] text-[#69736D]">Élèves concernés</p><p className="mt-1 font-bold tabular-nums text-[#14251C]">{enrolledStudentsCount}</p></div>
+                <div><p className="text-[10px] text-[#69736D]">Par élève</p><p className="mt-1 font-bold tabular-nums text-[#14251C]">{installmentAmount.toFixed(2)} {installmentForm.currency}</p></div>
+                <div><p className="text-[10px] text-[#69736D]">Total estimé</p><p className="mt-1 font-bold tabular-nums text-[#0B3D2E]">{installmentEstimatedTotal.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {installmentForm.currency}</p></div>
+              </div>
+              <p className="mt-2 text-[10px] leading-4 text-[#69736D]">Estimation calculée sur les élèves actuellement inscrits. Le nombre réel de factures sera confirmé à la création.</p>
+            </div>
+            <button type="submit" disabled={savingInstallment || !academicYears.length || enrolledStudentsCount === 0} className="min-h-11 rounded-lg bg-[#0B3D2E] px-4 text-xs font-bold text-white disabled:opacity-50">{savingInstallment ? 'Création…' : 'Créer le versement et les factures'}</button>
           </form>
           <div className="space-y-2"><h4 className="text-xs font-bold text-[#14251C]">Versements configurés</h4>{installments.length ? installments.map((item) => <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E8ECEA] p-3 text-xs"><div><p className="font-semibold text-[#14251C]">{item.installmentNumber}. {item.name}</p><p className="text-[#69736D]">{item.assignedStudents} élèves · échéance {item.dueDate} · {item.requiredForReportCard ? 'Bloque le bulletin' : 'Non bloquant'}</p></div><strong className="text-[#0B3D2E]">{Number(item.amount).toFixed(2)} {item.currency}</strong></div>) : <p className="text-xs text-[#69736D]">Aucun versement configuré.</p>}</div>
         </section>
