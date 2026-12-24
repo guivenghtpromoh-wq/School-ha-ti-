@@ -4424,6 +4424,47 @@ apiRouter.get('/terms', requireAuth, async (req: AuthenticatedRequest, res: Resp
   }
 });
 
+// List only subjects configured and assigned for the selected class.
+apiRouter.get('/academic/eligible-subjects', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), requireDirectionPersonnelPermission('academic.assessments.read'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const classId = typeof req.query.classId === 'string' ? req.query.classId.trim() : '';
+    if (!classId) return res.status(400).json({ error: 'Classe requise.' });
+    const [classRow] = await db.select({ id: classes.id }).from(classes)
+      .where(and(eq(classes.id, classId), eq(classes.organizationId, orgId))).limit(1);
+    if (!classRow) return res.status(404).json({ error: 'Classe introuvable.' });
+
+    const conditions = [
+      eq(teacherAssignments.organizationId, orgId),
+      eq(teacherAssignments.classId, classId),
+      eq(classSubjects.organizationId, orgId),
+      eq(classSubjects.classId, classId),
+    ];
+    if (req.user!.role === 'PROFESSEUR') {
+      const teacher = await getTeacherForUser(req.user!.id, orgId);
+      if (!teacher) return res.json([]);
+      conditions.push(eq(teacherAssignments.teacherId, teacher.id));
+    }
+
+    const rows = await db.select({
+      id: subjects.id,
+      name: subjects.name,
+      code: subjects.code,
+    }).from(teacherAssignments)
+      .innerJoin(classSubjects, and(
+        eq(classSubjects.organizationId, teacherAssignments.organizationId),
+        eq(classSubjects.classId, teacherAssignments.classId),
+        eq(classSubjects.subjectId, teacherAssignments.subjectId),
+      ))
+      .innerJoin(subjects, and(eq(subjects.id, teacherAssignments.subjectId), eq(subjects.organizationId, orgId)))
+      .where(and(...conditions))
+      .orderBy(subjects.name);
+    return res.json([...new Map(rows.map(row => [row.id, row])).values()]);
+  } catch (err: any) {
+    return sendError(res, err, req, 'GET_ELIGIBLE_ASSESSMENT_SUBJECTS');
+  }
+});
+
 // Direction can only assign assessments to teachers actually assigned to the selected class and subject.
 apiRouter.get('/academic/eligible-teachers', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('academic.assessments.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
