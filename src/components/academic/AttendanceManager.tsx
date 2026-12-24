@@ -2,9 +2,18 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { apiFetch } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
-import { Check, X, Clock, AlertCircle } from 'lucide-react';
 
 const getLocalDateString = () => { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`; };
+
+const AttendanceIcon: React.FC<{ name: 'check' | 'close' | 'clock' | 'alert'; className?: string }> = ({ name, className }) => {
+  const paths = {
+    check: <path d="m5 12 4 4L19 6" />,
+    close: <path d="m6 6 12 12M18 6 6 18" />,
+    clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
+    alert: <><circle cx="12" cy="12" r="9" /><path d="M12 8v4m0 4h.01" /></>,
+  };
+  return <svg aria-hidden="true" viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{paths[name]}</svg>;
+};
 
 export const AttendanceManager: React.FC = () => {
   const { showToast } = useToast();
@@ -345,7 +354,7 @@ export const AttendanceManager: React.FC = () => {
                                 : 'bg-[#F7F8F7] text-[#69736D] hover:bg-[#E8ECEA]'
                             }`}
                           >
-                            <Check className="w-3.5 h-3.5" /> Présent
+                            <AttendanceIcon name="check" className="h-3.5 w-3.5" /> Présent
                           </button>
                           <button
                             type="button"
@@ -357,7 +366,7 @@ export const AttendanceManager: React.FC = () => {
                                 : 'bg-[#F7F8F7] text-[#69736D] hover:bg-[#E8ECEA]'
                             }`}
                           >
-                            <X className="w-3.5 h-3.5" /> Absent
+                            <AttendanceIcon name="close" className="h-3.5 w-3.5" /> Absent
                           </button>
                           <button
                             type="button"
@@ -369,7 +378,7 @@ export const AttendanceManager: React.FC = () => {
                                 : 'bg-[#F7F8F7] text-[#69736D] hover:bg-[#E8ECEA]'
                             }`}
                           >
-                            <Clock className="w-3.5 h-3.5" /> En retard
+                            <AttendanceIcon name="clock" className="h-3.5 w-3.5" /> En retard
                           </button>
                           <button
                             type="button"
@@ -381,7 +390,7 @@ export const AttendanceManager: React.FC = () => {
                                 : 'bg-[#F7F8F7] text-[#69736D] hover:bg-[#E8ECEA]'
                             }`}
                           >
-                            <AlertCircle className="w-3.5 h-3.5" /> Justifié
+                            <AttendanceIcon name="alert" className="h-3.5 w-3.5" /> Justifié
                           </button>
                           </> : <span className="rounded-lg bg-[#F7F8F7] px-3 py-1.5 text-xs font-semibold text-[#46534B]">{currentStatus === 'LATE' ? 'En retard' : currentStatus === 'EXCUSED' ? 'Justifié' : currentStatus === 'ABSENT' ? 'Absent' : currentStatus === 'UNRECORDED' ? 'Non renseigné' : 'Présent'}</span>}
                         </div>
