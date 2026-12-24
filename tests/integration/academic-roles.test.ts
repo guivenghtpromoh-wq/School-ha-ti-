@@ -50,6 +50,7 @@ const ids = {
   outsiderUser: 'academic_roles_outsider_user',
   parentUser: 'academic_roles_parent_user',
   teacher: 'academic_roles_teacher',
+  teacherPersonnel: 'academic_roles_teacher_personnel',
   studentA: 'academic_roles_student_a',
   studentB: 'academic_roles_student_b',
   outsiderStudent: 'academic_roles_outsider_student',
@@ -121,8 +122,20 @@ describe('Academic role access with isolated school records', () => {
       id: 'academic_roles_class_subject', organizationId: ids.org, classId: ids.class,
       subjectId: ids.subject, maxScore: 20, coefficient: 2,
     }).onConflictDoNothing();
+    await db.insert(personnel).values({
+      id: ids.teacherPersonnel,
+      organizationId: ids.org,
+      userId: ids.teacherUser,
+      matricule: 'T-ACR-01',
+      firstName: 'Professeur',
+      lastName: 'ACR',
+      gender: 'M',
+      functionTitle: 'Professeur de mathématiques',
+      status: 'ACTIVE',
+    }).onConflictDoNothing();
     await db.insert(teachers).values({
-      id: ids.teacher, organizationId: ids.org, userId: ids.teacherUser, matricule: 'T-ACR-01', specialty: 'Mathématiques',
+      id: ids.teacher, organizationId: ids.org, userId: ids.teacherUser, personnelId: ids.teacherPersonnel,
+      matricule: 'T-ACR-01', specialty: 'Mathématiques',
     }).onConflictDoNothing();
     await db.insert(teacherAssignments).values({
       id: ids.assignment, organizationId: ids.org, teacherId: ids.teacher,
@@ -815,6 +828,24 @@ describe('Academic role access with isolated school records', () => {
       expect(parentAvatar.status).toBe(403);
     } finally {
       await db.update(students).set({ status: 'ENROLLED' }).where(eq(students.id, ids.studentA));
+    }
+  });
+
+  it('revokes teacher academic access when the linked personnel record is archived', async () => {
+    await db.update(personnel).set({ status: 'ARCHIVED' }).where(eq(personnel.id, ids.teacherPersonnel));
+    try {
+      const teacherAttendance = await request(app)
+        .get(`/api/attendance/records?classId=${ids.class}&date=2026-11-12&subjectId=${ids.subject}`)
+        .set('Authorization', `Bearer ${teacherToken}`);
+      expect(teacherAttendance.status).toBe(403);
+
+      const teacherCourses = await request(app)
+        .get('/api/courses')
+        .set('Authorization', `Bearer ${teacherToken}`);
+      expect(teacherCourses.status).toBe(200);
+      expect(teacherCourses.body).toHaveLength(0);
+    } finally {
+      await db.update(personnel).set({ status: 'ACTIVE' }).where(eq(personnel.id, ids.teacherPersonnel));
     }
   });
 
