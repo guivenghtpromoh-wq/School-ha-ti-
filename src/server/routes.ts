@@ -1950,7 +1950,7 @@ apiRouter.post('/classes/:id/subjects', requireAuth, requireRole(['DIRECTION']),
       entityId: saved.id,
       details: `Configuration de la matière ${subjectId} pour la classe ${classId} : barème ${maxScore}, coefficient ${coefficient}.`,
     });
-    return res.status(200).json({ ...saved, name: undefined, code: undefined });
+    return res.status(200).json(saved);
   } catch (err: any) {
     return sendError(res, err, req, 'UPSERT_CLASS_SUBJECT');
   }
