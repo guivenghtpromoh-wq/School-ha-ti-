@@ -87,6 +87,7 @@ describe('Academic role access with isolated school records', () => {
 
     await seedDirectionPersonnelPermissions(ids.org, ids.direction, [
       'academic.assessments.manage',
+      'academic.assessments.read',
       'academic.report_cards.manage',
       'student.support.read',
       'student.support.manage',
