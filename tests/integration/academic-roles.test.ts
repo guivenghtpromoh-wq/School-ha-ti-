@@ -177,6 +177,11 @@ describe('Academic role access with isolated school records', () => {
       .get('/api/attendance/my-records')
       .set('Authorization', `Bearer ${directionToken}`);
     expect(response.status).toBe(403);
+
+    const sessions = await request(app)
+      .get('/api/attendance')
+      .set('Authorization', `Bearer ${directionToken}`);
+    expect(sessions.status).toBe(403);
   });
 
   it('student can see only their own published grades and attendance', async () => {
