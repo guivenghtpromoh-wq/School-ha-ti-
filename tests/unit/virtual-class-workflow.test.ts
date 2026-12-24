@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canTransitionVirtualClassSession } from '../../src/server/virtual-class-workflow.ts';
+import { canStudentAccessVirtualClassRoom, canTransitionVirtualClassSession } from '../../src/server/virtual-class-workflow.ts';
 
 describe('virtual classroom session lifecycle', () => {
   it('allows starting or cancelling a scheduled session', () => {
@@ -21,5 +21,22 @@ describe('virtual classroom session lifecycle', () => {
 
   it('rejects skipping the live state', () => {
     expect(canTransitionVirtualClassSession('SCHEDULED', 'COMPLETED')).toBe(false);
+  });
+});
+
+describe('virtual classroom student room authorization', () => {
+  it('allows only enrolled students in the matching class of a published course', () => {
+    expect(canStudentAccessVirtualClassRoom('PUBLISHED', 'class-a', 'class-a', 'ENROLLED', 'class-a')).toBe(true);
+  });
+
+  it('denies students when the course is not published', () => {
+    expect(canStudentAccessVirtualClassRoom('DRAFT', 'class-a', 'class-a', 'ENROLLED', 'class-a')).toBe(false);
+    expect(canStudentAccessVirtualClassRoom('ARCHIVED', 'class-a', 'class-a', 'ENROLLED', 'class-a')).toBe(false);
+  });
+
+  it('denies withdrawn students and mismatched course or session classes', () => {
+    expect(canStudentAccessVirtualClassRoom('PUBLISHED', 'class-a', 'class-a', 'WITHDRAWN', 'class-a')).toBe(false);
+    expect(canStudentAccessVirtualClassRoom('PUBLISHED', 'class-a', 'class-a', 'ENROLLED', 'class-b')).toBe(false);
+    expect(canStudentAccessVirtualClassRoom('PUBLISHED', 'class-b', 'class-a', 'ENROLLED', 'class-a')).toBe(false);
   });
 });
