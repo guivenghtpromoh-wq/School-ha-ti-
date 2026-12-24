@@ -3813,10 +3813,22 @@ apiRouter.get('/attendance/my-records', requireAuth, async (req: AuthenticatedRe
         sql`(
           ${attendanceSessions.subjectId} IS NULL OR EXISTS (
             SELECT 1 FROM teacher_assignments ta
+            INNER JOIN class_subjects cs
+              ON cs.organization_id = ta.organization_id
+             AND cs.class_id = ta.class_id
+             AND cs.subject_id = ta.subject_id
             WHERE ta.organization_id = ${orgId}
               AND ta.teacher_id = ${teacher.id}
               AND ta.class_id = ${attendanceSessions.classId}
               AND ta.subject_id = ${attendanceSessions.subjectId}
+              AND ta.id = (
+                SELECT ta_latest.id FROM teacher_assignments ta_latest
+                WHERE ta_latest.organization_id = ta.organization_id
+                  AND ta_latest.class_id = ta.class_id
+                  AND ta_latest.subject_id = ta.subject_id
+                ORDER BY ta_latest.created_at DESC, ta_latest.id DESC
+                LIMIT 1
+              )
           )
         )`
       );
