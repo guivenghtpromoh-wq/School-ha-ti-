@@ -221,6 +221,11 @@ describe('Academic role access with isolated school records', () => {
     expect(attendance.status).toBe(200);
     expect(attendance.body).toHaveLength(1);
     expect(attendance.body[0].studentId).toBe(ids.studentA);
+
+    const forbiddenAttendance = await request(app)
+      .get(`/api/attendance/my-records?studentId=${ids.studentB}`)
+      .set('Authorization', `Bearer ${studentToken}`);
+    expect(forbiddenAttendance.status).toBe(403);
   });
 
   it('parent can consult multiple linked children but not an unrelated student', async () => {
@@ -248,6 +253,17 @@ describe('Academic role access with isolated school records', () => {
       .set('Authorization', `Bearer ${parentToken}`);
     expect(attendance.status).toBe(200);
     expect(new Set(attendance.body.map((row: any) => row.studentId))).toEqual(new Set([ids.studentA, ids.studentB]));
+
+    const oneChildAttendance = await request(app)
+      .get(`/api/attendance/my-records?studentId=${ids.studentB}`)
+      .set('Authorization', `Bearer ${parentToken}`);
+    expect(oneChildAttendance.status).toBe(200);
+    expect(oneChildAttendance.body.every((row: any) => row.studentId === ids.studentB)).toBe(true);
+
+    const forbiddenAttendance = await request(app)
+      .get(`/api/attendance/my-records?studentId=${ids.outsiderStudent}`)
+      .set('Authorization', `Bearer ${parentToken}`);
+    expect(forbiddenAttendance.status).toBe(403);
   });
 
   it('direction can create complete student support plans, goals and dated actions', async () => {
