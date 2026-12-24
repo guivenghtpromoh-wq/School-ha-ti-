@@ -4145,11 +4145,13 @@ apiRouter.post('/attendance', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR
             eq(teacherAssignments.organizationId, orgId),
             eq(teacherAssignments.teacherId, selectedTeacher.id),
             eq(teacherAssignments.classId, classId),
-            sql` ${teacherAssignments.createdAt} = (
-              SELECT MAX(ta_latest.created_at) FROM teacher_assignments ta_latest
+            sql` ${teacherAssignments.id} = (
+              SELECT ta_latest.id FROM teacher_assignments ta_latest
               WHERE ta_latest.organization_id = ${orgId}
                 AND ta_latest.class_id = ${classId}
                 AND ta_latest.subject_id = ${teacherAssignments.subjectId}
+              ORDER BY ta_latest.created_at DESC, ta_latest.id DESC
+              LIMIT 1
             )`,
           ))
           .limit(1);
