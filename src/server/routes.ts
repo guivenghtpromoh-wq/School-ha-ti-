@@ -10167,10 +10167,30 @@ apiRouter.get('/dashboard/stats', requireAuth, async (req: AuthenticatedRequest,
       const teacherId = teacherRows[0]?.id;
       if (teacherId) {
         const [classesRows, coursesRows, assignmentsRows, sessionsRows] = await Promise.all([
-          db.select({ count: count() }).from(teacherAssignments).where(and(eq(teacherAssignments.organizationId, orgId), eq(teacherAssignments.teacherId, teacherId))),
-          db.select({ count: count() }).from(courses).where(and(eq(courses.organizationId, orgId), eq(courses.teacherId, teacherId))),
-          db.select({ count: count() }).from(assignments).where(and(eq(assignments.organizationId, orgId), eq(assignments.teacherId, teacherId))),
-          db.select({ count: count() }).from(attendanceSessions).where(and(eq(attendanceSessions.organizationId, orgId), eq(attendanceSessions.teacherId, teacherId))),
+          db.select({ count: sql<number>`count(DISTINCT ${teacherAssignments.classId})` })
+            .from(teacherAssignments)
+            .innerJoin(classes, and(eq(classes.id, teacherAssignments.classId), eq(classes.organizationId, orgId)))
+            .where(and(eq(teacherAssignments.organizationId, orgId), eq(teacherAssignments.teacherId, teacherId))),
+          db.select({ count: count() }).from(courses).where(and(
+            eq(courses.organizationId, orgId), eq(courses.teacherId, teacherId),
+            sql`EXISTS (SELECT 1 FROM teacher_assignments ta WHERE ta.organization_id = ${orgId} AND ta.teacher_id = ${teacherId} AND ta.class_id = ${courses.classId} AND ta.subject_id = ${courses.subjectId})`
+          )),
+          db.select({ count: count() }).from(assignments).where(and(
+            eq(assignments.organizationId, orgId), eq(assignments.teacherId, teacherId),
+            sql`EXISTS (SELECT 1 FROM teacher_assignments ta WHERE ta.organization_id = ${orgId} AND ta.teacher_id = ${teacherId} AND ta.class_id = ${assignments.classId} AND ta.subject_id = ${assignments.subjectId})`
+          )),
+          db.select({ count: count() }).from(attendanceSessions).where(and(
+            eq(attendanceSessions.organizationId, orgId), eq(attendanceSessions.teacherId, teacherId),
+            sql`(
+              ${attendanceSessions.subjectId} IS NULL OR EXISTS (
+                SELECT 1 FROM teacher_assignments ta
+                WHERE ta.organization_id = ${orgId}
+                  AND ta.teacher_id = ${teacherId}
+                  AND ta.class_id = ${attendanceSessions.classId}
+                  AND ta.subject_id = ${attendanceSessions.subjectId}
+              )
+            )`
+          )),
         ]);
         Object.assign(result, {
           teacherClassesCount: Number(classesRows[0]?.count || 0),
