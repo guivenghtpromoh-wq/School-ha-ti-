@@ -327,6 +327,18 @@ describe('Academic role access with isolated school records', () => {
       expect(withdrawnStudentHomework.status).toBe(200);
       expect(withdrawnStudentHomework.body).toHaveLength(0);
 
+      const attendanceWithWithdrawnStudent = await request(app)
+        .post('/api/attendance')
+        .set('Authorization', `Bearer ${teacherToken}`)
+        .send({
+          classId: ids.class,
+          teacherId: ids.teacher,
+          subjectId: ids.subject,
+          date: '2026-12-22',
+          records: [{ studentId: ids.studentA, status: 'PRESENT' }],
+        });
+      expect(attendanceWithWithdrawnStudent.status).toBe(400);
+
       const withdrawnStudentClasses = await request(app)
         .get('/api/classes')
         .set('Authorization', `Bearer ${studentToken}`);
