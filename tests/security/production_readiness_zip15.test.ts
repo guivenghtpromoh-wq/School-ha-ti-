@@ -14,6 +14,7 @@ import {
   documents,
 } from '../../src/db/schema.ts';
 import { hashPassword, createSession } from '../../src/server/auth.ts';
+import { seedDirectionPersonnelPermissions } from '../helpers/seedDirectionPersonnelPermissions.ts';
 import { validateEnvironment } from '../../src/server/env.ts';
 import { eq, sql } from 'drizzle-orm';
 import type { User } from '../../src/types/index.ts';
@@ -99,6 +100,7 @@ describe('ZIP 15 — Production Readiness & Security Tests (17 Invariants)', () 
       },
     ]);
 
+    await seedDirectionPersonnelPermissions(schoolAId, dirUserA.id, ['personnel.create']);
     dirTokenA = await createSession(dirUserA);
     dirTokenB = await createSession(dirUserB);
 

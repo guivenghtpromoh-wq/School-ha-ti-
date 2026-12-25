@@ -4,8 +4,9 @@ import crypto from 'crypto';
 import { eq } from 'drizzle-orm';
 import { createExpressApp } from '../../server.ts';
 import { db, initDatabase } from '../../src/db/index.ts';
-import { organizations, users, cashRegisters, cashSessions, sessions, auditLogs } from '../../src/db/schema.ts';
+import { organizations, users, personnel, personnelPermissions, cashRegisters, cashSessions, sessions, auditLogs } from '../../src/db/schema.ts';
 import { createSession } from '../../src/server/auth.ts';
+import { seedDirectionPersonnelPermissions } from '../helpers/seedDirectionPersonnelPermissions.ts';
 
 describe('Cash session opening concurrency', () => {
   const organizationId = 'org_cash_session_' + crypto.randomUUID();
@@ -26,6 +27,7 @@ describe('Cash session opening concurrency', () => {
       email: userId + '@test.invalid', passwordHash: 'not-used', role: 'DIRECTION',
       fullName: 'Direction Test', isActive: true,
     });
+    await seedDirectionPersonnelPermissions(organizationId, userId, ['finance.cash.read', 'finance.cash.manage']);
     await db.insert(cashRegisters).values({ id: registerId, organizationId, name: 'Caisse de test', isOpen: false, currentBalance: '0.00' });
     sessionToken = await createSession({
       id: userId, organizationId, scope: 'SCHOOL', institutionalId: 'DIR-TEST',
@@ -51,6 +53,8 @@ describe('Cash session opening concurrency', () => {
   afterAll(async () => {
     await db.delete(cashSessions).where(eq(cashSessions.cashRegisterId, registerId));
     await db.delete(cashRegisters).where(eq(cashRegisters.id, registerId));
+    await db.delete(personnelPermissions).where(eq(personnelPermissions.organizationId, organizationId));
+    await db.delete(personnel).where(eq(personnel.organizationId, organizationId));
     await db.delete(sessions).where(eq(sessions.userId, userId));
     await db.delete(auditLogs).where(eq(auditLogs.userId, userId));
     await db.delete(users).where(eq(users.id, userId));

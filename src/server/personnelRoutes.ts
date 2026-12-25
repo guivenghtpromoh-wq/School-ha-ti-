@@ -7,6 +7,7 @@ import {
   personnelFunctions,
   personnelDepartments,
   personnelPermissions,
+  personnelPermissionRequests,
   personnelDocuments,
   personnelHistory,
   documents,
@@ -15,11 +16,14 @@ import {
   sessions,
   activationCodes,
 } from '../db/schema.ts';
-import { eq, and, desc, sql, or, ilike, inArray } from 'drizzle-orm';
+import { eq, and, desc, sql, or, ilike, inArray, isNull, gt } from 'drizzle-orm';
 import {
   type AuthenticatedRequest,
   requireAuth,
   requireRole,
+  requireSchoolPermission,
+  requireOperationalPermission,
+  requirePersonnelPermission,
   generateActivationCode,
 } from './auth.ts';
 import { logAudit } from './audit.ts';
@@ -33,7 +37,7 @@ const personnelCreateSchema = z.object({
   matricule: z.string().min(2, 'Le matricule est requis.'),
   firstName: z.string().min(2, 'Le prénom est requis.'),
   lastName: z.string().min(2, 'Le nom de famille est requis.'),
-  gender: z.enum(['M', 'F']),
+  gender: z.enum(['M', 'F', 'N']),
   email: z.string().email('Email invalide.').optional().or(z.literal('')),
   phone: z.string().optional().default(''),
   nationalId: z.string().optional().default(''), // CIN ou NIF
@@ -51,7 +55,7 @@ const personnelCreateSchema = z.object({
 const personnelUpdateSchema = z.object({
   firstName: z.string().min(2).optional(),
   lastName: z.string().min(2).optional(),
-  gender: z.enum(['M', 'F']).optional(),
+  gender: z.enum(['M', 'F', 'N']).optional(),
   email: z.string().email().optional().or(z.literal('')),
   phone: z.string().optional(),
   nationalId: z.string().optional(),
@@ -64,12 +68,29 @@ const personnelUpdateSchema = z.object({
   notes: z.string().optional(),
 });
 
+async function hasActivePersonnelPermission(organizationId: string, userId: string, permission: string): Promise<boolean> {
+  const profiles = await db.select({ id: personnel.id }).from(personnel).where(and(
+    eq(personnel.organizationId, organizationId),
+    eq(personnel.userId, userId),
+    eq(personnel.status, 'ACTIVE'),
+  ));
+  if (profiles.length !== 1) return false;
+  const [grant] = await db.select({ id: personnelPermissions.id }).from(personnelPermissions).where(and(
+    eq(personnelPermissions.organizationId, organizationId),
+    eq(personnelPermissions.personnelId, profiles[0].id),
+    eq(personnelPermissions.permission, permission),
+    isNull(personnelPermissions.revokedAt),
+    or(isNull(personnelPermissions.expiresAt), gt(personnelPermissions.expiresAt, new Date())),
+  )).limit(1);
+  return Boolean(grant);
+}
+
 // ============================================================
 // 1. PERSONNEL LIST & DETAIL (Direction only)
 // ============================================================
 
 // List personnel of organization
-personnelRouter.get(['/direction/personnel', '/personnel'], requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+personnelRouter.get(['/direction/personnel', '/personnel'], requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('personnel.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const { department, functionTitle, status, search } = req.query as Record<string, string>;
@@ -110,7 +131,6 @@ personnelRouter.get(['/direction/personnel', '/personnel'], requireAuth, require
         phone: personnel.phone,
         functionTitle: personnel.functionTitle,
         departmentName: personnel.departmentName,
-        contractType: personnel.contractType,
         status: personnel.status,
         createdAt: personnel.createdAt,
         updatedAt: personnel.updatedAt,
@@ -127,7 +147,7 @@ personnelRouter.get(['/direction/personnel', '/personnel'], requireAuth, require
 });
 
 // Get single personnel detail with full relations (documents, history, permissions, user status)
-personnelRouter.get('/direction/personnel/:id', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+personnelRouter.get('/direction/personnel/:id', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('personnel.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const id = req.params.id;
@@ -143,38 +163,52 @@ personnelRouter.get('/direction/personnel/:id', requireAuth, requireRole(['DIREC
     }
     const staff = staffList[0];
 
-    // Documents
-    const docs = await db
-      .select()
-      .from(personnelDocuments)
-      .where(and(eq(personnelDocuments.personnelId, id), eq(personnelDocuments.organizationId, orgId)))
-      .orderBy(desc(personnelDocuments.createdAt));
+    // Sensitive relations are returned only when the current Director has
+    // the corresponding active grant on their own personnel profile.
+    const requesterProfiles = await db.select({ id: personnel.id }).from(personnel).where(and(
+      eq(personnel.organizationId, orgId),
+      eq(personnel.userId, req.user!.id),
+      eq(personnel.status, 'ACTIVE'),
+    ));
+    const requesterProfile = requesterProfiles.length === 1 ? requesterProfiles[0] : null;
+    const requesterGrants = requesterProfile
+      ? await db.select({ permission: personnelPermissions.permission }).from(personnelPermissions).where(and(
+          eq(personnelPermissions.organizationId, orgId),
+          eq(personnelPermissions.personnelId, requesterProfile.id),
+          isNull(personnelPermissions.revokedAt),
+          or(isNull(personnelPermissions.expiresAt), gt(personnelPermissions.expiresAt, new Date())),
+        ))
+      : [];
+    const hasGrant = (permission: string) => requesterGrants.some((grant) => grant.permission === permission);
 
+    const docs = hasGrant('personnel.documents.read')
+      ? await db.select().from(personnelDocuments)
+          .where(and(eq(personnelDocuments.personnelId, id), eq(personnelDocuments.organizationId, orgId)))
+          .orderBy(desc(personnelDocuments.createdAt))
+      : [];
     const safeDocs = docs.map((doc) => ({
       ...doc,
       fileUrl: '/api/personnel-documents/' + doc.id + '/download',
     }));
 
-    // History
-    const history = await db
-      .select({
-        id: personnelHistory.id,
-        action: personnelHistory.action,
-        details: personnelHistory.details,
-        createdAt: personnelHistory.createdAt,
-        performedByUserId: personnelHistory.performedByUserId,
-        authorName: users.fullName,
-      })
-      .from(personnelHistory)
-      .leftJoin(users, and(eq(users.id, personnelHistory.performedByUserId), eq(users.organizationId, orgId), eq(personnelHistory.organizationId, orgId)))
-      .where(and(eq(personnelHistory.personnelId, id), eq(personnelHistory.organizationId, orgId)))
-      .orderBy(desc(personnelHistory.createdAt));
+    const history = hasGrant('personnel.history.read')
+      ? await db.select({
+          id: personnelHistory.id,
+          action: personnelHistory.action,
+          details: personnelHistory.details,
+          createdAt: personnelHistory.createdAt,
+          performedByUserId: personnelHistory.performedByUserId,
+          authorName: users.fullName,
+        }).from(personnelHistory)
+          .leftJoin(users, and(eq(users.id, personnelHistory.performedByUserId), eq(users.organizationId, orgId), eq(personnelHistory.organizationId, orgId)))
+          .where(and(eq(personnelHistory.personnelId, id), eq(personnelHistory.organizationId, orgId)))
+          .orderBy(desc(personnelHistory.createdAt))
+      : [];
 
-    // Permissions
-    const perms = await db
-      .select()
-      .from(personnelPermissions)
-      .where(and(eq(personnelPermissions.personnelId, id), eq(personnelPermissions.organizationId, orgId)));
+    const perms = hasGrant('personnel.permissions.read')
+      ? await db.select().from(personnelPermissions)
+          .where(and(eq(personnelPermissions.personnelId, id), eq(personnelPermissions.organizationId, orgId)))
+      : [];
 
     // User account if active
     let linkedUser = null;
@@ -215,7 +249,7 @@ personnelRouter.get('/direction/personnel/:id', requireAuth, requireRole(['DIREC
         phone: staff.phone,
         functionTitle: staff.functionTitle,
         departmentName: staff.departmentName,
-        contractType: staff.contractType,
+        ...(hasGrant('hr.records.read') || hasGrant('hr.records.manage') ? { contractType: staff.contractType } : {}),
         status: staff.status,
         createdAt: staff.createdAt,
         updatedAt: staff.updatedAt,
@@ -224,7 +258,7 @@ personnelRouter.get('/direction/personnel/:id', requireAuth, requireRole(['DIREC
       history,
       permissions: perms.map((p: any) => p.permission),
       user: linkedUser,
-      teacher: teacherRecord[0] || null,
+      teacher: hasGrant('hr.records.read') || hasGrant('hr.records.manage') ? teacherRecord[0] || null : null,
     });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
@@ -232,10 +266,15 @@ personnelRouter.get('/direction/personnel/:id', requireAuth, requireRole(['DIREC
 });
 
 // Create new personnel member
-personnelRouter.post(['/direction/personnel', '/personnel'], requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+personnelRouter.post(['/direction/personnel', '/personnel'], requireAuth, requireRole(['DIRECTION']), requirePersonnelPermission('personnel.create'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const data = personnelCreateSchema.parse(req.body);
+    const hasHrRecordsManage = await hasActivePersonnelPermission(orgId, req.user!.id, 'hr.records.manage');
+    const sensitiveCreateFields = [data.nationalId, data.address, data.contractStartDate, data.contractEndDate, data.notes];
+    if (!hasHrRecordsManage && sensitiveCreateFields.some((value) => String(value || '').trim().length > 0)) {
+      return res.status(403).json({ error: 'L’habilitation RH est requise pour les données contractuelles et personnelles sensibles.' });
+    }
     const cleanMatricule = data.matricule.trim().toUpperCase();
 
     // Check matricule uniqueness within tenant
@@ -350,11 +389,16 @@ personnelRouter.post(['/direction/personnel', '/personnel'], requireAuth, requir
 });
 
 // Update personnel member
-personnelRouter.put('/direction/personnel/:id', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+personnelRouter.put('/direction/personnel/:id', requireAuth, requireRole(['DIRECTION']), requirePersonnelPermission('personnel.update'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const id = req.params.id;
     const data = personnelUpdateSchema.parse(req.body);
+    const sensitiveUpdateFields = ['nationalId', 'address', 'contractType', 'contractStartDate', 'contractEndDate', 'notes'] as const;
+    if (sensitiveUpdateFields.some((field) => data[field] !== undefined)
+      && !(await hasActivePersonnelPermission(orgId, req.user!.id, 'hr.records.manage'))) {
+      return res.status(403).json({ error: 'L’habilitation RH est requise pour modifier les données contractuelles et personnelles sensibles.' });
+    }
 
     const existing = await db
       .select()
@@ -409,7 +453,7 @@ personnelRouter.put('/direction/personnel/:id', requireAuth, requireRole(['DIREC
 });
 
 // Suspend personnel
-personnelRouter.post('/direction/personnel/:id/suspend', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+personnelRouter.post('/direction/personnel/:id/suspend', requireAuth, requireRole(['DIRECTION']), requirePersonnelPermission('personnel.archive'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const id = req.params.id;
@@ -481,7 +525,7 @@ personnelRouter.post('/direction/personnel/:id/suspend', requireAuth, requireRol
 });
 
 // Reactivate personnel
-personnelRouter.post('/direction/personnel/:id/reactivate', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+personnelRouter.post('/direction/personnel/:id/reactivate', requireAuth, requireRole(['DIRECTION']), requirePersonnelPermission('personnel.archive'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const id = req.params.id;
@@ -532,7 +576,7 @@ personnelRouter.post('/direction/personnel/:id/reactivate', requireAuth, require
 
 // Link an existing account to a personnel record inside the same establishment.
 // This is required before individual confidential-record permissions can be granted.
-personnelRouter.post('/direction/personnel/:id/link-account', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+personnelRouter.post('/direction/personnel/:id/link-account', requireAuth, requireRole(['DIRECTION']), requirePersonnelPermission('personnel.invitations.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     if (!orgId) return res.status(403).json({ error: 'Identifiant d’établissement manquant.' });
@@ -551,6 +595,9 @@ personnelRouter.post('/direction/personnel/:id/link-account', requireAuth, requi
       .where(and(eq(users.organizationId, orgId), eq(users.email, email), eq(users.isActive, true)))
       .limit(1);
     if (!targetUser) return res.status(404).json({ error: 'Aucun compte actif correspondant dans cet établissement.' });
+    if (targetUser.role === 'DIRECTION') {
+      return res.status(403).json({ error: 'Les comptes Direction doivent être liés par le processus sécurisé d’activation de leur invitation.' });
+    }
 
     const [teacherProfile] = await db.select({ id: teachers.id, userId: teachers.userId }).from(teachers).where(and(
       eq(teachers.organizationId, orgId), eq(teachers.personnelId, id),
@@ -596,7 +643,7 @@ personnelRouter.post('/direction/personnel/:id/link-account', requireAuth, requi
 // ============================================================
 // 2. PERMISSIONS MANAGEMENT
 // ============================================================
-personnelRouter.get('/direction/personnel/:id/permissions', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+personnelRouter.get('/direction/personnel/:id/permissions', requireAuth, requireRole(['DIRECTION']), requirePersonnelPermission('personnel.permissions.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const id = req.params.id;
@@ -613,16 +660,30 @@ personnelRouter.get('/direction/personnel/:id/permissions', requireAuth, require
 });
 
 export const ALLOWED_PERSONNEL_PERMISSIONS = new Set([
+  'student.support.read',
+  'student.support.manage',
   'personnel.read',
   'personnel.create',
   'personnel.update',
   'personnel.archive',
   'personnel.permissions.read',
-  'personnel.permissions.manage',
-  'personnel.documents.read',
-  'personnel.documents.manage',
   'personnel.history.read',
+  'personnel.documents.manage',
+  'personnel.documents.read',
+  'personnel.permissions.manage',
   'personnel.invitations.manage',
+  'academic.structure.manage',
+  'academic.competencies.read',
+  'academic.attendance.read',
+  'academic.assessments.read',
+  'academic.grades.read',
+  'academic.report_cards.read',
+  'academic.courses.read',
+  'academic.assignments.read',
+  'academic.competencies.manage',
+  'academic.competencies.evaluate',
+  'academic.assessments.manage',
+  'academic.assignments.manage',
   'academic.grades.manage',
   'academic.attendance.take',
   'academic.courses.manage',
@@ -662,60 +723,112 @@ export const ALLOWED_PERSONNEL_PERMISSIONS = new Set([
   'student.health.manage',
   'student.discipline.read',
   'student.discipline.manage',
+  'notifications.manage',
 ]);
 
-personnelRouter.post('/direction/personnel/:id/permissions', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+// Only permissions with a corresponding server-side enforcement point may be
+// requested for the Director. Role defaults and unimplemented capabilities stay out.
+export const DIRECTOR_REQUESTABLE_PERMISSIONS = new Set([
+  'personnel.create',
+  'personnel.update',
+  'personnel.archive',
+  'personnel.permissions.read',
+  'personnel.permissions.manage',
+  'personnel.history.read',
+  'personnel.documents.read',
+  'personnel.documents.manage',
+  'personnel.invitations.manage',
+  'students.manage',
+  'guardians.manage',
+  'student.support.read',
+  'student.support.manage',
+  'student.health.read',
+  'student.health.manage',
+  'student.discipline.read',
+  'student.discipline.manage',
+  'academic.structure.manage',
+  'academic.competencies.read',
+  'academic.attendance.read',
+  'academic.competencies.manage',
+  'academic.competencies.evaluate',
+  'academic.attendance.take',
+  'academic.timetables.manage',
+  'academic.assessments.manage',
+  'academic.grades.manage',
+  'academic.courses.manage',
+  'academic.assignments.manage',
+  'academic.report_cards.manage',
+  'finance.cash.read',
+  'finance.cash.manage',
+  'finance.invoices.read',
+  'finance.invoices.manage',
+  'finance.payments.manage',
+  'notifications.manage',
+  'admissions.read',
+  'admissions.manage',
+  'documents.manage',
+  'library.read',
+  'library.manage',
+  'transport.read',
+  'transport.manage',
+  'canteen.read',
+  'canteen.manage',
+  'inventory.read',
+  'inventory.manage',
+  'maintenance.read',
+  'maintenance.manage',
+  'boarding.read',
+  'boarding.manage',
+  'hr.records.read',
+  'hr.records.manage',
+  'hr.payroll.read',
+  'hr.payroll.manage',
+]);
+
+// Direction may assign operational permissions to other personnel profiles,
+// but cannot grant additional privileges to its own account through this legacy route.
+personnelRouter.post('/direction/personnel/:id/permissions', requireAuth, requireRole(['DIRECTION']), requirePersonnelPermission('personnel.permissions.read'), requirePersonnelPermission('personnel.permissions.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const id = req.params.id;
-    const { permissions } = req.body; // array of strings
+    const { permissions } = req.body;
+    if (!orgId) return res.status(403).json({ error: 'Identifiant d’établissement manquant.' });
 
-    if (!orgId) {
-      return res.status(403).json({ error: 'Identifiant d’établissement manquant.' });
+    const [targetStaff] = await db.select().from(personnel).where(and(
+      eq(personnel.id, id), eq(personnel.organizationId, orgId),
+    )).limit(1);
+    if (!targetStaff) return res.status(404).json({ error: 'Membre du personnel introuvable dans votre établissement.' });
+    if (targetStaff.userId) {
+      const [targetAccount] = await db.select({ role: users.role }).from(users).where(and(
+        eq(users.id, targetStaff.userId),
+        eq(users.organizationId, orgId),
+      )).limit(1);
+      if (targetStaff.userId === req.user!.id || targetAccount?.role === 'DIRECTION') {
+        return res.status(403).json({ error: 'Les habilitations de tout compte Direction doivent être accordées par un administrateur via le workflow de demande.' });
+      }
     }
-
-    // Verify target personnel exists and belongs to the same organization
-    const targetStaff = await db
-      .select()
-      .from(personnel)
-      .where(and(eq(personnel.id, id), eq(personnel.organizationId, orgId)))
-      .limit(1);
-
-    if (targetStaff.length === 0) {
-      return res.status(404).json({ error: 'Membre du personnel introuvable dans votre établissement.' });
-    }
-
-    if (!Array.isArray(permissions)) {
-      return res.status(400).json({ error: 'La liste des permissions doit être un tableau.' });
-    }
-
-    // Strict allow-list validation (Directive 9)
-    for (const p of permissions) {
-      if (typeof p !== 'string' || !ALLOWED_PERSONNEL_PERMISSIONS.has(p)) {
-        return res.status(400).json({
-          error: `Permission non autorisée ou inconnue : '${p}'.`,
-          allowedPermissions: Array.from(ALLOWED_PERSONNEL_PERMISSIONS),
-        });
+    if (!Array.isArray(permissions)) return res.status(400).json({ error: 'La liste des permissions doit être un tableau.' });
+    for (const permission of permissions) {
+      if (typeof permission !== 'string' || !ALLOWED_PERSONNEL_PERMISSIONS.has(permission)) {
+        return res.status(400).json({ error: `Permission non autorisée ou inconnue : '${permission}'.` });
       }
     }
 
     await db.transaction(async (tx: any) => {
-      // Clear existing
-      await tx
-        .delete(personnelPermissions)
-        .where(and(eq(personnelPermissions.personnelId, id), eq(personnelPermissions.organizationId, orgId)));
-
-      // Add new validated permissions
-      for (const p of permissions) {
+      await tx.delete(personnelPermissions).where(and(
+        eq(personnelPermissions.personnelId, id),
+        eq(personnelPermissions.organizationId, orgId),
+      ));
+      for (const permission of permissions) {
         await tx.insert(personnelPermissions).values({
           id: 'ppm_' + crypto.randomUUID(),
           organizationId: orgId,
           personnelId: id,
-          permission: p,
+          permission,
           grantedByUserId: req.user!.id,
+          grantReason: 'Attribution opérationnelle par la Direction.',
         });
       }
-
       await tx.insert(personnelHistory).values({
         id: 'ph_' + crypto.randomUUID(),
         organizationId: orgId,
@@ -725,17 +838,326 @@ personnelRouter.post('/direction/personnel/:id/permissions', requireAuth, requir
         details: `Mise à jour des privilèges fonctionnels (${permissions.length} accordés)`,
       });
     });
+    return res.json({ success: true, message: 'Permissions du membre du personnel mises à jour.' });
+  } catch (error) {
+    console.error('[PERSONNEL_PERMISSION_ASSIGNMENT] Failed:', error);
+    return res.status(500).json({ error: 'Impossible de mettre à jour les permissions.' });
+  }
+});
 
-    res.json({ success: true, message: 'Permissions mises à jour avec succès.' });
-  } catch (err: any) {
-    res.status(500).json({ error: err.message });
+// Director requests an additional permission for their own active personnel profile.
+personnelRouter.post('/direction/permission-requests', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    if (!orgId) return res.status(403).json({ error: 'Identifiant d’établissement manquant.' });
+    const permission = typeof req.body?.permission === 'string' ? req.body.permission.trim() : '';
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
+    if (!DIRECTOR_REQUESTABLE_PERMISSIONS.has(permission)) {
+      return res.status(400).json({ error: 'Cette permission ne peut pas faire l’objet d’une demande supplémentaire.' });
+    }
+    if (reason.length < 15 || reason.length > 1000) {
+      return res.status(400).json({ error: 'Le motif doit contenir entre 15 et 1 000 caractères.' });
+    }
+
+    const directorProfiles = await db.select({ id: personnel.id, status: personnel.status })
+      .from(personnel)
+      .where(and(
+        eq(personnel.organizationId, orgId),
+        eq(personnel.userId, req.user!.id),
+      ));
+    if (directorProfiles.length !== 1 || directorProfiles[0].status !== 'ACTIVE') {
+      return res.status(403).json({ error: 'Une seule fiche de personnel active doit être liée à ce compte Direction pour demander une habilitation.' });
+    }
+    const directorProfile = directorProfiles[0];
+
+    const [existingPending] = await db.select({ id: personnelPermissionRequests.id })
+      .from(personnelPermissionRequests)
+      .where(and(
+        eq(personnelPermissionRequests.organizationId, orgId),
+        eq(personnelPermissionRequests.personnelId, directorProfile.id),
+        eq(personnelPermissionRequests.permission, permission),
+        eq(personnelPermissionRequests.status, 'PENDING'),
+      )).limit(1);
+    if (existingPending) return res.status(409).json({ error: 'Une demande identique est déjà en attente.' });
+
+    const [activeGrant] = await db.select({ id: personnelPermissions.id })
+      .from(personnelPermissions)
+      .where(and(
+        eq(personnelPermissions.organizationId, orgId),
+        eq(personnelPermissions.personnelId, directorProfile.id),
+        eq(personnelPermissions.permission, permission),
+        isNull(personnelPermissions.revokedAt),
+        or(isNull(personnelPermissions.expiresAt), gt(personnelPermissions.expiresAt, new Date())),
+      )).limit(1);
+    if (activeGrant) return res.status(409).json({ error: 'Cette habilitation est déjà active.' });
+
+    const requestId = 'ppr_' + crypto.randomUUID();
+    await db.transaction(async (tx: any) => {
+      await tx.insert(personnelPermissionRequests).values({
+        id: requestId,
+        organizationId: orgId,
+        personnelId: directorProfile.id,
+        permission,
+        requestedByUserId: req.user!.id,
+        reason,
+        status: 'PENDING',
+      });
+      await tx.insert(personnelHistory).values({
+        id: 'ph_' + crypto.randomUUID(),
+        organizationId: orgId,
+        personnelId: directorProfile.id,
+        action: 'PERMISSION_REQUESTED',
+        performedByUserId: req.user!.id,
+        details: `Demande d’habilitation « ${permission} » soumise à validation.`,
+      });
+    });
+    await logAudit({ organizationId: orgId, userId: req.user!.id, action: 'DIRECTION_PERMISSION_REQUESTED', entity: 'PERSONNEL_PERMISSION_REQUEST', entityId: requestId, details: `Demande d’habilitation ${permission}.` });
+    return res.status(201).json({ success: true, requestId, status: 'PENDING' });
+  } catch (error) {
+    const databaseCode = (error as any)?.code ?? (error as any)?.cause?.code;
+    if (databaseCode === '23505') {
+      return res.status(409).json({ error: 'Une demande identique est déjà en attente.' });
+    }
+    console.error('[DIRECTION_PERMISSION_REQUEST] Failed:', error);
+    return res.status(500).json({ error: 'Impossible d’enregistrer la demande d’habilitation.' });
+  }
+});
+
+// Director can review only requests submitted by their own account.
+personnelRouter.get('/direction/permission-requests', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    if (!orgId) return res.status(403).json({ error: 'Identifiant d’établissement manquant.' });
+    const rows = await db.select().from(personnelPermissionRequests).where(and(
+      eq(personnelPermissionRequests.organizationId, orgId),
+      eq(personnelPermissionRequests.requestedByUserId, req.user!.id),
+    )).orderBy(desc(personnelPermissionRequests.requestedAt));
+    return res.json(rows);
+  } catch (error) {
+    console.error('[DIRECTION_PERMISSION_REQUESTS] Failed:', error);
+    return res.status(500).json({ error: 'Impossible de charger les demandes d’habilitation.' });
+  }
+});
+
+// Current active grants for the authenticated Director. Only permission codes are exposed.
+personnelRouter.get('/direction/permissions', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    if (!orgId) return res.status(403).json({ error: 'Identifiant d’établissement manquant.' });
+    const profiles = await db.select({ id: personnel.id }).from(personnel).where(and(
+      eq(personnel.organizationId, orgId),
+      eq(personnel.userId, req.user!.id),
+      eq(personnel.status, 'ACTIVE'),
+    ));
+    if (profiles.length !== 1) return res.json({ permissions: [] });
+
+    const grants = await db.select({ permission: personnelPermissions.permission })
+      .from(personnelPermissions)
+      .where(and(
+        eq(personnelPermissions.organizationId, orgId),
+        eq(personnelPermissions.personnelId, profiles[0].id),
+        isNull(personnelPermissions.revokedAt),
+        or(isNull(personnelPermissions.expiresAt), gt(personnelPermissions.expiresAt, new Date())),
+      ));
+    return res.json({ permissions: Array.from(new Set(grants.map((grant) => grant.permission))) });
+  } catch (error) {
+    console.error('[DIRECTION_ACTIVE_PERMISSIONS] Failed:', error);
+    return res.status(500).json({ error: 'Impossible de charger les habilitations actives.' });
+  }
+});
+
+// Authorized school administration reviews requests; the requester cannot approve their own request.
+personnelRouter.get('/administration/direction-permission-requests', requireAuth, requireSchoolPermission(['ADMINISTRATION']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    if (!orgId) return res.status(403).json({ error: 'Identifiant d’établissement manquant.' });
+    const rows = await db.select({
+      id: personnelPermissionRequests.id,
+      personnelId: personnelPermissionRequests.personnelId,
+      permission: personnelPermissionRequests.permission,
+      reason: personnelPermissionRequests.reason,
+      status: personnelPermissionRequests.status,
+      requestedAt: personnelPermissionRequests.requestedAt,
+      requestedByUserId: personnelPermissionRequests.requestedByUserId,
+      requesterName: users.fullName,
+      decisionReason: personnelPermissionRequests.decisionReason,
+      expiresAt: personnelPermissionRequests.expiresAt,
+      revokedAt: personnelPermissionRequests.revokedAt,
+    }).from(personnelPermissionRequests)
+      .innerJoin(users, and(
+        eq(users.id, personnelPermissionRequests.requestedByUserId),
+        eq(users.organizationId, orgId),
+      ))
+      .where(eq(personnelPermissionRequests.organizationId, orgId))
+      .orderBy(desc(personnelPermissionRequests.requestedAt));
+    return res.json(rows);
+  } catch (error) {
+    console.error('[ADMIN_DIRECTION_PERMISSION_REQUESTS] Failed:', error);
+    return res.status(500).json({ error: 'Impossible de charger les demandes à examiner.' });
+  }
+});
+
+personnelRouter.post('/administration/direction-permission-requests/:requestId/decision', requireAuth, requireSchoolPermission(['ADMINISTRATION']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    if (!orgId) return res.status(403).json({ error: 'Identifiant d’établissement manquant.' });
+    const decision = req.body?.decision;
+    const decisionReason = typeof req.body?.decisionReason === 'string' ? req.body.decisionReason.trim() : '';
+    const expiresInDays = req.body?.expiresInDays === undefined ? 90 : Number(req.body.expiresInDays);
+    if (!['APPROVED', 'REJECTED'].includes(decision)) return res.status(400).json({ error: 'Décision invalide.' });
+    if (decisionReason.length > 1000) return res.status(400).json({ error: 'Le motif de décision ne peut pas dépasser 1 000 caractères.' });
+    if (decision === 'REJECTED' && decisionReason.length < 5) return res.status(400).json({ error: 'Un motif de refus d’au moins 5 caractères est requis.' });
+    if (decision === 'APPROVED' && (!Number.isInteger(expiresInDays) || expiresInDays < 1 || expiresInDays > 365)) {
+      return res.status(400).json({ error: 'La durée d’habilitation doit être comprise entre 1 et 365 jours.' });
+    }
+
+    const [permissionRequest] = await db.select().from(personnelPermissionRequests).where(and(
+      eq(personnelPermissionRequests.id, req.params.requestId),
+      eq(personnelPermissionRequests.organizationId, orgId),
+    )).limit(1);
+    if (!permissionRequest) return res.status(404).json({ error: 'Demande introuvable dans cet établissement.' });
+    if (permissionRequest.status !== 'PENDING') return res.status(409).json({ error: 'Cette demande a déjà été traitée.' });
+    if (permissionRequest.requestedByUserId === req.user!.id) return res.status(403).json({ error: 'Un administrateur ne peut pas approuver sa propre demande.' });
+
+    const [requesterAccount] = await db.select({ role: users.role, isActive: users.isActive })
+      .from(users).where(and(
+        eq(users.id, permissionRequest.requestedByUserId),
+        eq(users.organizationId, orgId),
+      )).limit(1);
+    if (!requesterAccount || requesterAccount.role !== 'DIRECTION' || !requesterAccount.isActive) {
+      return res.status(409).json({ error: 'Le compte demandeur doit toujours être un compte Direction actif de cet établissement.' });
+    }
+
+    const linkedDirectorProfiles = await db.select({ id: personnel.id, status: personnel.status, userId: personnel.userId })
+      .from(personnel).where(and(
+        eq(personnel.organizationId, orgId),
+        eq(personnel.userId, permissionRequest.requestedByUserId),
+        eq(personnel.status, 'ACTIVE'),
+      ));
+    if (linkedDirectorProfiles.length !== 1 ||
+        linkedDirectorProfiles[0].id !== permissionRequest.personnelId ||
+        linkedDirectorProfiles[0].userId !== permissionRequest.requestedByUserId) {
+      return res.status(409).json({ error: 'Le compte Direction doit posséder une seule fiche active valide pour recevoir cette habilitation.' });
+    }
+
+    const now = new Date();
+    const expiresAt = decision === 'APPROVED' ? new Date(now.getTime() + expiresInDays * 24 * 60 * 60 * 1000) : null;
+    const grantId = decision === 'APPROVED' ? 'ppm_' + crypto.randomUUID() : null;
+    await db.transaction(async (tx: any) => {
+      const updatedRequest = await tx.update(personnelPermissionRequests).set({
+        status: decision,
+        decidedByUserId: req.user!.id,
+        decisionReason,
+        decidedAt: now,
+        expiresAt,
+        updatedAt: now,
+      }).where(and(
+        eq(personnelPermissionRequests.id, permissionRequest.id),
+        eq(personnelPermissionRequests.organizationId, orgId),
+        eq(personnelPermissionRequests.status, 'PENDING'),
+      )).returning({ id: personnelPermissionRequests.id });
+      if (!updatedRequest.length) throw new Error('REQUEST_ALREADY_DECIDED');
+
+      if (decision === 'APPROVED') {
+        await tx.insert(personnelPermissions).values({
+          id: grantId!,
+          organizationId: orgId,
+          personnelId: permissionRequest.personnelId,
+          permission: permissionRequest.permission,
+          grantedByUserId: req.user!.id,
+          approvedByUserId: req.user!.id,
+          grantReason: permissionRequest.reason,
+          expiresAt,
+        });
+        await tx.update(personnelPermissionRequests).set({ grantId })
+          .where(and(
+            eq(personnelPermissionRequests.id, permissionRequest.id),
+            eq(personnelPermissionRequests.organizationId, orgId),
+            eq(personnelPermissionRequests.status, 'APPROVED'),
+          ));
+      }
+
+      await tx.insert(personnelHistory).values({
+        id: 'ph_' + crypto.randomUUID(),
+        organizationId: orgId,
+        personnelId: permissionRequest.personnelId,
+        action: decision === 'APPROVED' ? 'PERMISSION_APPROVED' : 'PERMISSION_REJECTED',
+        performedByUserId: req.user!.id,
+        details: `Demande ${permissionRequest.permission} : ${decision}. ${decisionReason}`.slice(0, 1000),
+      });
+    });
+    await logAudit({ organizationId: orgId, userId: req.user!.id, action: `DIRECTION_PERMISSION_${decision}`, entity: 'PERSONNEL_PERMISSION_REQUEST', entityId: permissionRequest.id, details: `Décision ${decision} pour ${permissionRequest.permission}.` });
+    return res.json({ success: true, status: decision, expiresAt });
+  } catch (error) {
+    if (error instanceof Error && error.message === 'REQUEST_ALREADY_DECIDED') {
+      return res.status(409).json({ error: 'Cette demande a déjà été traitée.' });
+    }
+    console.error('[ADMIN_DIRECTION_PERMISSION_DECISION] Failed:', error);
+    return res.status(500).json({ error: 'Impossible d’enregistrer la décision.' });
+  }
+});
+
+personnelRouter.post('/administration/direction-permission-requests/:requestId/revoke', requireAuth, requireSchoolPermission(['ADMINISTRATION']), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    if (!orgId) return res.status(403).json({ error: 'Identifiant d’établissement manquant.' });
+    const [permissionRequest] = await db.select().from(personnelPermissionRequests).where(and(
+      eq(personnelPermissionRequests.id, req.params.requestId),
+      eq(personnelPermissionRequests.organizationId, orgId),
+    )).limit(1);
+    if (!permissionRequest || permissionRequest.status !== 'APPROVED') {
+      return res.status(404).json({ error: 'Habilitation active introuvable.' });
+    }
+
+    const now = new Date();
+    await db.transaction(async (tx: any) => {
+      const updatedRequest = await tx.update(personnelPermissionRequests).set({
+        status: 'REVOKED',
+        revokedByUserId: req.user!.id,
+        revokedAt: now,
+        updatedAt: now,
+      }).where(and(
+        eq(personnelPermissionRequests.id, permissionRequest.id),
+        eq(personnelPermissionRequests.organizationId, orgId),
+        eq(personnelPermissionRequests.status, 'APPROVED'),
+      )).returning({ id: personnelPermissionRequests.id });
+      if (!updatedRequest.length) throw new Error('REQUEST_ALREADY_REVOKED');
+
+      const [grant] = permissionRequest.grantId
+        ? await tx.select({ id: personnelPermissions.id }).from(personnelPermissions).where(and(
+            eq(personnelPermissions.id, permissionRequest.grantId),
+            eq(personnelPermissions.organizationId, orgId),
+            isNull(personnelPermissions.revokedAt),
+          )).limit(1)
+        : [];
+      if (grant) {
+        await tx.update(personnelPermissions).set({ revokedByUserId: req.user!.id, revokedAt: now })
+          .where(and(eq(personnelPermissions.id, grant.id), eq(personnelPermissions.organizationId, orgId)));
+      }
+      await tx.insert(personnelHistory).values({
+        id: 'ph_' + crypto.randomUUID(),
+        organizationId: orgId,
+        personnelId: permissionRequest.personnelId,
+        action: 'PERMISSION_REVOKED',
+        performedByUserId: req.user!.id,
+        details: `Révocation de l’habilitation ${permissionRequest.permission}.`,
+      });
+    });
+    await logAudit({ organizationId: orgId, userId: req.user!.id, action: 'DIRECTION_PERMISSION_REVOKED', entity: 'PERSONNEL_PERMISSION_REQUEST', entityId: permissionRequest.id, details: `Révocation de ${permissionRequest.permission}.` });
+    return res.json({ success: true, status: 'REVOKED' });
+  } catch (error) {
+    if (error instanceof Error && error.message === 'REQUEST_ALREADY_REVOKED') {
+      return res.status(409).json({ error: 'Cette habilitation a déjà été révoquée.' });
+    }
+    console.error('[ADMIN_DIRECTION_PERMISSION_REVOKE] Failed:', error);
+    return res.status(500).json({ error: 'Impossible de révoquer cette habilitation.' });
   }
 });
 
 // ============================================================
 // 3. DOCUMENTS MANAGEMENT (Contracts, Diplomas, ID, CV, etc.)
 // ============================================================
-personnelRouter.get('/direction/personnel/:id/documents', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+personnelRouter.get('/direction/personnel/:id/documents', requireAuth, requireRole(['DIRECTION']), requirePersonnelPermission('personnel.documents.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const id = req.params.id;
@@ -756,7 +1178,7 @@ personnelRouter.get('/direction/personnel/:id/documents', requireAuth, requireRo
 });
 
 // Private download route: resolve the document through its same-tenant personnel record.
-personnelRouter.get('/personnel-documents/:id/download', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+personnelRouter.get('/personnel-documents/:id/download', requireAuth, requireRole(['DIRECTION']), requirePersonnelPermission('personnel.documents.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     if (!orgId) return res.status(403).json({ error: 'Identifiant d’établissement manquant.' });
@@ -818,7 +1240,7 @@ personnelRouter.get('/personnel-documents/:id/download', requireAuth, requireRol
   }
 });
 
-personnelRouter.post('/direction/personnel/:id/documents', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+personnelRouter.post('/direction/personnel/:id/documents', requireAuth, requireRole(['DIRECTION']), requirePersonnelPermission('personnel.documents.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const id = req.params.id;
@@ -924,7 +1346,7 @@ personnelRouter.post('/direction/personnel/:id/documents', requireAuth, requireR
 // ============================================================
 // 4. HISTORY (Audit & tracking)
 // ============================================================
-personnelRouter.get('/direction/personnel/:id/history', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+personnelRouter.get('/direction/personnel/:id/history', requireAuth, requireRole(['DIRECTION']), requirePersonnelPermission('personnel.history.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const id = req.params.id;
@@ -967,7 +1389,7 @@ personnelRouter.get('/direction/personnel/functions', requireAuth, requireRole([
   }
 });
 
-personnelRouter.post('/direction/personnel/functions', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+personnelRouter.post('/direction/personnel/functions', requireAuth, requireRole(['DIRECTION']), requirePersonnelPermission('personnel.update'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const { name, description, isTeaching } = req.body;
@@ -1006,7 +1428,7 @@ personnelRouter.get('/direction/personnel/departments', requireAuth, requireRole
   }
 });
 
-personnelRouter.post('/direction/personnel/departments', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+personnelRouter.post('/direction/personnel/departments', requireAuth, requireRole(['DIRECTION']), requirePersonnelPermission('personnel.update'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const { name, description } = req.body;
@@ -1034,14 +1456,14 @@ personnelRouter.post('/direction/personnel/departments', requireAuth, requireRol
  * Bulk personnel and teacher onboarding. The role is explicit per batch;
  * invitation tokens are stored hashed and returned only in this response.
  */
-personnelRouter.post('/personnel/bulk-import', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+personnelRouter.post('/personnel/bulk-import', requireAuth, requireRole(['DIRECTION']), requirePersonnelPermission('hr.records.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const allowedRoles = ['PROFESSEUR', 'ADMINISTRATION', 'COMPTABILITE', 'RH', 'SERVICES_SCOLAIRES'] as const;
     const rowSchema = z.object({
       matricule: z.string().trim().min(2).max(80).optional(),
       firstName: z.string().trim().min(2).max(100),
       lastName: z.string().trim().min(2).max(100),
-      gender: z.enum(['M', 'F']),
+      gender: z.enum(['M', 'F', 'N']),
       email: z.string().trim().email().max(254),
       phone: z.string().trim().max(40).optional().default(''),
       functionTitle: z.string().trim().min(2).max(120),
@@ -1108,7 +1530,7 @@ personnelRouter.post('/personnel/bulk-import', requireAuth, requireRole(['DIRECT
 // ============================================================
 // 6. PERSONNEL INVITATION (Single-use activation token)
 // ============================================================
-personnelRouter.post('/direction/personnel/:id/invitation', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+personnelRouter.post('/direction/personnel/:id/invitation', requireAuth, requireRole(['DIRECTION']), requirePersonnelPermission('personnel.invitations.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     if (!orgId) return res.status(403).json({ error: 'Identifiant d’établissement manquant.' });

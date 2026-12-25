@@ -11,12 +11,14 @@ import {
   invoices,
   classes,
   subjects,
+  classSubjects,
   documents,
   users,
   organizations,
+  personnel,
   messages,
 } from '../db/schema.ts';
-import { eq, and, inArray, isNull } from 'drizzle-orm';
+import { eq, and, inArray, isNull, desc } from 'drizzle-orm';
 import type { User } from '../types/index.ts';
 
 export async function getTeacherForUser(userId: string, orgId: string) {
@@ -25,7 +27,21 @@ export async function getTeacherForUser(userId: string, orgId: string) {
     .from(teachers)
     .where(and(eq(teachers.userId, userId), eq(teachers.organizationId, orgId)))
     .limit(1);
-  return list[0] || null;
+  const teacher = list[0];
+  if (!teacher) return null;
+
+  // Linked personnel records are authoritative for staff lifecycle. A suspended
+  // or archived teacher must not retain access through an otherwise active login.
+  if (teacher.personnelId) {
+    const [activePersonnel] = await db.select({ id: personnel.id }).from(personnel).where(and(
+      eq(personnel.id, teacher.personnelId),
+      eq(personnel.organizationId, orgId),
+      eq(personnel.userId, userId),
+      eq(personnel.status, 'ACTIVE'),
+    )).limit(1);
+    if (!activePersonnel) return null;
+  }
+  return teacher;
 }
 
 export async function getGuardianForUser(userId: string, orgId: string) {
@@ -69,15 +85,15 @@ export async function requireStudentAccess(user: User, studentId: string): Promi
   if (user.role === 'DIRECTION') return true;
 
   if (user.role === 'ELEVE') {
-    return student.userId === user.id;
+    return student.userId === user.id && student.status === 'ENROLLED';
   }
 
   if (user.role === 'PARENT') {
-    return await requireParentChildAccess(user, studentId);
+    return student.status === 'ENROLLED' && await requireParentChildAccess(user, studentId);
   }
 
   if (user.role === 'PROFESSEUR') {
-    if (!student.classId) return false;
+    if (student.status !== 'ENROLLED' || !student.classId) return false;
     return await requireTeacherClassAccess(user, student.classId);
   }
 
@@ -108,7 +124,8 @@ export async function requireParentChildAccess(user: User, studentId: string): P
       eq(studentGuardians.organizationId, orgId),
       eq(students.organizationId, orgId),
       eq(studentGuardians.guardianId, guardian.id),
-      eq(studentGuardians.studentId, studentId)
+      eq(studentGuardians.studentId, studentId),
+      eq(students.status, 'ENROLLED'),
     ))
     .limit(1);
 
@@ -128,22 +145,8 @@ export async function requireTeacherClassAccess(user: User, classId: string): Pr
   }
   if (user.role !== 'PROFESSEUR') return false;
 
-  const teacher = await getTeacherForUser(user.id, orgId);
-  if (!teacher) return false;
-
-  const assignment = await db
-    .select({ id: teacherAssignments.id })
-    .from(teacherAssignments)
-    .innerJoin(classes, and(eq(classes.id, teacherAssignments.classId), eq(classes.organizationId, orgId)))
-    .where(and(
-      eq(teacherAssignments.organizationId, orgId),
-      eq(classes.organizationId, orgId),
-      eq(teacherAssignments.teacherId, teacher.id),
-      eq(teacherAssignments.classId, classId)
-    ))
-    .limit(1);
-
-  return assignment.length > 0;
+  const assignedClassIds = await getTeacherAssignedClassIds(user.id, orgId);
+  return assignedClassIds.includes(classId);
 }
 
 /**
@@ -164,21 +167,26 @@ export async function requireTeacherSubjectAccess(user: User, classId: string, s
   if (!teacher) return false;
 
   const assignment = await db
-    .select({ id: teacherAssignments.id })
+    .select({ teacherId: teacherAssignments.teacherId })
     .from(teacherAssignments)
     .innerJoin(classes, and(eq(classes.id, teacherAssignments.classId), eq(classes.organizationId, orgId)))
     .innerJoin(subjects, and(eq(subjects.id, teacherAssignments.subjectId), eq(subjects.organizationId, orgId)))
+    .innerJoin(classSubjects, and(
+      eq(classSubjects.organizationId, teacherAssignments.organizationId),
+      eq(classSubjects.classId, teacherAssignments.classId),
+      eq(classSubjects.subjectId, teacherAssignments.subjectId),
+    ))
     .where(and(
       eq(teacherAssignments.organizationId, orgId),
       eq(classes.organizationId, orgId),
       eq(subjects.organizationId, orgId),
-      eq(teacherAssignments.teacherId, teacher.id),
       eq(teacherAssignments.classId, classId),
       eq(teacherAssignments.subjectId, subjectId)
     ))
+    .orderBy(desc(teacherAssignments.createdAt), desc(teacherAssignments.id))
     .limit(1);
 
-  return assignment.length > 0;
+  return assignment[0]?.teacherId === teacher.id;
 }
 
 /**
@@ -205,12 +213,13 @@ export async function requireAssessmentAccess(user: User, assessmentId: string):
 
   if (user.role === 'PROFESSEUR') {
     const teacher = await getTeacherForUser(user.id, orgId);
-    return teacher ? asm.teacherId === teacher.id : false;
+    if (!teacher || asm.teacherId !== teacher.id) return false;
+    return requireTeacherSubjectAccess(user, asm.classId, asm.subjectId);
   }
 
   if (user.role === 'ELEVE') {
     const student = await getStudentForUser(user.id, orgId);
-    return student ? asm.classId === student.classId : false;
+    return student ? student.status === 'ENROLLED' && asm.classId === student.classId : false;
   }
 
   if (user.role === 'PARENT') {
@@ -224,6 +233,7 @@ export async function requireAssessmentAccess(user: User, assessmentId: string):
       .where(and(
         eq(studentGuardians.organizationId, orgId),
         eq(students.organizationId, orgId),
+        eq(students.status, 'ENROLLED'),
         eq(studentGuardians.guardianId, guardian.id)
       ));
 
@@ -354,21 +364,47 @@ export async function authorizeMessageRelay(
 /**
  * Get all class IDs assigned to a teacher
  */
-export async function getTeacherAssignedClassIds(userId: string, orgId: string): Promise<string[]> {
+export async function getTeacherCurrentAssignments(userId: string, orgId: string): Promise<Array<{ classId: string; subjectId: string }>> {
   const teacher = await getTeacherForUser(userId, orgId);
   if (!teacher) return [];
 
   const assignments = await db
-    .select({ classId: teacherAssignments.classId })
+    .select({
+      classId: teacherAssignments.classId,
+      subjectId: teacherAssignments.subjectId,
+      teacherId: teacherAssignments.teacherId,
+      createdAt: teacherAssignments.createdAt,
+    })
     .from(teacherAssignments)
     .innerJoin(classes, and(eq(classes.id, teacherAssignments.classId), eq(classes.organizationId, orgId)))
+    .innerJoin(subjects, and(eq(subjects.id, teacherAssignments.subjectId), eq(subjects.organizationId, orgId)))
+    .innerJoin(classSubjects, and(
+      eq(classSubjects.organizationId, teacherAssignments.organizationId),
+      eq(classSubjects.classId, teacherAssignments.classId),
+      eq(classSubjects.subjectId, teacherAssignments.subjectId),
+    ))
     .where(and(
       eq(teacherAssignments.organizationId, orgId),
       eq(classes.organizationId, orgId),
-      eq(teacherAssignments.teacherId, teacher.id)
-    ));
+    ))
+    .orderBy(desc(teacherAssignments.createdAt), desc(teacherAssignments.id));
 
-  return Array.from(new Set(assignments.map((a: { classId: string }) => a.classId)));
+  const latestByClassSubject = new Map<string, typeof assignments[number]>();
+  for (const assignment of assignments) {
+    const key = `${assignment.classId}:${assignment.subjectId}`;
+    if (!latestByClassSubject.has(key)) latestByClassSubject.set(key, assignment);
+  }
+  return [...latestByClassSubject.values()]
+    .filter(assignment => assignment.teacherId === teacher.id)
+    .map(({ classId, subjectId }) => ({ classId, subjectId }));
+}
+
+export async function getTeacherAssignedClassIds(userId: string, orgId: string): Promise<string[]> {
+  return Array.from(new Set((await getTeacherCurrentAssignments(userId, orgId)).map(assignment => assignment.classId)));
+}
+
+export async function getTeacherAssignedSubjectIds(userId: string, orgId: string): Promise<string[]> {
+  return Array.from(new Set((await getTeacherCurrentAssignments(userId, orgId)).map(assignment => assignment.subjectId)));
 }
 
 /**

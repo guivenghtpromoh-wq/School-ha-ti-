@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import request from 'supertest';
 import { createExpressApp } from '../../server.ts';
 import { initDatabase, db } from '../../src/db/index.ts';
-import { organizations, users, platformIdentities, platformPermissions, schoolRequests, personnel, personnelPermissions, activationCodes, students, teachers, guardians } from '../../src/db/schema.ts';
+import { organizations, users, platformIdentities, platformPermissions, schoolRequests, personnel, personnelPermissions, personnelPermissionRequests, activationCodes, documents, students, teachers, guardians } from '../../src/db/schema.ts';
 import { hashPassword, createSession, createReauthToken } from '../../src/server/auth.ts';
 import { and, eq } from 'drizzle-orm';
 import crypto from 'crypto';
@@ -13,6 +13,7 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
   let platformAdminSessionToken: string;
   let directionUser: any;
   let directionSessionToken: string;
+  let directionPersonnelId: string;
   let createdSchoolRequestId: string;
   let generatedDirectionCode: string;
   let approvedOrgId: string;
@@ -266,6 +267,36 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     const orgDb = await db.select().from(organizations).where(eq(organizations.id, approvedOrgId));
     expect(orgDb.length).toBe(1);
     expect(orgDb[0].name).toBe('Institution Mixte Sainte-Rose');
+
+    // Simulate a legacy direct grant on an unlinked bootstrap profile.
+    const [existingDirectionProfile] = await db.select({ id: personnel.id }).from(personnel).where(and(
+      eq(personnel.organizationId, approvedOrgId),
+      eq(personnel.matricule, 'DIR-001'),
+    )).limit(1);
+    let bootstrapPersonnelId = existingDirectionProfile?.id;
+    if (!bootstrapPersonnelId) {
+      bootstrapPersonnelId = 'per_bootstrap_dir_' + crypto.randomUUID().slice(0, 8);
+      await db.insert(personnel).values({
+        id: bootstrapPersonnelId,
+        organizationId: approvedOrgId,
+        userId: null,
+        matricule: 'DIR-001',
+        firstName: 'Direction',
+        lastName: 'Initiale',
+        gender: 'N',
+        functionTitle: 'Directeur',
+        departmentName: 'Direction',
+        contractType: 'CDI',
+        status: 'ACTIVE',
+      });
+    }
+    await db.insert(personnelPermissions).values({
+      id: 'ppm_bootstrap_' + crypto.randomUUID().slice(0, 8),
+      organizationId: approvedOrgId,
+      personnelId: bootstrapPersonnelId,
+      permission: 'students.manage',
+      grantedByUserId: platformAdminUser.id,
+    }).onConflictDoNothing();
   });
 
   it('5. Direction activates their account using the generated invitation code and sets their own password', async () => {
@@ -286,7 +317,24 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     expect(activateRes.body.user.organizationId).toBe(approvedOrgId);
 
     directionUser = activateRes.body.user;
+    const [linkedDirectionPersonnel] = await db.select({ id: personnel.id }).from(personnel).where(and(
+      eq(personnel.organizationId, approvedOrgId),
+      eq(personnel.userId, directionUser.id),
+    )).limit(1);
+    expect(linkedDirectionPersonnel).toBeDefined();
+    directionPersonnelId = linkedDirectionPersonnel.id;
     directionSessionToken = await createSession(directionUser);
+
+    const defaultDirectionPermissions = await request(app)
+      .get('/api/direction/permissions')
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(defaultDirectionPermissions.status).toBe(200);
+    expect(defaultDirectionPermissions.body.permissions).toEqual([]);
+    const [legacyDirectGrant] = await db.select().from(personnelPermissions).where(and(
+      eq(personnelPermissions.personnelId, directionPersonnelId),
+      eq(personnelPermissions.permission, 'students.manage'),
+    )).limit(1);
+    expect(legacyDirectGrant.revokedAt).toBeTruthy();
 
     // Verify single-use token cannot be reused
     const reuseRes = await request(app)
@@ -301,70 +349,40 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     expect(reuseRes.body.error).toContain('déjà été utilisé');
   });
 
-  it('6. Direction can manage personnel: create teacher, configure permissions, and generate staff invitation', async () => {
-    // Create new personnel (Teacher)
+  it('6. Direction cannot perform HR mutations without explicit personnel grants', async () => {
+    const before = await db.select({ id: personnel.id }).from(personnel)
+      .where(eq(personnel.organizationId, approvedOrgId));
     const createStaffRes = await request(app)
       .post('/api/direction/personnel')
       .set('Authorization', `Bearer ${directionSessionToken}`)
       .send({
-        matricule: 'ENS-MATH-01',
+        matricule: 'ENS-MATH-DENIED',
         firstName: 'Pierre',
         lastName: 'Casimir',
         gender: 'M',
-        email: 'p.casimir@sainterose.edu.ht',
+        email: 'p.casimir.denied@sainterose.edu.ht',
         phone: '+50938880011',
         functionTitle: 'Professeur',
         departmentName: 'Pédagogie',
         contractType: 'CDI',
-        salary: '45000.00',
-        specialty: 'Mathématiques & Physique',
+        specialty: 'Mathématiques',
       });
+    expect(createStaffRes.status).toBe(403);
 
-    expect(createStaffRes.status).toBe(201);
-    expect(createStaffRes.body.success).toBe(true);
-    const personnelId = createStaffRes.body.personnelId;
-
-    // Verify personnel detail
-    const detailRes = await request(app)
-      .get(`/api/direction/personnel/${personnelId}`)
-      .set('Authorization', `Bearer ${directionSessionToken}`);
-
-    expect(detailRes.status).toBe(200);
-    expect(detailRes.body.personnel.matricule).toBe('ENS-MATH-01');
-    expect(detailRes.body.teacher).toBeDefined();
-
-    // Assign functional permissions
-    const permRes = await request(app)
-      .post(`/api/direction/personnel/${personnelId}/permissions`)
-      .set('Authorization', `Bearer ${directionSessionToken}`)
-      .send({
-        permissions: ['academic.grades.manage', 'academic.attendance.take'],
-      });
-
-    expect(permRes.status).toBe(200);
-    expect(permRes.body.success).toBe(true);
-
-    // Generate single-use invitation for the staff member
     const inviteRes = await request(app)
-      .post(`/api/direction/personnel/${personnelId}/invitation`)
+      .post('/api/direction/personnel/' + directionPersonnelId + '/invitation')
       .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(inviteRes.status).toBe(403);
 
-    expect(inviteRes.status).toBe(200);
-    expect(inviteRes.body.invitation).toBeDefined();
-    expect(inviteRes.body.invitation.rawCode).toMatch(/^PERS-/);
-
-    // Suspend personnel
     const suspendRes = await request(app)
-      .post(`/api/direction/personnel/${personnelId}/suspend`)
+      .post('/api/direction/personnel/' + directionPersonnelId + '/suspend')
       .set('Authorization', `Bearer ${directionSessionToken}`)
-      .send({ reason: 'Congé prolongé' });
+      .send({ reason: 'Test sans habilitation' });
+    expect(suspendRes.status).toBe(403);
 
-    expect(suspendRes.status).toBe(200);
-
-    const suspendedDetail = await db.select().from(personnel).where(eq(personnel.id, personnelId));
-    expect(suspendedDetail[0].status).toBe('SUSPENDED');
-    const revokedInvitations = await db.select().from(activationCodes).where(eq(activationCodes.targetIdentifier, 'ENS-MATH-01'));
-    expect(revokedInvitations.some((code) => code.isRevoked && !code.isUsed)).toBe(true);
+    const after = await db.select({ id: personnel.id }).from(personnel)
+      .where(eq(personnel.organizationId, approvedOrgId));
+    expect(after.length).toBe(before.length);
   });
   it('7. Platform Admin can suspend and reactivate a school account only after reauthentication', async () => {
     const suspended = await request(app)
@@ -397,11 +415,177 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
       functionTitle: 'Direction', contractType: 'CDI', status: 'ACTIVE',
     });
 
-    const linked = await request(app)
-      .post(`/api/direction/personnel/${personnelId}/link-account`)
+    // The Director's baseline allows the staff directory but not confidential relations.
+    const personnelDirectory = await request(app)
+      .get('/api/direction/personnel')
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(personnelDirectory.status).toBe(200);
+
+    const personnelDetail = await request(app)
+      .get(`/api/direction/personnel/${personnelId}`)
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(personnelDetail.status).toBe(200);
+    expect(personnelDetail.body.documents).toEqual([]);
+    expect(personnelDetail.body.history).toEqual([]);
+    expect(personnelDetail.body.permissions).toEqual([]);
+    expect(personnelDetail.body.personnel).not.toHaveProperty('contractType');
+    expect(personnelDirectory.body.find((item: any) => item.id === directionPersonnelId)).not.toHaveProperty('contractType');
+
+    const academicReadEndpoints = [
+      '/api/competency-frameworks',
+      '/api/attendance/records?classId=class_missing&date=2026-12-23',
+      '/api/academic/eligible-teachers?classId=class_missing&subjectId=subject_missing',
+    ];
+    for (const endpoint of academicReadEndpoints) {
+      const deniedAcademicRead = await request(app)
+        .get(endpoint)
+        .set('Authorization', `Bearer ${directionSessionToken}`);
+      expect(deniedAcademicRead.status, endpoint).toBe(403);
+    }
+
+    for (const endpoint of ['/api/courses', '/api/assignments', '/api/assessments', '/api/report-cards', '/api/timetable']) {
+      const allowedAcademicRead = await request(app)
+        .get(endpoint)
+        .set('Authorization', `Bearer ${directionSessionToken}`);
+      expect(allowedAcademicRead.status, endpoint).toBe(200);
+    }
+    for (const endpoint of ['/api/courses', '/api/assignments', '/api/assessments', '/api/timetable']) {
+      const deniedAcademicWrite = await request(app)
+        .post(endpoint)
+        .set('Authorization', `Bearer ${directionSessionToken}`)
+        .send({});
+      expect(deniedAcademicWrite.status, endpoint).toBe(403);
+    }
+
+    await db.insert(personnelPermissions).values({
+      id: 'ppm_hr_read_' + crypto.randomUUID().slice(0, 8),
+      organizationId: approvedOrgId,
+      personnelId: directionPersonnelId,
+      permission: 'hr.records.read',
+      grantedByUserId: platformAdminUser.id,
+    });
+    const personnelDetailWithHrRead = await request(app)
+      .get(`/api/direction/personnel/${directionPersonnelId}`)
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(personnelDetailWithHrRead.status).toBe(200);
+    expect(personnelDetailWithHrRead.body.personnel).toHaveProperty('contractType');
+
+    // Revoke the temporary HR read grant before asserting that unrelated operational modules remain denied.
+    await db.update(personnelPermissions).set({ revokedAt: new Date() }).where(and(
+      eq(personnelPermissions.organizationId, approvedOrgId),
+      eq(personnelPermissions.personnelId, directionPersonnelId),
+      eq(personnelPermissions.permission, 'hr.records.read'),
+    ));
+
+    const deniedPersonnelDocuments = await request(app)
+      .get(`/api/direction/personnel/${personnelId}/documents`)
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(deniedPersonnelDocuments.status).toBe(403);
+
+    const deniedPersonnelHistory = await request(app)
+      .get(`/api/direction/personnel/${personnelId}/history`)
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(deniedPersonnelHistory.status).toBe(403);
+
+    const personnelPermissionsList = await request(app)
+      .get(`/api/direction/personnel/${personnelId}/permissions`)
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(personnelPermissionsList.status).toBe(403);
+
+    const medicalDocumentId = 'doc_med_' + crypto.randomUUID().slice(0, 8);
+    const disciplinaryDocumentId = 'doc_disc_' + crypto.randomUUID().slice(0, 8);
+    await db.insert(documents).values([
+      {
+        id: medicalDocumentId, organizationId: approvedOrgId, title: 'Dossier médical confidentiel',
+        category: 'SANTÉ — MÉDICAL', fileUrl: '/uploads/private-medical.pdf', studentId: null,
+        uploadedByUserId: directionUser.id,
+      },
+      {
+        id: disciplinaryDocumentId, organizationId: approvedOrgId, title: 'Rapport disciplinaire confidentiel',
+        category: 'DISCIPLINE', fileUrl: '/uploads/private-discipline.pdf', studentId: null,
+        uploadedByUserId: directionUser.id,
+      },
+    ]);
+    const documentsWithoutSensitiveGrant = await request(app)
+      .get('/api/documents')
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(documentsWithoutSensitiveGrant.status).toBe(200);
+    expect(documentsWithoutSensitiveGrant.body.some((doc: any) => doc.id === medicalDocumentId || doc.id === disciplinaryDocumentId)).toBe(false);
+
+    const deniedMedicalDownload = await request(app)
+      .get(`/api/documents/${medicalDocumentId}/download`)
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect([403, 404]).toContain(deniedMedicalDownload.status);
+
+    await db.insert(personnelPermissions).values({
+      id: 'ppm_' + crypto.randomUUID(), organizationId: approvedOrgId,
+      personnelId: directionPersonnelId, permission: 'documents.manage', grantedByUserId: directionUser.id,
+    });
+    const deniedSensitiveUpload = await request(app)
+      .post('/api/documents')
       .set('Authorization', `Bearer ${directionSessionToken}`)
-      .send({ email: directionUser.email });
-    expect(linked.status).toBe(200);
+      .send({
+        title: 'Téléversement médical non autorisé',
+        category: 'MEDICAL',
+        fileData: Buffer.from('%PDF-1.4\\nTest\\n%%EOF').toString('base64'),
+        fileName: 'medical-test.pdf',
+        mimeType: 'application/pdf',
+      });
+    expect(deniedSensitiveUpload.status).toBe(403);
+
+    await db.insert(personnelPermissions).values({
+      id: 'ppm_' + crypto.randomUUID(), organizationId: approvedOrgId,
+      personnelId: directionPersonnelId, permission: 'student.health.read', grantedByUserId: directionUser.id,
+    });
+    const documentsWithHealthGrant = await request(app)
+      .get('/api/documents')
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(documentsWithHealthGrant.status).toBe(200);
+    expect(documentsWithHealthGrant.body.some((doc: any) => doc.id === medicalDocumentId)).toBe(true);
+    expect(documentsWithHealthGrant.body.some((doc: any) => doc.id === disciplinaryDocumentId)).toBe(false);
+    const deniedDisciplineWithoutGrant = await request(app)
+      .get('/api/operations/discipline')
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(deniedDisciplineWithoutGrant.status).toBe(403);
+
+    await db.insert(personnelPermissions).values({
+      id: 'ppm_' + crypto.randomUUID(), organizationId: approvedOrgId,
+      personnelId: directionPersonnelId, permission: 'student.discipline.read', grantedByUserId: directionUser.id,
+    });
+    const documentsWithBothSensitiveGrants = await request(app)
+      .get('/api/documents')
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(documentsWithBothSensitiveGrants.status).toBe(200);
+    expect(documentsWithBothSensitiveGrants.body.some((doc: any) => doc.id === medicalDocumentId)).toBe(true);
+    expect(documentsWithBothSensitiveGrants.body.some((doc: any) => doc.id === disciplinaryDocumentId)).toBe(true);
+    const allowedDisciplineWithGrant = await request(app)
+      .get('/api/operations/discipline')
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(allowedDisciplineWithGrant.status).toBe(200);
+
+    // Revoke the temporary medical grant so the following denial checks start clean.
+    await db.delete(personnelPermissions).where(and(
+      eq(personnelPermissions.organizationId, approvedOrgId),
+      eq(personnelPermissions.personnelId, directionPersonnelId),
+      eq(personnelPermissions.permission, 'student.health.read'),
+    ));
+
+    // Operational departments are not granted automatically to Direction.
+    for (const endpoint of [
+      '/api/operations/boarding/rooms',
+      '/api/operations/admissions',
+      '/api/operations/library/books',
+      '/api/operations/transport/vehicles',
+      '/api/operations/canteen/menus',
+      '/api/operations/inventory/items',
+      '/api/operations/maintenance',
+      '/api/operations/hr/employees',
+    ]) {
+      const deniedOperation = await request(app)
+        .get(endpoint)
+        .set('Authorization', `Bearer ${directionSessionToken}`);
+      expect(deniedOperation.status).toBe(403);
+    }
 
     const deniedHealth = await request(app)
       .get('/api/operations/health')
@@ -410,7 +594,7 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
 
     await db.insert(personnelPermissions).values({
       id: 'ppm_' + crypto.randomUUID(), organizationId: approvedOrgId,
-      personnelId, permission: 'student.health.read', grantedByUserId: directionUser.id,
+      personnelId: directionPersonnelId, permission: 'student.health.read', grantedByUserId: directionUser.id,
     });
     const allowedHealth = await request(app)
       .get('/api/operations/health')
@@ -422,14 +606,324 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
       .set('Authorization', `Bearer ${directionSessionToken}`);
     expect(deniedPayroll.status).toBe(403);
 
+    const deniedPayrollEmployeeLookup = await request(app)
+      .get('/api/operations/hr/payroll/employees')
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(deniedPayrollEmployeeLookup.status).toBe(403);
+
     await db.insert(personnelPermissions).values({
       id: 'ppm_' + crypto.randomUUID(), organizationId: approvedOrgId,
-      personnelId, permission: 'hr.payroll.read', grantedByUserId: directionUser.id,
+      personnelId: directionPersonnelId, permission: 'hr.payroll.read', grantedByUserId: directionUser.id,
     });
     const allowedPayroll = await request(app)
       .get('/api/operations/hr/payroll')
       .set('Authorization', `Bearer ${directionSessionToken}`);
     expect(allowedPayroll.status).toBe(200);
+
+    const allowedPayrollEmployeeLookup = await request(app)
+      .get('/api/operations/hr/payroll/employees')
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(allowedPayrollEmployeeLookup.status).toBe(200);
+
+    // Director keeps read-only school oversight, not student-management writes.
+    const atRiskRead = await request(app)
+      .get('/api/students/at-risk')
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(atRiskRead.status).toBe(200);
+
+    const guardiansRead = await request(app)
+      .get('/api/guardians')
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(guardiansRead.status).toBe(200);
+
+    const deniedGuardianMutation = await request(app)
+      .post('/api/guardians')
+      .set('Authorization', `Bearer ${directionSessionToken}`)
+      .send({});
+    expect(deniedGuardianMutation.status).toBe(403);
+
+    const deniedStudentMutation = await request(app)
+      .post('/api/students')
+      .set('Authorization', `Bearer ${directionSessionToken}`)
+      .send({});
+    expect(deniedStudentMutation.status).toBe(403);
+
+    // Director cannot perform teaching workflows without a separate grant.
+    const deniedHomework = await request(app)
+      .post('/api/assignments')
+      .set('Authorization', `Bearer ${directionSessionToken}`)
+      .send({});
+    expect(deniedHomework.status).toBe(403);
+
+    const deniedAttendanceWrite = await request(app)
+      .post('/api/attendance')
+      .set('Authorization', `Bearer ${directionSessionToken}`)
+      .send({});
+    expect(deniedAttendanceWrite.status).toBe(403);
+
+    const deniedCourseCreation = await request(app)
+      .post('/api/courses')
+      .set('Authorization', `Bearer ${directionSessionToken}`)
+      .send({});
+    expect(deniedCourseCreation.status).toBe(403);
+
+    // Individual student-support plans are not part of the default oversight grant.
+    const deniedSupportPlanDirectory = await request(app)
+      .get('/api/students/support-responsibles')
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(deniedSupportPlanDirectory.status).toBe(403);
+
+    // Direction has no default operational finance access.
+    const deniedFinanceContext = await request(app)
+      .get('/api/finance/installment-context')
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(deniedFinanceContext.status).toBe(403);
+
+    const deniedFinance = await request(app)
+      .get('/api/finance/registers')
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(deniedFinance.status).toBe(403);
+
+    const deniedNoticeSend = await request(app)
+      .post('/api/operations/notifications')
+      .set('Authorization', `Bearer ${directionSessionToken}`)
+      .send({});
+    expect(deniedNoticeSend.status).toBe(403);
+
+    const deniedSentNotices = await request(app)
+      .get('/api/operations/notifications/sent')
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(deniedSentNotices.status).toBe(403);
+
+    await db.insert(personnelPermissions).values({
+      id: 'ppm_' + crypto.randomUUID(), organizationId: approvedOrgId,
+      personnelId: directionPersonnelId, permission: 'finance.cash.read', grantedByUserId: directionUser.id,
+    });
+    const allowedFinance = await request(app)
+      .get('/api/finance/registers')
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(allowedFinance.status).toBe(200);
+
+    // The Director cannot directly replace their own permission set.
+    const selfGrantAttempt = await request(app)
+      .post(`/api/direction/personnel/${directionPersonnelId}/permissions`)
+      .set('Authorization', `Bearer ${directionSessionToken}`)
+      .send({ permissions: ['student.support.read'] });
+    expect(selfGrantAttempt.status).toBe(403);
+
+    const secondDirectorId = 'usr_second_dir_' + crypto.randomUUID().slice(0, 8);
+    const secondDirectorPersonnelId = 'per_second_dir_' + crypto.randomUUID().slice(0, 8);
+    await db.insert(users).values({
+      id: secondDirectorId,
+      organizationId: approvedOrgId,
+      institutionalId: 'DIR-SECOND-' + crypto.randomUUID().slice(0, 6),
+      email: `${secondDirectorId}@sainterose.edu.ht`,
+      passwordHash: await hashPassword('SecondDirector2026!Pass'),
+      role: 'DIRECTION',
+      fullName: 'Deuxième Directeur',
+      phone: '',
+      isActive: true,
+    });
+    await db.insert(personnel).values({
+      id: secondDirectorPersonnelId,
+      organizationId: approvedOrgId,
+      userId: secondDirectorId,
+      matricule: 'DIR-SECOND-' + crypto.randomUUID().slice(0, 6),
+      firstName: 'Deuxième',
+      lastName: 'Directeur',
+      gender: 'N',
+      functionTitle: 'Directeur',
+      departmentName: 'Direction',
+      contractType: 'CDI',
+      status: 'ACTIVE',
+    });
+    const otherDirectorGrantAttempt = await request(app)
+      .post(`/api/direction/personnel/${secondDirectorPersonnelId}/permissions`)
+      .set('Authorization', `Bearer ${directionSessionToken}`)
+      .send({ permissions: ['student.support.read'] });
+    expect(otherDirectorGrantAttempt.status).toBe(403);
+
+    // Provision a distinct school administrator to review the Director's request.
+    const adminId = 'usr_admin_' + crypto.randomUUID().slice(0, 12);
+    const adminPasswordHash = await hashPassword('AdminReview2026!Secure');
+    await db.insert(users).values({
+      id: adminId,
+      organizationId: approvedOrgId,
+      institutionalId: 'ADM-' + crypto.randomUUID().slice(0, 6),
+      email: `admin.${adminId}@sainterose.edu.ht`,
+      passwordHash: adminPasswordHash,
+      role: 'ADMINISTRATION',
+      fullName: 'Administrateur de test',
+      phone: '',
+      isActive: true,
+    });
+    const [adminDbUser] = await db.select().from(users).where(eq(users.id, adminId)).limit(1);
+    const adminSessionToken = await createSession({ ...adminDbUser, scope: 'SCHOOL', platformIdentityId: null } as any);
+
+    const redundantReadRequest = await request(app)
+      .post('/api/direction/permission-requests')
+      .set('Authorization', `Bearer ${directionSessionToken}`)
+      .send({ permission: 'documents.read', reason: 'La lecture des documents est déjà comprise dans le socle standard.' });
+    expect(redundantReadRequest.status).toBe(400);
+
+    const unsupportedAccountingRequest = await request(app)
+      .post('/api/direction/permission-requests')
+      .set('Authorization', `Bearer ${directionSessionToken}`)
+      .send({ permission: 'finance.accounting.read', reason: 'Cette interface comptable n’est pas encore disponible pour la Direction.' });
+    expect(unsupportedAccountingRequest.status).toBe(400);
+
+    // A reviewer cannot approve a request submitted by their own account.
+    const selfApprovalRequestId = 'ppr_' + crypto.randomUUID();
+    await db.insert(personnelPermissionRequests).values({
+      id: selfApprovalRequestId,
+      organizationId: approvedOrgId,
+      personnelId,
+      permission: 'student.support.manage',
+      requestedByUserId: adminId,
+      reason: 'Demande artificielle pour vérifier le blocage de l’auto-approbation.',
+      status: 'PENDING',
+    });
+    const selfApprovalAttempt = await request(app)
+      .post(`/api/administration/direction-permission-requests/${selfApprovalRequestId}/decision`)
+      .set('Authorization', `Bearer ${adminSessionToken}`)
+      .send({ decision: 'APPROVED', expiresInDays: 30 });
+    expect(selfApprovalAttempt.status).toBe(403);
+
+    const permissionRequest = await request(app)
+      .post('/api/direction/permission-requests')
+      .set('Authorization', `Bearer ${directionSessionToken}`)
+      .send({
+        permission: 'student.support.read',
+        reason: 'Effectuer le suivi institutionnel des dossiers de soutien lorsque le personnel dédié est absent.',
+      });
+    expect(permissionRequest.status).toBe(201);
+    expect(permissionRequest.body.status).toBe('PENDING');
+
+    const duplicatePermissionRequest = await request(app)
+      .post('/api/direction/permission-requests')
+      .set('Authorization', `Bearer ${directionSessionToken}`)
+      .send({
+        permission: 'student.support.read',
+        reason: 'Demande en double qui doit être bloquée par le serveur.',
+      });
+    expect(duplicatePermissionRequest.status).toBe(409);
+
+    const pendingRequests = await db.select().from(personnelPermissionRequests)
+      .where(eq(personnelPermissionRequests.id, permissionRequest.body.requestId));
+    expect(pendingRequests[0].status).toBe('PENDING');
+
+    const approvedRequest = await request(app)
+      .post(`/api/administration/direction-permission-requests/${permissionRequest.body.requestId}/decision`)
+      .set('Authorization', `Bearer ${adminSessionToken}`)
+      .send({ decision: 'APPROVED', decisionReason: 'Accord temporaire lié à l’absence de personnel.', expiresInDays: 30 });
+    expect(approvedRequest.status).toBe(200);
+    expect(approvedRequest.body.status).toBe('APPROVED');
+
+    const [approvedRequestRow] = await db.select().from(personnelPermissionRequests)
+      .where(eq(personnelPermissionRequests.id, permissionRequest.body.requestId));
+    expect(approvedRequestRow.grantId).toBeTruthy();
+    const [approvedGrant] = await db.select().from(personnelPermissions)
+      .where(eq(personnelPermissions.id, approvedRequestRow.grantId!));
+    expect(approvedGrant.permission).toBe('student.support.read');
+    expect(approvedGrant.approvedByUserId).toBe(adminId);
+
+    const activeDirectionPermissions = await request(app)
+      .get('/api/direction/permissions')
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(activeDirectionPermissions.status).toBe(200);
+    expect(activeDirectionPermissions.body.permissions).toContain('student.support.read');
+
+    const allowedSupportPlanDirectory = await request(app)
+      .get('/api/students/support-responsibles')
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(allowedSupportPlanDirectory.status).toBe(200);
+
+    const personnelCreateRequest = await request(app)
+      .post('/api/direction/permission-requests')
+      .set('Authorization', `Bearer ${directionSessionToken}`)
+      .send({
+        permission: 'personnel.create',
+        reason: 'Créer une fiche pour remplacer temporairement le personnel absent.',
+      });
+    expect(personnelCreateRequest.status).toBe(201);
+    const personnelCreateApproval = await request(app)
+      .post(`/api/administration/direction-permission-requests/${personnelCreateRequest.body.requestId}/decision`)
+      .set('Authorization', `Bearer ${adminSessionToken}`)
+      .send({ decision: 'APPROVED', decisionReason: 'Remplacement temporaire autorisé.', expiresInDays: 30 });
+    expect(personnelCreateApproval.status).toBe(200);
+
+    const allowedPersonnelCreate = await request(app)
+      .post('/api/direction/personnel')
+      .set('Authorization', `Bearer ${directionSessionToken}`)
+      .send({
+        matricule: 'ENS-GRANTED-' + crypto.randomUUID().slice(0, 6),
+        firstName: 'Pierre',
+        lastName: 'Casimir',
+        gender: 'M',
+        functionTitle: 'Assistant pédagogique',
+        departmentName: 'Pédagogie',
+        contractType: 'CDD',
+      });
+    expect(allowedPersonnelCreate.status).toBe(201);
+
+    const personnelUpdateRequest = await request(app)
+      .post('/api/direction/permission-requests')
+      .set('Authorization', `Bearer ${directionSessionToken}`)
+      .send({
+        permission: 'personnel.update',
+        reason: 'Corriger les coordonnées du membre du personnel nouvellement créé.',
+      });
+    expect(personnelUpdateRequest.status).toBe(201);
+    const personnelUpdateApproval = await request(app)
+      .post(`/api/administration/direction-permission-requests/${personnelUpdateRequest.body.requestId}/decision`)
+      .set('Authorization', `Bearer ${adminSessionToken}`)
+      .send({ decision: 'APPROVED', decisionReason: 'Correction administrative autorisée.', expiresInDays: 30 });
+    expect(personnelUpdateApproval.status).toBe(200);
+
+    const allowedPersonnelUpdate = await request(app)
+      .put('/api/direction/personnel/' + allowedPersonnelCreate.body.personnelId)
+      .set('Authorization', `Bearer ${directionSessionToken}`)
+      .send({ firstName: 'Pierre-Jean' });
+    expect(allowedPersonnelUpdate.status).toBe(200);
+
+    const revokeRequest = await request(app)
+      .post(`/api/administration/direction-permission-requests/${permissionRequest.body.requestId}/revoke`)
+      .set('Authorization', `Bearer ${adminSessionToken}`)
+      .send({});
+    expect(revokeRequest.status).toBe(200);
+    expect(revokeRequest.body.status).toBe('REVOKED');
+
+    const [revokedGrant] = await db.select().from(personnelPermissions)
+      .where(eq(personnelPermissions.id, approvedRequestRow.grantId!));
+    expect(revokedGrant.revokedAt).toBeTruthy();
+    expect(revokedGrant.revokedByUserId).toBe(adminId);
+
+    const revokedDirectionPermissions = await request(app)
+      .get('/api/direction/permissions')
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(revokedDirectionPermissions.status).toBe(200);
+    expect(revokedDirectionPermissions.body.permissions).not.toContain('student.support.read');
+
+    const deniedAfterRevoke = await request(app)
+      .get('/api/students/support-responsibles')
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(deniedAfterRevoke.status).toBe(403);
+
+    // An expired grant must be rejected even when it has not been manually revoked.
+    await db.insert(personnelPermissions).values({
+      id: 'ppm_' + crypto.randomUUID(),
+      organizationId: approvedOrgId,
+      personnelId,
+      permission: 'student.support.read',
+      grantedByUserId: adminId,
+      approvedByUserId: adminId,
+      grantReason: 'Grant de test expiré.',
+      expiresAt: new Date(Date.now() - 60_000),
+    });
+    const deniedExpiredGrant = await request(app)
+      .get('/api/students/support-responsibles')
+      .set('Authorization', `Bearer ${directionSessionToken}`);
+    expect(deniedExpiredGrant.status).toBe(403);
   });
 
   it('9. School and Platform Admin exchange support ticket replies and manage its lifecycle', async () => {
@@ -487,6 +981,20 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
 
   it('10. Student and parent activation codes can be safely reissued before first use', async () => {
     const suffix = crypto.randomUUID().slice(0, 8);
+    await db.insert(personnelPermissions).values([
+      'students.manage',
+      'guardians.manage',
+      'personnel.create',
+      'hr.records.manage',
+      'personnel.documents.read',
+      'personnel.documents.manage',
+    ].map((permission) => ({
+      id: 'ppm_' + crypto.randomUUID(),
+      organizationId: approvedOrgId,
+      personnelId: directionPersonnelId,
+      permission,
+      grantedByUserId: directionUser.id,
+    })));
     const student = await request(app)
       .post('/api/students')
       .set('Authorization', `Bearer ${directionSessionToken}`)

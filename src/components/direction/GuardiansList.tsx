@@ -43,7 +43,7 @@ export const GuardiansList: React.FC = () => {
   const [permissions, setPermissions] = useState<string[]>([]);
   const [permissionsLoaded, setPermissionsLoaded] = useState(false);
   const canReadGuardians = user?.role === 'DIRECTION' || permissions.includes('guardians.read');
-  const canManageGuardians = user?.role === 'DIRECTION' || permissions.includes('guardians.manage');
+  const canManageGuardians = permissions.includes('guardians.manage');
   const canCreateGuardians = canManageGuardians && (user?.role === 'DIRECTION' || permissions.includes('students.read'));
   const [guardians, setGuardians] = useState<GuardianRecord[]>([]);
   const [students, setStudents] = useState<StudentOption[]>([]);

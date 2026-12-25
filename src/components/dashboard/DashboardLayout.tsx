@@ -46,6 +46,7 @@ const CashFinance = React.lazy(() => import('../finance/CashFinance'));
 const SchoolOperations = React.lazy(() => import('../direction/SchoolOperations'));
 const NotificationCenter = React.lazy(() => import('./NotificationCenter'));
 const EarlyWarningManager = React.lazy(() => import('../direction/EarlyWarningManager'));
+const DirectionPermissionRequests = React.lazy(() => import('../direction/DirectionPermissionRequests'));
 const SchoolFeaturesHub = React.lazy(() => import('../direction/SchoolFeaturesHub'));
 const SupportCenter = React.lazy(() => import('../direction/SupportCenter'));
 const ProfileSettings = React.lazy(() => import('./ProfileSettings'));
@@ -60,6 +61,26 @@ export const DashboardLayout: React.FC = () => {
   const [activeTab, setActiveTab] = useState<string>('OVERVIEW');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [menuSearch, setMenuSearch] = useState('');
+  const [directionPermissions, setDirectionPermissions] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (role !== 'DIRECTION') {
+      setDirectionPermissions([]);
+      return;
+    }
+    let cancelled = false;
+    apiFetch<{ permissions: string[] }>('/direction/permissions')
+      .then((result) => {
+        if (!cancelled) setDirectionPermissions(Array.isArray(result.permissions) ? result.permissions : []);
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setDirectionPermissions([]);
+          console.warn('Failed to load Director permissions:', error);
+        }
+      });
+    return () => { cancelled = true; };
+  }, [role, activeTab]);
 
   useEffect(() => {
     let cancelled = false;
@@ -79,53 +100,64 @@ export const DashboardLayout: React.FC = () => {
 
   const getMenuItems = () => {
     switch (role) {
-      case 'DIRECTION':
-        return [
+      case 'DIRECTION': {
+        const defaultReadPermissions = new Set([
+          'academic.courses.read',
+          'academic.assignments.read',
+          'academic.assessments.read',
+          'academic.grades.read',
+          'academic.report_cards.read',
+        ]);
+        const has = (...permissions: string[]) => permissions.some((permission) =>
+          directionPermissions.includes(permission) || defaultReadPermissions.has(permission)
+        );
+        const items: { id: string; label: string; icon: any }[] = [
           { id: 'OVERVIEW', label: t('dashboard'), icon: LayoutDashboard },
           { id: 'PROFILE', label: 'Mon profil', icon: UserRound },
           { id: 'SECURITY', label: language === 'ht' ? 'Sekirite kont lan' : 'Sécurité du compte', icon: LockKeyhole },
-          { id: 'PERSONNEL', label: language === 'ht' ? 'Pèsonèl & Pwofesè' : 'Personnel & Enseignants', icon: Users },
-          { id: 'STUDENTS', label: language === 'ht' ? 'Elèv yo' : 'Élèves', icon: GraduationCap },
-          { id: 'EARLY_WARNING', label: language === 'ht' ? 'Siyal avètisman bonè' : 'Alerte précoce', icon: ShieldAlert },
+          { id: 'PERMISSIONS', label: language === 'ht' ? 'Lòt otorizasyon' : 'Habilitations supplémentaires', icon: ShieldAlert },
+          { id: 'PERSONNEL', label: language === 'ht' ? 'Pèsonèl' : 'Personnel', icon: Users },
+          { id: 'STUDENTS', label: language === 'ht' ? 'Dosye elèv yo' : 'Dossiers des élèves', icon: GraduationCap },
+          { id: 'GUARDIANS', label: language === 'ht' ? 'Paran & Titè' : 'Parents & Tuteurs', icon: Users },
           { id: 'DOCUMENTS', label: language === 'ht' ? 'Dokiman lekòl' : 'Documents scolaires', icon: FileText },
-                    { id: 'FEATURE_lesson-planning', label: 'Planification pédagogique', icon: Layers },
-          { id: 'FEATURE_digital-lab', label: 'Laboratoire numérique', icon: Layers },
-          { id: 'FEATURE_competitions', label: 'Concours et olympiades', icon: Layers },
-          { id: 'FEATURE_student-portfolio', label: 'Portfolio académique', icon: Layers },
-          { id: 'FEATURE_school-events', label: 'Événements scolaires', icon: Layers },
-          { id: 'FEATURE_visitor-register', label: 'Registre des visiteurs', icon: Layers },
-          { id: 'FEATURE_student-clubs', label: 'Clubs et activités', icon: Layers },
-          { id: 'FEATURE_career-guidance', label: 'Orientation professionnelle', icon: Layers },
-          { id: 'FEATURE_scholarships', label: 'Bourses scolaires', icon: Layers },
-          { id: 'FEATURE_staff-development', label: 'Formation du personnel', icon: Layers },
-          { id: 'OPERATION_maintenance', label: 'Maintenance', icon: Layers },
-          { id: 'OPERATION_inventory', label: 'Stocks et fournitures', icon: Layers },
-          { id: 'OPERATION_transport', label: 'Transport scolaire', icon: Layers },
-          { id: 'OPERATION_canteen', label: 'Cantine scolaire', icon: Layers },
-          { id: 'OPERATION_admissions', label: 'Admissions', icon: Layers },
-          { id: 'OPERATION_library', label: 'Bibliothèque', icon: Layers },
-          { id: 'OPERATION_boardingRooms', label: 'Internat — chambres', icon: Layers },
-          { id: 'OPERATION_boardingAssignments', label: 'Internat — affectations', icon: Layers },
-          { id: 'OPERATION_notifications', label: 'Annonces et notifications', icon: Layers },
+          { id: 'EARLY_WARNING', label: language === 'ht' ? 'Siyal avètisman bonè' : 'Alerte précoce', icon: ShieldAlert },
           { id: 'SUPPORT', label: language === 'ht' ? 'Sipò teknik' : 'Assistance', icon: MessageSquare },
-          { id: 'GUARDIANS', label: language === 'ht' ? 'Paran & Titè' : 'Parents & Tuteurs', icon: GraduationCap },
-          { id: 'CLASSES_SUBJECTS', label: t('classes_subjects'), icon: Layers },
-          { id: 'TIMETABLE', label: t('timetable'), icon: Calendar },
-          { id: 'ATTENDANCE', label: t('attendance'), icon: UserCheck },
-          { id: 'GRADES', label: t('grades_exams'), icon: Award },
-          { id: 'COMPETENCIES', label: language === 'ht' ? 'Konpetans' : 'Référentiel de compétences', icon: Award },
-          { id: 'BULLETINS', label: t('report_cards'), icon: FileText },
-          { id: 'COURSES', label: t('courses_homework'), icon: BookOpen },
-          { id: 'ASSIGNMENTS', label: 'Devoirs & travaux', icon: FileText },
-          { id: 'FINANCE', label: t('cash_finance'), icon: Banknote },
-          { id: 'MESSAGES', label: t('e2ee_messages'), icon: MessageSquare },
           { id: 'AUDIT', label: t('audit_log'), icon: ShieldAlert },
         ];
+
+        if (has('academic.structure.manage')) items.push({ id: 'CLASSES_SUBJECTS', label: language === 'ht' ? 'Klas ak matyè' : 'Classes et matières', icon: Layers });
+        if (role === 'DIRECTION' || has('academic.timetables.manage')) items.push({ id: 'TIMETABLE', label: t('timetable'), icon: Calendar });
+        if (has('academic.attendance.read', 'academic.attendance.take')) items.push({ id: 'ATTENDANCE', label: t('attendance'), icon: UserCheck });
+        if (has('academic.grades.read', 'academic.grades.manage', 'academic.assessments.read', 'academic.assessments.manage')) items.push({ id: 'GRADES', label: t('grades_exams'), icon: Award });
+        if (has('academic.competencies.read', 'academic.competencies.manage', 'academic.competencies.evaluate')) items.push({ id: 'COMPETENCIES', label: language === 'ht' ? 'Konpetans' : 'Compétences', icon: Award });
+        if (has('academic.report_cards.read', 'academic.report_cards.manage')) items.push({ id: 'BULLETINS', label: t('report_cards'), icon: FileText });
+        if (has('academic.courses.read', 'academic.courses.manage')) items.push({ id: 'COURSES', label: t('courses_homework'), icon: BookOpen });
+        if (has('academic.assignments.read', 'academic.assignments.manage')) items.push({ id: 'ASSIGNMENTS', label: language === 'ht' ? 'Devwa' : 'Devoirs et travaux', icon: FileText });
+        if (has('finance.cash.read', 'finance.invoices.read')) {
+          items.push({ id: 'FINANCE', label: language === 'ht' ? 'Finans' : 'Finances', icon: Banknote });
+        }
+        if (has('hr.records.read')) {
+          items.push({ id: 'OPERATIONS', label: language === 'ht' ? 'Jesyon RH' : 'Gestion RH', icon: Building2 });
+        }
+        if (has('admissions.read')) items.push({ id: 'OPERATION_admissions', label: language === 'ht' ? 'Admisyon' : 'Admissions', icon: Layers });
+        if (has('library.read')) items.push({ id: 'OPERATION_library', label: language === 'ht' ? 'Bibliyotèk' : 'Bibliothèque', icon: BookOpen });
+        if (has('transport.read')) items.push({ id: 'OPERATION_transport', label: language === 'ht' ? 'Transpò' : 'Transport scolaire', icon: Building2 });
+        if (has('canteen.read')) items.push({ id: 'OPERATION_canteen', label: language === 'ht' ? 'Kantin' : 'Restauration scolaire', icon: Building2 });
+        if (has('inventory.read')) items.push({ id: 'OPERATION_inventory', label: language === 'ht' ? 'Envantè' : 'Stocks et fournitures', icon: Layers });
+        if (has('maintenance.read')) items.push({ id: 'OPERATION_maintenance', label: language === 'ht' ? 'Antretyen' : 'Maintenance', icon: Building2 });
+        if (has('boarding.read')) {
+          items.push({ id: 'OPERATION_boardingRooms', label: language === 'ht' ? 'Chanm entènat' : 'Internat — chambres', icon: Building2 });
+          items.push({ id: 'OPERATION_boardingAssignments', label: language === 'ht' ? 'Akomodasyon' : 'Internat — affectations', icon: Users });
+        }
+        if (has('notifications.manage')) items.push({ id: 'OPERATION_notifications', label: language === 'ht' ? 'Anons' : 'Annonces scolaires', icon: Bell });
+        return items;
+      }
       case 'ADMINISTRATION':
         return [
           { id: 'OVERVIEW', label: language === 'ht' ? 'Espas Administrasyon' : 'Espace Administration', icon: LayoutDashboard },
           { id: 'PROFILE', label: 'Mon profil', icon: UserRound },
           { id: 'SECURITY', label: language === 'ht' ? 'Sekirite kont lan' : 'Sécurité du compte', icon: LockKeyhole },
+          { id: 'DIRECTION_PERMISSIONS', label: language === 'ht' ? 'Otorizasyon Direksyon' : 'Habilitations Direction', icon: ShieldAlert },
           { id: 'STUDENTS', label: language === 'ht' ? 'Dosye elèv yo' : 'Dossiers des élèves', icon: GraduationCap },
           { id: 'DOCUMENTS', label: language === 'ht' ? 'Dokiman lekòl' : 'Documents scolaires', icon: FileText },
           { id: 'GUARDIANS', label: language === 'ht' ? 'Paran & Titè' : 'Parents & Tuteurs', icon: Users },
@@ -214,7 +246,7 @@ export const DashboardLayout: React.FC = () => {
   const menuItems = [...getMenuItems(), { id: 'NOTIFICATIONS', label: language === 'ht' ? 'Notifikasyon' : 'Notifications', icon: Bell }, { id: 'CAMPUSLINK', label: 'CampusLink', icon: Globe }];
 
   const mobilePrimaryIds: Record<string, string[]> = {
-    DIRECTION: ['OVERVIEW', 'STUDENTS', 'MESSAGES', 'CAMPUSLINK'],
+    DIRECTION: ['OVERVIEW', 'PERMISSIONS', 'CAMPUSLINK'],
     ADMINISTRATION: ['OVERVIEW', 'STUDENTS', 'MESSAGES', 'CAMPUSLINK'],
     COMPTABILITE: ['OVERVIEW', 'FINANCE', 'MESSAGES', 'CAMPUSLINK'],
     RH: ['OVERVIEW', 'OPERATIONS', 'MESSAGES', 'CAMPUSLINK'],
@@ -227,11 +259,11 @@ export const DashboardLayout: React.FC = () => {
 
   const groupDefinitions: Record<string, { title: string; ids: string[] }[]> = {
     DIRECTION: [
-      { title: 'MON COMPTE', ids: ['PROFILE', 'SECURITY'] },
+      { title: 'MON COMPTE', ids: ['PROFILE', 'SECURITY', 'PERMISSIONS'] },
       { title: 'PILOTAGE', ids: ['OVERVIEW', 'AUDIT', 'EARLY_WARNING', 'COMPETENCIES'] },
       { title: 'COMMUNAUTÉ SCOLAIRE', ids: ['STUDENTS', 'GUARDIANS', 'PERSONNEL'] },
       { title: 'ORGANISATION', ids: ['CLASSES_SUBJECTS', 'TIMETABLE', 'ATTENDANCE', 'DOCUMENTS'] },
-      { title: 'MODULES INDÉPENDANTS', ids: ["FEATURE_lesson-planning","FEATURE_digital-lab","FEATURE_competitions","FEATURE_student-portfolio","FEATURE_school-events","FEATURE_visitor-register","FEATURE_student-clubs","FEATURE_career-guidance","FEATURE_scholarships","FEATURE_staff-development","OPERATION_maintenance","OPERATION_inventory","OPERATION_transport","OPERATION_canteen","OPERATION_admissions","OPERATION_library","OPERATION_boardingRooms","OPERATION_boardingAssignments","OPERATION_notifications"] },
+      { title: 'MODULES INDÉPENDANTS', ids: ['OPERATIONS', "FEATURE_lesson-planning","FEATURE_digital-lab","FEATURE_competitions","FEATURE_student-portfolio","FEATURE_school-events","FEATURE_visitor-register","FEATURE_student-clubs","FEATURE_career-guidance","FEATURE_scholarships","FEATURE_staff-development","OPERATION_maintenance","OPERATION_inventory","OPERATION_transport","OPERATION_canteen","OPERATION_admissions","OPERATION_library","OPERATION_boardingRooms","OPERATION_boardingAssignments","OPERATION_notifications"] },
       { title: 'PÉDAGOGIE', ids: ['GRADES', 'BULLETINS', 'COURSES', 'ASSIGNMENTS'] },
       { title: 'FINANCES ET COMMUNICATION', ids: ['FINANCE', 'MESSAGES', 'SUPPORT'] },
     ],
@@ -257,7 +289,7 @@ export const DashboardLayout: React.FC = () => {
       { title: 'MON COMPTE', ids: ['PROFILE', 'SECURITY'] },
       { title: 'ACCUEIL', ids: ['OVERVIEW'] },
       { title: 'DOSSIERS SCOLAIRES', ids: ['STUDENTS', 'GUARDIANS', 'DOCUMENTS'] },
-      { title: 'GESTION ADMINISTRATIVE', ids: ['OPERATIONS', 'MESSAGES'] },
+      { title: 'GESTION ADMINISTRATIVE', ids: ['OPERATIONS', 'DIRECTION_PERMISSIONS', 'MESSAGES'] },
     ],
     COMPTABILITE: [
       { title: 'MON COMPTE', ids: ['PROFILE', 'SECURITY'] },
@@ -388,6 +420,8 @@ export const DashboardLayout: React.FC = () => {
             {activeTab.startsWith('OPERATION_') && <SchoolOperations initialModuleId={activeTab.replace('OPERATION_', '')} />}
             {activeTab.startsWith('FEATURE_') && <SchoolFeaturesHub featureKey={activeTab.replace('FEATURE_', '')} />}
             {activeTab === 'SUPPORT' && <SupportCenter />}
+            {activeTab === 'PERMISSIONS' && role === 'DIRECTION' && <DirectionPermissionRequests mode="request" />}
+            {activeTab === 'DIRECTION_PERMISSIONS' && role === 'ADMINISTRATION' && <DirectionPermissionRequests mode="review" />}
             {activeTab === 'CLASSES_SUBJECTS' && <ClassesAndSubjects />}
             {activeTab === 'GUARDIANS' && <GuardiansList />}
             {activeTab === 'TIMETABLE' && <TimetableManager />}

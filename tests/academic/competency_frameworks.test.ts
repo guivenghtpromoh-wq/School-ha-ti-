@@ -3,8 +3,9 @@ import request from 'supertest';
 import { eq } from 'drizzle-orm';
 import { createExpressApp } from '../../server.ts';
 import { db, initDatabase } from '../../src/db/index.ts';
-import { organizations, users, sessions, competencyFrameworks, competencyDomains, competencies, competencyMasteryLevels, competencyEvaluations, competencyEvidence } from '../../src/db/schema.ts';
+import { organizations, users, personnel, personnelPermissions, sessions, competencyFrameworks, competencyDomains, competencies, competencyMasteryLevels, competencyEvaluations, competencyEvidence } from '../../src/db/schema.ts';
 import { createSession } from '../../src/server/auth.ts';
+import { seedDirectionPersonnelPermissions } from '../helpers/seedDirectionPersonnelPermissions.ts';
 
 describe('Competency framework foundation (N03)', () => {
   let app: any;
@@ -26,6 +27,7 @@ describe('Competency framework foundation (N03)', () => {
       email: 'direction.competency.a@test.ht', passwordHash: 'test', role: 'DIRECTION',
       fullName: 'Direction compétences A', isActive: true,
     }).onConflictDoNothing();
+    await seedDirectionPersonnelPermissions(orgA, directionId, ['academic.competencies.manage']);
     tokenA = await createSession({
       id: directionId, organizationId: orgA, institutionalId: 'DIR-CMP-A',
       email: 'direction.competency.a@test.ht', role: 'DIRECTION',
@@ -36,6 +38,8 @@ describe('Competency framework foundation (N03)', () => {
 
   afterAll(async () => {
     await db.delete(sessions).where(eq(sessions.userId, directionId));
+    await db.delete(personnelPermissions).where(eq(personnelPermissions.organizationId, orgA));
+    await db.delete(personnel).where(eq(personnel.organizationId, orgA));
     await db.delete(competencyFrameworks).where(eq(competencyFrameworks.id, 'cf_competency_other_tenant'));
     await db.delete(competencyEvidence).where(eq(competencyEvidence.organizationId, orgA));
     await db.delete(competencyEvaluations).where(eq(competencyEvaluations.organizationId, orgA));

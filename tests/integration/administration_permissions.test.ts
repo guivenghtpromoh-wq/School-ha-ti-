@@ -23,6 +23,7 @@ describe('School Administration permissions — tenant-scoped read and write con
   const medicalDocumentId = 'doc_medical_' + suffix;
   const disciplineDocumentId = 'doc_discipline_' + suffix;
   const ordinaryDocumentId = 'doc_admin_' + suffix;
+  const localOrdinaryDocumentId = 'doc_admin_local_' + suffix;
   let app: any;
   let token = '';
   let directionToken = '';
@@ -83,6 +84,7 @@ describe('School Administration permissions — tenant-scoped read and write con
       { id: medicalDocumentId, organizationId: orgA, title: 'Dossier santé test', category: 'SANTÉ', fileUrl: 'storage://test/medical', studentId: null, uploadedByUserId: adminId },
       { id: disciplineDocumentId, organizationId: orgA, title: 'Dossier disciplinaire test', category: 'DISCIPLINAIRE', fileUrl: 'storage://test/discipline', studentId: null, uploadedByUserId: adminId },
       { id: ordinaryDocumentId, organizationId: orgA, title: 'Document administratif test', category: 'ADMINISTRATIF', fileUrl: 'storage://test/ordinary', studentId: null, uploadedByUserId: adminId },
+      { id: localOrdinaryDocumentId, organizationId: orgA, title: 'Document administratif local', category: 'ADMINISTRATIF', fileUrl: '/api/documents/local/admin-ordinary-test.pdf', studentId: null, uploadedByUserId: directionId },
     ]);
     token = await createSession(adminUser);
     directionToken = await createSession(directionUser);
@@ -131,6 +133,16 @@ describe('School Administration permissions — tenant-scoped read and write con
     expect(response.status).toBe(404); // Authorized by category policy; test object intentionally has no physical file.
 
     const events = await db.select().from(auditLogs).where(eq(auditLogs.entityId, ordinaryDocumentId));
+    expect(events.some((event) => event.action === 'DOWNLOAD_DOCUMENT')).toBe(true);
+  });
+
+  it('allows Administration to access ordinary tenant documents through the local-file route', async () => {
+    const response = await request(app)
+      .get('/api/documents/local/admin-ordinary-test.pdf')
+      .set('Authorization', `Bearer ${token}`);
+    expect(response.status).toBe(404); // Authorization passed; the fixture intentionally has no physical file.
+
+    const events = await db.select().from(auditLogs).where(eq(auditLogs.entityId, localOrdinaryDocumentId));
     expect(events.some((event) => event.action === 'DOWNLOAD_DOCUMENT')).toBe(true);
   });
 

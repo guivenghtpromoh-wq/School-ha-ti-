@@ -4,7 +4,14 @@ import { createExpressApp } from '../../server.ts';
 import { initDatabase, db } from '../../src/db/index.ts';
 import {
   organizations,
+  academicYears,
+  classes,
+  feeInstallments,
+  studentFeeInstallments,
+  activationCodes,
   users,
+  personnel,
+  personnelPermissions,
   students,
   invoices,
   payments,
@@ -21,6 +28,7 @@ import {
   auditLogs,
 } from '../../src/db/schema.ts';
 import { createSession } from '../../src/server/auth.ts';
+import { seedDirectionPersonnelPermissions } from '../helpers/seedDirectionPersonnelPermissions.ts';
 import { eq, inArray } from 'drizzle-orm';
 import crypto from 'crypto';
 
@@ -73,6 +81,16 @@ describe('Payment Idempotency & Concurrency Security', () => {
       phone: '',
       isActive: true,
     }).onConflictDoNothing();
+
+    await seedDirectionPersonnelPermissions(orgA, dirUser.id, [
+      'finance.cash.read',
+      'finance.cash.manage',
+      'finance.invoices.read',
+      'finance.invoices.manage',
+      'finance.payments.manage',
+      'finance.accounting.read',
+      'students.manage',
+    ]);
 
     dirSessionToken = await createSession(dirUser);
 
@@ -149,6 +167,7 @@ describe('Payment Idempotency & Concurrency Security', () => {
 
     const paymentPayload = {
       invoiceId: testInvoiceId,
+        payerName: 'Jean Baptiste',
       amountReceived: 2000.0,
       cashSessionId: testCashSessionId,
       paymentMethod: 'CASH',
@@ -181,6 +200,19 @@ describe('Payment Idempotency & Concurrency Security', () => {
     expect(res1.body.amountReceived).toBe('2000.00');
     refundedPaymentId = res1.body.paymentId;
 
+    // The printable receipt detail endpoint must expose the complete payment identity.
+    const receiptDetail = await request(app)
+      .get(`/api/finance/receipts/${encodeURIComponent(res1.body.receiptNumber)}`)
+      .set('Cookie', [`sh_session=${dirSessionToken}`, `sh_csrf=${csrfToken}`]);
+    expect(receiptDetail.status).toBe(200);
+    expect(receiptDetail.body.receiptNumber).toBe(res1.body.receiptNumber);
+    expect(receiptDetail.body.payerName).toBe('Jean Baptiste');
+    expect(receiptDetail.body.studentName).toBe('Jean Finance');
+    expect(receiptDetail.body.invoiceTitle).toBe('Frais de scolarité Octobre');
+    expect(receiptDetail.body.amount).toBe('2000.00');
+    expect(receiptDetail.body.balanceRemaining).toBe('3000.00');
+    expect(receiptDetail.body.organizationName).toBe('Lycée Finance A');
+
     // Verify in database: exactly ONE payment and ONE receipt exists for this paymentId
     const storedPayments = await db
       .select()
@@ -209,6 +241,100 @@ describe('Payment Idempotency & Concurrency Security', () => {
       .where(eq(idempotencyKeys.key, idempotencyKey));
     expect(storedIdem.length).toBe(1);
     expect(storedIdem[0].organizationId).toBe(orgA);
+
+    // Settle the remaining balance and verify the final receipt is printable data.
+    const finalPayment = await request(app)
+      .post('/api/finance/payments')
+      .set('Cookie', [`sh_session=${dirSessionToken}`, `sh_csrf=${csrfToken}`])
+      .set('x-csrf-token', csrfToken)
+      .set('Idempotency-Key', 'idem_final_' + crypto.randomUUID())
+      .send({ invoiceId: testInvoiceId, payerName: 'Jean Baptiste', amountReceived: 3000, cashSessionId: testCashSessionId, paymentMethod: 'CASH' });
+    expect(finalPayment.status).toBe(201);
+    expect(finalPayment.body.amountReceived).toBe('3000.00');
+    const finalReceipt = await request(app)
+      .get(`/api/finance/receipts/${encodeURIComponent(finalPayment.body.receiptNumber)}`)
+      .set('Cookie', [`sh_session=${dirSessionToken}`, `sh_csrf=${csrfToken}`]);
+    expect(finalReceipt.status).toBe(200);
+    expect(finalReceipt.body.payerName).toBe('Jean Baptiste');
+    expect(finalReceipt.body.invoiceTitle).toBe('Frais de scolarité Octobre');
+    expect(finalReceipt.body.amount).toBe('3000.00');
+    expect(finalReceipt.body.balanceRemaining).toBe('0.00');
+    const fullyPaidInvoice = await db.select().from(invoices).where(eq(invoices.id, testInvoiceId)).limit(1);
+    expect(Number(fullyPaidInvoice[0].balance)).toBe(0);
+    expect(fullyPaidInvoice[0].status).toBe('PAID');
+  });
+
+  it('assigns all three class installments to existing and newly enrolled students, but not future-year invoices', async () => {
+    const classId = 'cls_fee_' + crypto.randomUUID();
+    const currentYearId = 'ay_fee_current_' + crypto.randomUUID();
+    const futureYearId = 'ay_fee_future_' + crypto.randomUUID();
+    const existingStudentId = 'std_fee_existing_' + crypto.randomUUID();
+    await db.insert(classes).values({ id: classId, organizationId: orgA, name: '6e AF - Versements', level: 'Fondamental', section: 'A', capacity: 30 });
+    await db.insert(academicYears).values([
+      { id: currentYearId, organizationId: orgA, name: '2026-2027 test', startDate: '2026-09-01', endDate: '2027-06-30', isCurrent: true, status: 'ACTIVE' },
+      { id: futureYearId, organizationId: orgA, name: '2027-2028 test', startDate: '2027-09-01', endDate: '2028-06-30', isCurrent: false, status: 'ACTIVE' },
+    ]);
+    await db.insert(students).values({ id: existingStudentId, organizationId: orgA, matricule: 'ELV-FEE-' + crypto.randomInt(10000, 99999), firstName: 'Élève', lastName: 'Déjà inscrit', gender: 'F', birthDate: '2012-04-10', classId, status: 'ENROLLED' });
+    const labels = ['Premier versement', 'Deuxième versement', 'Troisième versement'];
+    for (let index = 1; index <= 3; index++) {
+      const response = await request(app).post('/api/finance/installments')
+        .set('Cookie', [`sh_session=${dirSessionToken}`, `sh_csrf=${csrfToken}`]).set('x-csrf-token', csrfToken)
+        .send({ academicYearId: currentYearId, classId, installmentNumber: index, amount: index * 1500, currency: 'HTG', dueDate: ['2026-09-15', '2026-10-15', '2026-11-15'][index - 1], requiredForReportCard: true });
+      expect(response.status).toBe(201);
+      expect(response.body.installmentName).toBe(labels[index - 1]);
+      expect(response.body.assignedStudents).toBe(1);
+    }
+    const existingAssignments = await db.select().from(studentFeeInstallments).where(eq(studentFeeInstallments.studentId, existingStudentId));
+    expect(existingAssignments).toHaveLength(3);
+    const existingInvoices = await db.select().from(invoices).where(eq(invoices.studentId, existingStudentId));
+    expect(existingInvoices.map((invoice) => invoice.title).sort()).toEqual([...labels].sort());
+    const futurePlan = await request(app).post('/api/finance/installments')
+      .set('Cookie', [`sh_session=${dirSessionToken}`, `sh_csrf=${csrfToken}`]).set('x-csrf-token', csrfToken)
+      .send({ academicYearId: futureYearId, classId, installmentNumber: 1, amount: 9000, currency: 'HTG', dueDate: '2027-10-15', requiredForReportCard: true });
+    expect(futurePlan.status).toBe(201);
+    expect(futurePlan.body.assignedStudents).toBe(0);
+    const newStudent = await request(app).post('/api/students')
+      .set('Cookie', [`sh_session=${dirSessionToken}`, `sh_csrf=${csrfToken}`]).set('x-csrf-token', csrfToken)
+      .send({ firstName: 'Nouvel', lastName: 'Élève', gender: 'M', birthDate: '2013-02-14', matricule: 'ELV-FEE-NEW-' + crypto.randomInt(10000, 99999), classId });
+    expect(newStudent.status).toBe(201);
+    const newAssignments = await db.select().from(studentFeeInstallments).where(eq(studentFeeInstallments.studentId, newStudent.body.id));
+    expect(newAssignments).toHaveLength(3);
+    const newInvoices = await db.select().from(invoices).where(eq(invoices.studentId, newStudent.body.id));
+    expect(newInvoices).toHaveLength(3);
+    expect(newInvoices.map((invoice) => invoice.title).sort()).toEqual([...labels].sort());
+    expect(newInvoices.every((invoice) => Number(invoice.balance) === Number(invoice.amount))).toBe(true);
+    const firstInstallmentInvoice = newInvoices.find((invoice) => invoice.title === 'Premier versement');
+    expect(firstInstallmentInvoice).toBeDefined();
+    const partialInstallmentPayment = await request(app).post('/api/finance/payments')
+      .set('Cookie', [`sh_session=${dirSessionToken}`, `sh_csrf=${csrfToken}`]).set('x-csrf-token', csrfToken)
+      .set('Idempotency-Key', 'idem_fee_partial_' + crypto.randomUUID())
+      .send({ invoiceId: firstInstallmentInvoice!.id, payerName: 'Parent Nouvel Élève', amountReceived: 500, cashSessionId: testCashSessionId, paymentMethod: 'CASH' });
+    expect(partialInstallmentPayment.status).toBe(201);
+    const partialInstallmentReceipt = await request(app).get('/api/finance/receipts/' + encodeURIComponent(partialInstallmentPayment.body.receiptNumber))
+      .set('Cookie', [`sh_session=${dirSessionToken}`, `sh_csrf=${csrfToken}`]);
+    expect(partialInstallmentReceipt.status).toBe(200);
+    expect(partialInstallmentReceipt.body.invoiceTitle).toBe('Premier versement');
+    expect(partialInstallmentReceipt.body.payerName).toBe('Parent Nouvel Élève');
+    expect(partialInstallmentReceipt.body.amount).toBe('500.00');
+    expect(partialInstallmentReceipt.body.balanceRemaining).toBe('1000.00');
+
+    const finalInstallmentPayment = await request(app).post('/api/finance/payments')
+      .set('Cookie', [`sh_session=${dirSessionToken}`, `sh_csrf=${csrfToken}`]).set('x-csrf-token', csrfToken)
+      .set('Idempotency-Key', 'idem_fee_final_' + crypto.randomUUID())
+      .send({ invoiceId: firstInstallmentInvoice!.id, payerName: 'Parent Nouvel Élève', amountReceived: 1000, cashSessionId: testCashSessionId, paymentMethod: 'CASH' });
+    expect(finalInstallmentPayment.status).toBe(201);
+    const finalInstallmentReceipt = await request(app).get('/api/finance/receipts/' + encodeURIComponent(finalInstallmentPayment.body.receiptNumber))
+      .set('Cookie', [`sh_session=${dirSessionToken}`, `sh_csrf=${csrfToken}`]);
+    expect(finalInstallmentReceipt.status).toBe(200);
+    expect(finalInstallmentReceipt.body.invoiceTitle).toBe('Premier versement');
+    expect(finalInstallmentReceipt.body.amount).toBe('1000.00');
+    expect(finalInstallmentReceipt.body.balanceRemaining).toBe('0.00');
+    const settledInstallmentInvoice = await db.select().from(invoices).where(eq(invoices.id, firstInstallmentInvoice!.id)).limit(1);
+    expect(settledInstallmentInvoice[0].status).toBe('PAID');
+    expect(Number(settledInstallmentInvoice[0].balance)).toBe(0);
+
+    const futureAssignments = await db.select().from(studentFeeInstallments).where(eq(studentFeeInstallments.feeInstallmentId, futurePlan.body.installmentId));
+    expect(futureAssignments).toHaveLength(0);
   });
 
   it('should reject payment if amount exceeds remaining invoice balance', async () => {
@@ -218,7 +344,8 @@ describe('Payment Idempotency & Concurrency Security', () => {
       .set('x-csrf-token', csrfToken)
       .send({
         invoiceId: testInvoiceId,
-        amountReceived: 99999.0, // Remaining is 3000.00
+        payerName: 'Jean Baptiste',
+        amountReceived: 99999.0, // The invoice is fully paid; any additional amount exceeds its remaining balance.
         paymentMethod: 'CASH',
       });
 
@@ -249,9 +376,9 @@ describe('Payment Idempotency & Concurrency Security', () => {
     const storedRefunds = await db.select().from(paymentRefunds).where(eq(paymentRefunds.paymentId, refundedPaymentId));
     expect(storedRefunds).toHaveLength(1);
     const updatedInvoice = await db.select().from(invoices).where(eq(invoices.id, testInvoiceId)).limit(1);
-    expect(Number(updatedInvoice[0].balance)).toBe(3500);
+    expect(Number(updatedInvoice[0].balance)).toBe(500);
     const updatedSession = await db.select().from(cashSessions).where(eq(cashSessions.id, testCashSessionId)).limit(1);
-    expect(Number(updatedSession[0].theoreticalBalance)).toBe(11500);
+    expect(Number(updatedSession[0].theoreticalBalance)).toBe(16000);
 
     const reversalLines = await db.select().from(journalLines).where(eq(journalLines.journalEntryId, first.body.reversalJournalEntryId));
     expect(reversalLines).toHaveLength(2);
@@ -267,7 +394,8 @@ describe('Payment Idempotency & Concurrency Security', () => {
       .set('Cookie', [`sh_session=${dirSessionToken}`, `sh_csrf=${csrfToken}`])
       .set('x-csrf-token', csrfToken)
       .send({
-        invoiceId: crossInvoiceId, // Invoice in org B, user in org A
+        invoiceId: crossInvoiceId,
+        payerName: 'Jean Baptiste', // Invoice in org B, user in org A
         amountReceived: 500.0,
         paymentMethod: 'CASH',
       });
@@ -290,13 +418,20 @@ describe('Payment Idempotency & Concurrency Security', () => {
       await db.delete(cashSessions).where(inArray(cashSessions.cashRegisterId, (await db.select({ id: cashRegisters.id }).from(cashRegisters).where(eq(cashRegisters.organizationId, orgId))).map((register) => register.id)));
       await db.delete(cashRegisters).where(eq(cashRegisters.organizationId, orgId));
       await db.delete(accounts).where(eq(accounts.organizationId, orgId));
+      await db.delete(studentFeeInstallments).where(eq(studentFeeInstallments.organizationId, orgId));
       await db.delete(invoices).where(eq(invoices.organizationId, orgId));
+      await db.delete(activationCodes).where(eq(activationCodes.organizationId, orgId));
       await db.delete(students).where(eq(students.organizationId, orgId));
+      await db.delete(feeInstallments).where(eq(feeInstallments.organizationId, orgId));
+      await db.delete(classes).where(eq(classes.organizationId, orgId));
+      await db.delete(academicYears).where(eq(academicYears.organizationId, orgId));
       const orgUsers = await db.select({ id: users.id }).from(users).where(eq(users.organizationId, orgId));
       for (const user of orgUsers) {
         await db.delete(sessions).where(eq(sessions.userId, user.id));
         await db.delete(auditLogs).where(eq(auditLogs.userId, user.id));
       }
+      await db.delete(personnelPermissions).where(eq(personnelPermissions.organizationId, orgId));
+      await db.delete(personnel).where(eq(personnel.organizationId, orgId));
       await db.delete(users).where(eq(users.organizationId, orgId));
       await db.delete(documentSequences).where(eq(documentSequences.organizationId, orgId));
       await db.delete(idempotencyKeys).where(eq(idempotencyKeys.organizationId, orgId));

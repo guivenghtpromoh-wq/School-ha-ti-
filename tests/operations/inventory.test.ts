@@ -4,9 +4,10 @@ import { eq } from 'drizzle-orm';
 import { createExpressApp } from '../../server.ts';
 import { db, initDatabase } from '../../src/db/index.ts';
 import {
-  organizations, users, sessions, auditLogs, inventoryItems, inventoryTransactions,
+  organizations, users, personnel, personnelPermissions, sessions, auditLogs, inventoryItems, inventoryTransactions,
 } from '../../src/db/schema.ts';
 import { createSession } from '../../src/server/auth.ts';
+import { seedDirectionPersonnelPermissions } from '../helpers/seedDirectionPersonnelPermissions.ts';
 
 describe('School inventory ledger (Phase 5 N03)', () => {
   let app: any;
@@ -38,6 +39,7 @@ describe('School inventory ledger (Phase 5 N03)', () => {
       email: 'direction.inventory.p5@test.ht', passwordHash: 'test', role: 'DIRECTION',
       fullName: 'Direction inventaire A', isActive: true,
     }).onConflictDoNothing();
+    await seedDirectionPersonnelPermissions(orgA, directionId, ['inventory.read', 'inventory.manage']);
     await db.insert(inventoryItems).values({
       id: foreignItemId, organizationId: orgB, code: 'FOREIGN-001',
       name: 'Article autre établissement', category: 'Test', quantity: 20,
@@ -57,6 +59,8 @@ describe('School inventory ledger (Phase 5 N03)', () => {
     await db.delete(inventoryTransactions).where(eq(inventoryTransactions.organizationId, orgA));
     await db.delete(inventoryItems).where(eq(inventoryItems.organizationId, orgA));
     await db.delete(inventoryItems).where(eq(inventoryItems.id, foreignItemId));
+    await db.delete(personnelPermissions).where(eq(personnelPermissions.organizationId, orgA));
+    await db.delete(personnel).where(eq(personnel.organizationId, orgA));
     await db.delete(users).where(eq(users.id, directionId));
     await db.delete(organizations).where(eq(organizations.id, orgA));
     await db.delete(organizations).where(eq(organizations.id, orgB));

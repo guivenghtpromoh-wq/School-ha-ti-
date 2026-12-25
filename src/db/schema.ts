@@ -137,6 +137,22 @@ export const subjects = pgTable('subjects', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
+ 
+// Matières configurées individuellement pour chaque classe.
+export const classSubjects = pgTable('class_subjects', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  classId: text('class_id').references(() => classes.id).notNull(),
+  subjectId: text('subject_id').references(() => subjects.id).notNull(),
+  maxScore: doublePrecision('max_score').default(100).notNull(),
+  coefficient: integer('coefficient').default(1).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex('class_subjects_org_class_subject_uq').on(table.organizationId, table.classId, table.subjectId),
+  check('class_subjects_max_score_positive', sql`${table.maxScore} > 0`),
+  check('class_subjects_coefficient_positive', sql`${table.coefficient} > 0`),
+]);
+
 // 11. TEACHERS
 export const teachers = pgTable('teachers', {
   id: text('id').primaryKey(),
@@ -167,7 +183,7 @@ export const students = pgTable('students', {
   matricule: text('matricule').notNull(),
   firstName: text('first_name').notNull(),
   lastName: text('last_name').notNull(),
-  gender: text('gender').notNull(), // 'M' | 'F'
+  gender: text('gender').notNull(), // 'M' | 'F' | 'N' (non renseigné)
   birthDate: text('birth_date').notNull(),
   classId: text('class_id').references(() => classes.id),
   status: text('status').default('ENROLLED').notNull(), // 'ENROLLED' | 'SUSPENDED' | 'TRANSFERRED'
@@ -213,13 +229,14 @@ export const attendanceSessions = pgTable('attendance_sessions', {
   organizationId: text('organization_id').references(() => organizations.id).notNull(),
   classId: text('class_id').references(() => classes.id).notNull(),
   subjectId: text('subject_id').references(() => subjects.id),
+  timetableId: text('timetable_id').references(() => timetables.id),
   teacherId: text('teacher_id').references(() => teachers.id).notNull(),
   date: text('date').notNull(), // "YYYY-MM-DD"
   status: text('status').default('COMPLETED').notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 }, (table) => [
   uniqueIndex('attendance_sessions_org_class_date_subject_uq').on(
-    table.organizationId, table.classId, table.date, sql`COALESCE(${table.subjectId}, '')`
+    table.organizationId, table.classId, table.date, sql`COALESCE(${table.subjectId}, '')`, sql`COALESCE(${table.timetableId}, '')`
   ),
 ]);
 
@@ -676,6 +693,7 @@ export const feeInstallments = pgTable('fee_installments', {
   id: text('id').primaryKey(),
   organizationId: text('organization_id').references(() => organizations.id).notNull(),
   academicYearId: text('academic_year_id').references(() => academicYears.id).notNull(),
+  classId: text('class_id').references(() => classes.id),
   name: text('name').notNull(),
   installmentNumber: integer('installment_number').notNull(),
   amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
@@ -686,7 +704,7 @@ export const feeInstallments = pgTable('fee_installments', {
   createdBy: text('created_by').references(() => users.id).notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 }, (table) => ({
-  organizationYearNumberUnique: unique('fee_installments_org_year_number_unique').on(table.organizationId, table.academicYearId, table.installmentNumber),
+  organizationYearClassNumberUnique: uniqueIndex('fee_installments_org_year_class_number_uq').on(table.organizationId, table.academicYearId, table.classId, table.installmentNumber).where(sql`${table.classId} IS NOT NULL`),
 }));
 
 export const studentFeeInstallments = pgTable('student_fee_installments', {
@@ -732,6 +750,7 @@ export const payments = pgTable('payments', {
   studentId: text('student_id').references(() => students.id).notNull(),
   cashSessionId: text('cash_session_id').references(() => cashSessions.id),
   cashierId: text('cashier_id').references(() => users.id).notNull(),
+  payerName: text('payer_name').default('Non renseigné').notNull(),
   amountReceived: numeric('amount_received', { precision: 12, scale: 2 }).notNull(),
   currency: text('currency').default('HTG').notNull(),
   paymentMethod: text('payment_method').default('CASH').notNull(), // STRICTLY CASH ONLY
@@ -749,6 +768,7 @@ export const receipts = pgTable('receipts', {
   amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
   currency: text('currency').default('HTG').notNull(),
   cashierName: text('cashier_name').notNull(),
+  payerName: text('payer_name').default('Non renseigné').notNull(),
   invoiceTitle: text('invoice_title').notNull(),
   balanceRemaining: numeric('balance_remaining', { precision: 12, scale: 2 }).notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
@@ -1301,8 +1321,46 @@ export const personnelPermissions = pgTable('personnel_permissions', {
   personnelId: text('personnel_id').references(() => personnel.id).notNull(),
   permission: text('permission').notNull(),
   grantedByUserId: text('granted_by_user_id').notNull(),
+  approvedByUserId: text('approved_by_user_id'),
+  grantReason: text('grant_reason').default('').notNull(),
+  expiresAt: timestamp('expires_at'),
+  revokedByUserId: text('revoked_by_user_id'),
+  revokedAt: timestamp('revoked_at'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+}, (table) => ({
+  activeLookup: index('personnel_permissions_active_lookup_idx').on(
+    table.organizationId, table.personnelId, table.permission, table.expiresAt, table.revokedAt,
+  ),
+}));
+
+export const personnelPermissionRequests = pgTable('personnel_permission_requests', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  personnelId: text('personnel_id').references(() => personnel.id).notNull(),
+  permission: text('permission').notNull(),
+  requestedByUserId: text('requested_by_user_id').references(() => users.id).notNull(),
+  reason: text('reason').notNull(),
+  status: text('status').default('PENDING').notNull(),
+  decidedByUserId: text('decided_by_user_id').references(() => users.id),
+  decisionReason: text('decision_reason').default('').notNull(),
+  requestedAt: timestamp('requested_at').defaultNow().notNull(),
+  decidedAt: timestamp('decided_at'),
+  grantId: text('grant_id').references(() => personnelPermissions.id),
+  expiresAt: timestamp('expires_at'),
+  revokedByUserId: text('revoked_by_user_id').references(() => users.id),
+  revokedAt: timestamp('revoked_at'),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => ({
+  tenantStatus: index('personnel_permission_requests_tenant_status_idx').on(
+    table.organizationId, table.status, table.requestedAt,
+  ),
+  personnel: index('personnel_permission_requests_personnel_idx').on(
+    table.organizationId, table.personnelId, table.requestedAt,
+  ),
+  pendingUnique: uniqueIndex('personnel_permission_requests_pending_uq')
+    .on(table.organizationId, table.personnelId, table.permission)
+    .where(sql`status = 'PENDING'`),
+}));
 
 // 46. PERSONNEL DOCUMENTS (Contracts, Diplomas, Identity, CV, Certificates)
 export const personnelDocuments = pgTable('personnel_documents', {

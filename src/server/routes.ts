@@ -1,8 +1,9 @@
-import { unlink } from 'node:fs/promises';
-import express, { Router, Response } from 'express';
+import { readFile, unlink } from 'node:fs/promises';
+import express, { Router, Response, NextFunction } from 'express';
 import crypto from 'crypto';
 import { z } from 'zod';
 import { db } from '../db/index.ts';
+import { calculateInvoiceAmountAdjustment, getFeeInstallmentName } from '../domain/feeInstallments.ts';
 import {
   organizations,
   academicYears,
@@ -13,6 +14,7 @@ import {
   activationCodes,
   classes,
   subjects,
+  classSubjects,
   teachers,
   teacherAssignments,
   students,
@@ -68,6 +70,7 @@ import {
   messagingCommunityConversations,
   messagingClassChannels,
   invoices,
+  feeInstallments,
   cashRegisters,
   cashSessions,
   payments,
@@ -126,6 +129,7 @@ import {
   requireReauth,
   requireFinanceStaffPermission,
   requireOperationalPermission,
+  requireDirectionOrTeacherPermission,
   requireStudentDirectoryPermission,
   requireGuardianDirectoryPermission,
   requireDocumentDirectoryPermission,
@@ -186,6 +190,8 @@ import {
   getGuardianForUser,
   getStudentForUser,
   getTeacherAssignedClassIds,
+  getTeacherCurrentAssignments,
+  getTeacherAssignedSubjectIds,
   getGuardianChildrenIds,
 } from './authorization.ts';
 import { computeKeyFingerprint } from '../utils/crypto.ts';
@@ -193,6 +199,7 @@ import { firebaseAuthRouter } from './firebaseRoutes.ts';
 import { getFirebaseAdminAuth } from './firebaseAdmin.ts';
 import { redisClient } from './redis.ts';
 import { calculateWeightedAverage } from './academic-calculations.ts';
+import { canTransitionVirtualClassSession } from './virtual-class-workflow.ts';
 import { getWebPushPublicKey, isAllowedPushEndpoint, isWebPushConfigured, sendWebPush } from './messaging-push.ts';
 
 // Central error handler without internal leak
@@ -233,6 +240,66 @@ async function getNextSequenceNumber(txOrDb: any, orgId: string, sequenceType: '
 
 
 export const apiRouter = Router();
+
+// These read-only capabilities are part of the Director's baseline supervisory
+// role. They never authorize creation, grading, publication or class operations.
+const DIRECTION_DEFAULT_READ_PERMISSIONS = new Set([
+  'academic.courses.read',
+  'academic.assignments.read',
+  'academic.assessments.read',
+  'academic.grades.read',
+  'academic.report_cards.read',
+]);
+
+async function getActiveDirectionPermissionSet(userId: string, organizationId: string): Promise<Set<string>> {
+  const profiles = await db.select({ id: personnel.id }).from(personnel).where(and(
+    eq(personnel.organizationId, organizationId),
+    eq(personnel.userId, userId),
+    eq(personnel.status, 'ACTIVE'),
+  ));
+  // Fail closed if legacy data links multiple active personnel profiles to one
+  // Director account. A grant on an unrelated duplicate profile must not elevate access.
+  if (profiles.length !== 1) return new Set();
+  const grants = await db.select({ permission: personnelPermissions.permission }).from(personnelPermissions).where(and(
+    eq(personnelPermissions.organizationId, organizationId),
+    eq(personnelPermissions.personnelId, profiles[0].id),
+    isNull(personnelPermissions.revokedAt),
+    or(isNull(personnelPermissions.expiresAt), gt(personnelPermissions.expiresAt, new Date())),
+  ));
+  return new Set(grants.map((grant) => grant.permission));
+}
+
+const DIRECTION_IMPLIED_READ_PERMISSIONS: Record<string, string[]> = {
+  'academic.attendance.read': ['academic.attendance.take'],
+  'academic.competencies.read': ['academic.competencies.manage', 'academic.competencies.evaluate'],
+};
+
+function requireDirectionPersonnelPermission(permission: string) {
+  return async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    if (req.user?.role !== 'DIRECTION') return next();
+    if (DIRECTION_DEFAULT_READ_PERMISSIONS.has(permission)) return next();
+    try {
+      const grants = await getActiveDirectionPermissionSet(req.user.id, req.user.organizationId!);
+      const implied = DIRECTION_IMPLIED_READ_PERMISSIONS[permission] || [];
+      if (grants.has(permission) || implied.some((value) => grants.has(value))) return next();
+      return res.status(403).json({ error: 'Une habilitation explicite est requise pour consulter cette ressource.' });
+    } catch (error) {
+      return next(error);
+    }
+  };
+}
+
+async function getActiveDirectionDocumentGrants(userId: string, organizationId: string): Promise<Set<string>> {
+  const grants = await getActiveDirectionPermissionSet(userId, organizationId);
+  return new Set([...grants].filter((permission) => [
+    'student.health.read', 'student.health.manage',
+    'student.discipline.read', 'student.discipline.manage',
+  ].includes(permission)));
+}
+
+function normalizedDocumentCategorySql() {
+  return sql`translate(upper(coalesce(${documents.category}, '')), 'ÉÈÊËÀÂÄÎÏÔÖÙÛÜÇ', 'EEEEAAAIIOOUUUC')`;
+}
 
 // Firebase ID-token exchange; PostgreSQL remains authoritative for roles and tenant scope.
 apiRouter.use(firebaseAuthRouter);
@@ -922,23 +989,54 @@ apiRouter.post('/auth/activate', async (req, res: Response) => {
       } else if (actCode.role === 'PARENT') {
         await tx.update(guardians).set({ userId }).where(and(eq(guardians.organizationId, actCode.organization_id), eq(guardians.id, actCode.target_identifier)));
       } else if (actCode.role === 'DIRECTION') {
-        // A Direction account created by the platform may have a personnel file.
-        // Legacy school-provisioning invitations (DIR-001) remain valid without one.
-        const [directionStaff] = await tx.select({ id: personnel.id, status: personnel.status })
-          .from(personnel)
-          .where(and(
-            eq(personnel.organizationId, actCode.organization_id),
-            eq(personnel.matricule, actCode.target_identifier),
-          )).limit(1);
+        // Every active Director account must have a linked personnel profile so
+        // scoped permissions and additional-access requests can be evaluated.
+        const [directionStaff] = await tx.select({
+          id: personnel.id,
+          status: personnel.status,
+          userId: personnel.userId,
+        }).from(personnel).where(and(
+          eq(personnel.organizationId, actCode.organization_id),
+          eq(personnel.matricule, actCode.target_identifier),
+        )).limit(1);
+        let linkedDirectionPersonnelId: string;
         if (directionStaff) {
           if (directionStaff.status !== 'ACTIVE') {
             throw { status: 403, message: 'Cette fiche de Direction est suspendue ou inactive. Contactez l’administration de la plateforme.' };
           }
-          await tx.update(personnel).set({ userId, updatedAt: new Date() }).where(and(
+          if (directionStaff.userId && directionStaff.userId !== userId) {
+            throw { status: 409, message: 'Cette fiche de Direction est déjà liée à un autre compte.' };
+          }
+          linkedDirectionPersonnelId = directionStaff.id;
+          await tx.update(personnel).set({ userId, email: userEmail, phone: phone || '', updatedAt: new Date() }).where(and(
             eq(personnel.id, directionStaff.id),
             eq(personnel.organizationId, actCode.organization_id),
           ));
+        } else {
+          const targetNameParts = String(actCode.target_name || 'Direction').trim().split(/\s+/).filter(Boolean);
+          linkedDirectionPersonnelId = 'per_' + crypto.randomUUID();
+          await tx.insert(personnel).values({
+            id: linkedDirectionPersonnelId,
+            organizationId: actCode.organization_id,
+            userId,
+            matricule: actCode.target_identifier,
+            firstName: targetNameParts[0] || 'Direction',
+            lastName: targetNameParts.slice(1).join(' ') || 'Établissement',
+            gender: 'N',
+            email: userEmail,
+            phone: phone || '',
+            functionTitle: 'Directeur',
+            departmentName: 'Direction',
+            status: 'ACTIVE',
+          });
         }
+        // Never inherit permissions previously assigned directly to an unlinked
+        // staff profile: extra Director access must be approved after activation.
+        await tx.update(personnelPermissions).set({ revokedAt: new Date() }).where(and(
+          eq(personnelPermissions.organizationId, actCode.organization_id),
+          eq(personnelPermissions.personnelId, linkedDirectionPersonnelId),
+          isNull(personnelPermissions.revokedAt),
+        ));
       } else if (['ADMINISTRATION', 'COMPTABILITE', 'RH', 'SERVICES_SCOLAIRES'].includes(actCode.role)) {
         const [staff] = await tx.select({ id: personnel.id, status: personnel.status })
           .from(personnel)
@@ -1030,13 +1128,44 @@ apiRouter.get('/auth/profile', requireAuth, async (req: AuthenticatedRequest, re
     const [profile] = await db.select(profileFields).from(users).where(eq(users.id, req.user!.id)).limit(1);
     if (!profile) return res.status(404).json({ error: 'Profil introuvable.' });
     res.setHeader('Cache-Control', 'private, no-store');
-    return res.json({ profile, user: profile });
+    const visibleProfile = { ...profile, avatarUrl: profile.avatarUrl ? '/api/auth/profile/avatar' : '' };
+    return res.json({ profile: visibleProfile, user: visibleProfile });
   } catch (err: any) {
     return sendError(res, err, req, 'GET_PROFILE');
   }
 });
 
+const sendProfileAvatar = async (res: Response, fileUrl: string, organizationId: string) => {
+  const delivery = await getDocumentDownload(fileUrl, undefined, organizationId);
+  res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  if (delivery.type === 'REDIRECT') return res.redirect(302, delivery.target);
+  try {
+    const bytes = await readFile(delivery.target);
+    const isPng = bytes.length >= 8 && bytes.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+    const isJpeg = bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+    const isWebp = bytes.length >= 12 && bytes.slice(0, 4).toString('ascii') === 'RIFF' && bytes.slice(8, 12).toString('ascii') === 'WEBP';
+    if (!isPng && !isJpeg && !isWebp) return res.status(415).end();
+    res.type(isPng ? 'image/png' : isWebp ? 'image/webp' : 'image/jpeg');
+    return res.send(bytes);
+  } finally {
+    if (delivery.temporary) await unlink(delivery.target).catch(() => undefined);
+  }
+};
+
+apiRouter.get('/auth/profile/avatar', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const [account] = await db.select({ avatarUrl: users.avatarUrl, organizationId: users.organizationId })
+      .from(users).where(eq(users.id, req.user!.id)).limit(1);
+    if (!account?.avatarUrl) return res.status(404).end();
+    return await sendProfileAvatar(res, account.avatarUrl, account.organizationId || 'platform');
+  } catch (err: any) {
+    return sendError(res, err, req, 'GET_OWN_PROFILE_AVATAR');
+  }
+});
+
 const updateOwnProfile = async (req: AuthenticatedRequest, res: Response) => {
+  let pendingAvatarUpload: { fileUrl: string; organizationId: string } | null = null;
   try {
     const profileSchema = z.object({
       fullName: z.string().trim().min(2).max(120),
@@ -1048,14 +1177,54 @@ const updateOwnProfile = async (req: AuthenticatedRequest, res: Response) => {
       city: z.string().trim().max(120).optional().default(''),
       country: z.string().trim().max(120).optional().default(''),
       emergencyContact: z.string().trim().max(40).optional().default(''),
+      avatarData: z.string().max(2_500_000).optional(),
     });
     const input = profileSchema.parse(req.body);
-    const [updated] = await db.update(users).set({
+    let avatarUrl: string | undefined;
+    let previousAvatarUrl: string | null = null;
+    if (input.avatarData) {
+      const [currentAccount] = await db.select({ avatarUrl: users.avatarUrl }).from(users)
+        .where(eq(users.id, req.user!.id)).limit(1);
+      previousAvatarUrl = currentAccount?.avatarUrl || null;
+      const match = input.avatarData.match(/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/);
+      if (!match) return res.status(400).json({ error: 'Image invalide. Formats acceptés : PNG, JPG ou WEBP.' });
+      const imageBuffer = Buffer.from(match[2], 'base64');
+      if (!imageBuffer.length || imageBuffer.length > 1_500_000) {
+        return res.status(400).json({ error: 'La photo doit faire 1,5 Mo maximum.' });
+      }
+      const mime = match[1];
+      const validSignature = mime === 'image/png'
+        ? imageBuffer.length >= 8 && imageBuffer.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+        : mime === 'image/jpeg'
+          ? imageBuffer.length >= 3 && imageBuffer[0] === 0xff && imageBuffer[1] === 0xd8 && imageBuffer[2] === 0xff
+          : imageBuffer.length >= 12 && imageBuffer.slice(0, 4).toString('ascii') === 'RIFF' && imageBuffer.slice(8, 12).toString('ascii') === 'WEBP';
+      if (!validSignature) return res.status(400).json({ error: 'Le contenu du fichier ne correspond pas au format image annoncé.' });
+      const orgId = req.user!.organizationId || 'platform';
+      const extension = mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : 'jpg';
+      const uploaded = await uploadFile({
+        fileName: 'profile-avatar.' + extension,
+        buffer: imageBuffer,
+        contentType: mime,
+        organizationId: orgId,
+        category: 'PROFILE_AVATAR',
+      });
+      avatarUrl = uploaded.fileUrl;
+      pendingAvatarUpload = { fileUrl: uploaded.fileUrl, organizationId: orgId };
+    }
+    const updateValues: Record<string, any> = {
       fullName: input.fullName, phone: input.phone, bio: input.bio,
       birthDate: input.birthDate || '', gender: input.gender || '', address: input.address,
       city: input.city, country: input.country, emergencyContact: input.emergencyContact,
-    }).where(eq(users.id, req.user!.id)).returning({ id: users.id });
+    };
+    if (avatarUrl) updateValues.avatarUrl = avatarUrl;
+    const [updated] = await db.update(users).set(updateValues).where(eq(users.id, req.user!.id)).returning({ id: users.id });
     if (!updated) return res.status(404).json({ error: 'Profil introuvable.' });
+    pendingAvatarUpload = null;
+    if (avatarUrl && previousAvatarUrl && previousAvatarUrl !== avatarUrl) {
+      await deleteFile(previousAvatarUrl, req.user!.organizationId || 'platform').catch((cleanupError: any) => {
+        console.error('[OLD_PROFILE_AVATAR_CLEANUP_FAILED]', { organizationId: req.user!.organizationId || 'platform', errorName: cleanupError?.name || 'UnknownError' });
+      });
+    }
 
     const [firstName, ...lastParts] = input.fullName.trim().split(/\s+/);
     const lastName = lastParts.join(' ');
@@ -1075,8 +1244,14 @@ const updateOwnProfile = async (req: AuthenticatedRequest, res: Response) => {
     });
     const [profile] = await db.select(profileFields).from(users).where(eq(users.id, req.user!.id)).limit(1);
     res.setHeader('Cache-Control', 'private, no-store');
-    return res.json({ success: true, profile, user: profile });
+    const visibleProfile = profile ? { ...profile, avatarUrl: profile.avatarUrl ? '/api/auth/profile/avatar' : '' } : profile;
+    return res.json({ success: true, profile: visibleProfile, user: visibleProfile });
   } catch (err: any) {
+    if (pendingAvatarUpload) {
+      await deleteFile(pendingAvatarUpload.fileUrl, pendingAvatarUpload.organizationId).catch((cleanupError: any) => {
+        console.error('[PROFILE_AVATAR_ROLLBACK_FAILED]', { organizationId: pendingAvatarUpload?.organizationId, errorName: cleanupError?.name || 'UnknownError' });
+      });
+    }
     return sendError(res, err, req, 'UPDATE_PROFILE');
   }
 };
@@ -1421,6 +1596,8 @@ apiRouter.get('/auth/permissions', requireAuth, async (req: AuthenticatedRequest
         eq(personnel.organizationId, orgId),
         eq(personnel.userId, req.user!.id),
         eq(personnel.status, 'ACTIVE'),
+        isNull(personnelPermissions.revokedAt),
+        or(isNull(personnelPermissions.expiresAt), gt(personnelPermissions.expiresAt, new Date())),
       ));
     return res.json({ permissions: Array.from(new Set(rows.map((row) => row.permission))) });
   } catch (err: any) {
@@ -1597,14 +1774,18 @@ apiRouter.get('/classes', requireAuth, async (req: AuthenticatedRequest, res: Re
       conditions.push(inArray(classes.id, assignedClassIds));
     } else if (req.user!.role === 'ELEVE') {
       const student = await getStudentForUser(req.user!.id, orgId);
-      if (!student?.classId) return res.json([]);
+      if (!student || student.status !== 'ENROLLED' || !student.classId) return res.json([]);
       conditions.push(eq(classes.id, student.classId));
     } else if (req.user!.role === 'PARENT') {
       const childIds = await getGuardianChildrenIds(req.user!.id, orgId);
       if (!childIds.length) return res.json([]);
       const childClasses = await db.select({ classId: students.classId })
         .from(students)
-        .where(and(eq(students.organizationId, orgId), inArray(students.id, childIds)));
+        .where(and(
+          eq(students.organizationId, orgId),
+          inArray(students.id, childIds),
+          eq(students.status, 'ENROLLED'),
+        ));
       const childClassIds = [...new Set(childClasses.map((row: any) => row.classId).filter(Boolean))] as string[];
       if (!childClassIds.length) return res.json([]);
       conditions.push(inArray(classes.id, childClassIds));
@@ -1629,7 +1810,6 @@ apiRouter.get('/classes', requireAuth, async (req: AuthenticatedRequest, res: Re
 
     const total = Number(countResult[0]?.count || 0);
     const totalPages = Math.ceil(total / limit);
-
     res.setHeader('X-Total-Count', total);
     res.setHeader('X-Page', page);
     res.setHeader('X-Limit', limit);
@@ -1654,6 +1834,10 @@ apiRouter.get('/classes/:id', requireAuth, async (req: AuthenticatedRequest, res
     const classId = req.params.id;
     const orgId = req.user!.organizationId;
 
+    if (req.user!.role === 'PROFESSEUR' && !(await requireTeacherClassAccess(req.user!, classId))) {
+      return res.status(403).json({ error: 'Cette classe ne vous est pas attribuée.' });
+    }
+
     const existsElsewhere = await db
       .select({ id: classes.id, organizationId: classes.organizationId })
       .from(classes)
@@ -1665,6 +1849,24 @@ apiRouter.get('/classes/:id', requireAuth, async (req: AuthenticatedRequest, res
     }
     if (existsElsewhere[0].organizationId !== orgId) {
       return res.status(403).json({ error: 'Accès interdit aux classes d’un autre établissement.' });
+    }
+
+    if (req.user!.role === 'ELEVE') {
+      const student = await getStudentForUser(req.user!.id, orgId);
+      if (!student || student.status !== 'ENROLLED' || student.classId !== classId) {
+        return res.status(403).json({ error: 'Cette classe n’est pas accessible à votre compte élève.' });
+      }
+    } else if (req.user!.role === 'PARENT') {
+      const childIds = await getGuardianChildrenIds(req.user!.id, orgId);
+      const [enrolledChild] = childIds.length ? await db.select({ id: students.id }).from(students).where(and(
+        inArray(students.id, childIds),
+        eq(students.organizationId, orgId),
+        eq(students.classId, classId),
+        eq(students.status, 'ENROLLED'),
+      )).limit(1) : [];
+      if (!enrolledChild) {
+        return res.status(403).json({ error: 'Cette classe n’est associée à aucun enfant actuellement inscrit.' });
+      }
     }
 
     const cls = await db
@@ -1680,7 +1882,7 @@ apiRouter.get('/classes/:id', requireAuth, async (req: AuthenticatedRequest, res
 });
 
 // Create Class
-apiRouter.post('/classes', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/classes', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('academic.structure.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { name, level, section, room, capacity } = req.body;
     if (!name || !level) {
@@ -1713,18 +1915,124 @@ apiRouter.post('/classes', requireAuth, requireRole(['DIRECTION']), async (req: 
   }
 });
 
+// Liste des matières et barèmes configurés pour une classe.
+apiRouter.get('/classes/:id/subjects', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('academic.structure.manage'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const classId = req.params.id;
+    const [classRow] = await db.select({ id: classes.id }).from(classes)
+      .where(and(eq(classes.id, classId), eq(classes.organizationId, orgId))).limit(1);
+    if (!classRow) return res.status(404).json({ error: 'Classe introuvable.' });
+
+    const rows = await db.select({
+      id: classSubjects.id,
+      classId: classSubjects.classId,
+      subjectId: classSubjects.subjectId,
+      name: subjects.name,
+      code: subjects.code,
+      maxScore: classSubjects.maxScore,
+      coefficient: classSubjects.coefficient,
+    }).from(classSubjects)
+      .innerJoin(subjects, and(eq(subjects.id, classSubjects.subjectId), eq(subjects.organizationId, orgId)))
+      .where(and(eq(classSubjects.organizationId, orgId), eq(classSubjects.classId, classId)))
+      .orderBy(subjects.name);
+    const assignmentRows = rows.length ? await db.select({
+      id: teacherAssignments.id,
+      teacherId: teacherAssignments.teacherId,
+      subjectId: teacherAssignments.subjectId,
+      createdAt: teacherAssignments.createdAt,
+      teacherName: sql<string>`COALESCE(${users.fullName}, ${teachers.matricule})`,
+    }).from(teacherAssignments)
+      .innerJoin(teachers, and(eq(teachers.id, teacherAssignments.teacherId), eq(teachers.organizationId, orgId)))
+      .leftJoin(users, and(eq(users.id, teachers.userId), eq(users.organizationId, orgId)))
+      .where(and(eq(teacherAssignments.organizationId, orgId), eq(teacherAssignments.classId, classId)))
+      .orderBy(desc(teacherAssignments.createdAt), desc(teacherAssignments.id)) : [];
+    const assignmentBySubject = new Map<string, any>();
+    for (const assignment of assignmentRows) {
+      if (!assignmentBySubject.has(assignment.subjectId)) assignmentBySubject.set(assignment.subjectId, assignment);
+    }
+    return res.json(rows.map((row: any) => {
+      const assigned = assignmentBySubject.get(row.subjectId);
+      return { ...row, teacherId: assigned?.teacherId || null, teacherName: assigned?.teacherName || null };
+    }));
+  } catch (err: any) {
+    return sendError(res, err, req, 'GET_CLASS_SUBJECTS');
+  }
+});
+
+// Associer une matière à une classe ou actualiser son barème/coefficient.
+apiRouter.post('/classes/:id/subjects', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('academic.structure.manage'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const classId = req.params.id;
+    const subjectId = typeof req.body.subjectId === 'string' ? req.body.subjectId.trim() : '';
+    const maxScore = Number(req.body.maxScore);
+    const coefficient = Number(req.body.coefficient ?? 1);
+    const teacherId = typeof req.body.teacherId === 'string' ? req.body.teacherId.trim() : '';
+    if (!subjectId || !teacherId || !Number.isFinite(maxScore) || maxScore <= 0 || !Number.isInteger(coefficient) || coefficient < 1 || coefficient > 1000) {
+      return res.status(400).json({ error: 'Matière, professeur, barème positif et coefficient entier valide requis.' });
+    }
+
+    const [classRow] = await db.select({ id: classes.id }).from(classes)
+      .where(and(eq(classes.id, classId), eq(classes.organizationId, orgId))).limit(1);
+    if (!classRow) return res.status(404).json({ error: 'Classe introuvable.' });
+    const [subjectRow] = await db.select({ id: subjects.id }).from(subjects)
+      .where(and(eq(subjects.id, subjectId), eq(subjects.organizationId, orgId))).limit(1);
+    if (!subjectRow) return res.status(404).json({ error: 'Matière introuvable dans cet établissement.' });
+    const [teacherRow] = await db.select({ id: teachers.id }).from(teachers)
+      .where(and(eq(teachers.id, teacherId), eq(teachers.organizationId, orgId))).limit(1);
+    if (!teacherRow) return res.status(404).json({ error: 'Professeur introuvable dans cet établissement.' });
+
+    const saved = await db.transaction(async (tx: any) => {
+      const [classSubject] = await tx.insert(classSubjects).values({
+      id: 'cls_sbj_' + crypto.randomUUID(),
+      organizationId: orgId,
+      classId,
+      subjectId,
+      maxScore,
+      coefficient,
+    }).onConflictDoUpdate({
+      target: [classSubjects.organizationId, classSubjects.classId, classSubjects.subjectId],
+      set: { maxScore, coefficient },
+      }).returning();
+
+      // Une seule personne est responsable d'une matière dans une classe.
+      await tx.delete(teacherAssignments).where(and(
+        eq(teacherAssignments.organizationId, orgId),
+        eq(teacherAssignments.classId, classId),
+        eq(teacherAssignments.subjectId, subjectId),
+      ));
+      const [assignment] = await tx.insert(teacherAssignments).values({
+        id: 'tch_asg_' + crypto.randomUUID(),
+        organizationId: orgId,
+        teacherId,
+        classId,
+        subjectId,
+      }).returning();
+      return { classSubject, assignment };
+    });
+
+    await logAudit({
+      organizationId: orgId,
+      userId: req.user!.id,
+      action: 'UPSERT_CLASS_SUBJECT',
+      entity: 'CLASS_SUBJECT',
+      entityId: saved.classSubject.id,
+      details: `Configuration de la matière ${subjectId} pour la classe ${classId} : barème ${maxScore}, coefficient ${coefficient}.`,
+    });
+    return res.status(200).json({ ...saved.classSubject, teacherId: saved.assignment.teacherId });
+  } catch (err: any) {
+    return sendError(res, err, req, 'UPSERT_CLASS_SUBJECT');
+  }
+});
+
 // Get Subjects
 apiRouter.get('/subjects', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const conditions = [eq(subjects.organizationId, orgId)];
     if (req.user!.role === 'PROFESSEUR') {
-      const teacher = await getTeacherForUser(req.user!.id, orgId);
-      if (!teacher) return res.json([]);
-      const assignedRows = await db.select({ subjectId: teacherAssignments.subjectId })
-        .from(teacherAssignments)
-        .where(and(eq(teacherAssignments.organizationId, orgId), eq(teacherAssignments.teacherId, teacher.id)));
-      const assignedSubjectIds = [...new Set(assignedRows.map((row: any) => row.subjectId).filter(Boolean))] as string[];
+      const assignedSubjectIds = await getTeacherAssignedSubjectIds(req.user!.id, orgId);
       if (!assignedSubjectIds.length) return res.json([]);
       conditions.push(inArray(subjects.id, assignedSubjectIds));
     }
@@ -1740,7 +2048,7 @@ apiRouter.get('/subjects', requireAuth, async (req: AuthenticatedRequest, res: R
 });
 
 // Create Subject
-apiRouter.post('/subjects', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/subjects', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('academic.structure.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { name, code, coefficient, color } = req.body;
     if (!name || !code) {
@@ -1764,7 +2072,7 @@ apiRouter.post('/subjects', requireAuth, requireRole(['DIRECTION']), async (req:
 });
 
 // Get Teachers (with robust pagination)
-apiRouter.get('/teachers', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.get('/teachers', requireAuth, requireOperationalPermission('personnel.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const userRole = req.user!.role;
     const orgId = req.user!.organizationId;
@@ -1795,12 +2103,10 @@ apiRouter.get('/teachers', requireAuth, async (req: AuthenticatedRequest, res: R
           personnelId: teachers.personnelId,
           matricule: teachers.matricule,
           specialty: teachers.specialty,
-          hireDate: teachers.hireDate,
           fullName: sql<string>`COALESCE(${users.fullName}, NULLIF(CONCAT(${personnel.firstName}, ' ', ${personnel.lastName}), ' '), ${teachers.matricule})`,
           email: users.email,
           phone: users.phone,
           isActive: users.isActive,
-          activationCode: activationCodes.codeMasked,
         }).from(teachers)
           .leftJoin(users, and(eq(users.id, teachers.userId), eq(users.organizationId, orgId)))
           .leftJoin(personnel, and(eq(personnel.id, teachers.personnelId), eq(personnel.organizationId, orgId)))
@@ -1874,7 +2180,7 @@ apiRouter.get('/teachers', requireAuth, async (req: AuthenticatedRequest, res: R
 });
 
 // Get Teacher by ID (Strict Object Access Control)
-apiRouter.get('/teachers/:id', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.get('/teachers/:id', requireAuth, requireOperationalPermission('personnel.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const teacherId = req.params.id;
     const orgId = req.user!.organizationId;
@@ -1901,12 +2207,10 @@ apiRouter.get('/teachers/:id', requireAuth, async (req: AuthenticatedRequest, re
           userId: teachers.userId,
           matricule: teachers.matricule,
           specialty: teachers.specialty,
-          hireDate: teachers.hireDate,
           fullName: users.fullName,
           email: users.email,
           phone: users.phone,
           isActive: users.isActive,
-          activationCode: activationCodes.codeMasked,
         })
         .from(teachers)
         .innerJoin(users, eq(users.id, teachers.userId))
@@ -1947,7 +2251,7 @@ apiRouter.get('/teachers/:id', requireAuth, async (req: AuthenticatedRequest, re
 });
 
 // Create Teacher (Direction only)
-apiRouter.post('/teachers', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/teachers', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('personnel.create'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { fullName, email, phone, specialty, hireDate } = teacherCreateSchema.parse(req.body);
     let { matricule } = req.body;
@@ -2072,15 +2376,15 @@ apiRouter.get('/students', requireAuth, requireStudentDirectoryPermission('stude
       if (assignedClassIds.length === 0) {
         return res.json([]);
       }
-      studentConditions.push(inArray(students.classId, assignedClassIds));
+      studentConditions.push(inArray(students.classId, assignedClassIds), eq(students.status, 'ENROLLED'));
     } else if (userRole === 'PARENT') {
       const childrenIds = await getGuardianChildrenIds(req.user!.id, orgId);
       if (childrenIds.length === 0) {
         return res.json([]);
       }
-      studentConditions.push(inArray(students.id, childrenIds));
+      studentConditions.push(inArray(students.id, childrenIds), eq(students.status, 'ENROLLED'));
     } else if (userRole === 'ELEVE') {
-      studentConditions.push(eq(students.userId, req.user!.id));
+      studentConditions.push(eq(students.userId, req.user!.id), eq(students.status, 'ENROLLED'));
     } else {
       return res.status(403).json({ error: 'Accès non autorisé.' });
     }
@@ -2102,11 +2406,13 @@ apiRouter.get('/students', requireAuth, requireStudentDirectoryPermission('stude
           birthDate: students.birthDate,
           classId: students.classId,
           className: classes.name,
+          avatarUrl: users.avatarUrl,
           status: students.status,
           activationCode: ['DIRECTION', 'ADMINISTRATION'].includes(userRole || '') ? activationCodes.codeMasked : sql`NULL`,
         })
         .from(students)
-        .leftJoin(classes, eq(classes.id, students.classId))
+        .leftJoin(classes, and(eq(classes.id, students.classId), eq(classes.organizationId, orgId)))
+        .leftJoin(users, and(eq(users.id, students.userId), eq(users.organizationId, orgId)))
         .leftJoin(
           activationCodes,
           and(
@@ -2124,6 +2430,10 @@ apiRouter.get('/students', requireAuth, requireStudentDirectoryPermission('stude
 
     const total = Number(countResult[0]?.count || 0);
     const totalPages = Math.ceil(total / limit);
+    const visibleStudentList = studentList.map((student: any) => ({
+      ...student,
+      avatarUrl: student.avatarUrl ? `/api/students/${encodeURIComponent(student.id)}/avatar` : '',
+    }));
 
     res.setHeader('X-Total-Count', total);
     res.setHeader('X-Page', page);
@@ -2132,14 +2442,92 @@ apiRouter.get('/students', requireAuth, requireStudentDirectoryPermission('stude
 
     if (req.query.paginated === 'true' || req.query.page !== undefined) {
       return res.json({
-        data: studentList,
+        data: visibleStudentList,
         pagination: { total, page, limit, totalPages, hasMore: page * limit < total },
       });
     }
 
-    res.json(studentList);
+    res.json(visibleStudentList);
   } catch (err: any) {
     return sendError(res, err, req, 'GET_STUDENTS');
+  }
+});
+
+apiRouter.get('/students/:id/avatar', requireAuth, requireStudentDirectoryPermission('students.read'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const [student] = await db.select({
+      id: students.id, userId: students.userId, avatarUrl: users.avatarUrl,
+    }).from(students)
+      .leftJoin(users, and(eq(users.id, students.userId), eq(users.organizationId, orgId)))
+      .where(and(eq(students.id, req.params.id), eq(students.organizationId, orgId))).limit(1);
+    if (!student) return res.status(404).end();
+    const hasAccess = req.user!.role === 'ADMINISTRATION' || await requireStudentAccess(req.user!, student.id);
+    if (!hasAccess) return res.status(403).end();
+    if (!student.avatarUrl) return res.status(404).end();
+    return await sendProfileAvatar(res, student.avatarUrl, orgId);
+  } catch (err: any) {
+    return sendError(res, err, req, 'GET_STUDENT_AVATAR');
+  }
+});
+
+apiRouter.get('/students/:id/academic-summary', requireAuth, requireRole(['DIRECTION', 'ADMINISTRATION']), requireStudentDirectoryPermission('students.read'), requireDirectionPersonnelPermission('academic.assessments.read'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const studentId = req.params.id;
+    const hasAccess = req.user!.role === 'ADMINISTRATION' || await requireStudentAccess(req.user!, studentId);
+    if (!hasAccess) return res.status(403).json({ error: 'Accès refusé à ce dossier scolaire.' });
+    const [student] = await db.select({
+      id: students.id, userId: students.userId, firstName: students.firstName,
+      lastName: students.lastName, matricule: students.matricule, birthDate: students.birthDate,
+      classId: students.classId, className: classes.name, avatarUrl: users.avatarUrl, status: students.status,
+    }).from(students)
+      .leftJoin(classes, and(eq(classes.id, students.classId), eq(classes.organizationId, orgId)))
+      .leftJoin(users, and(eq(users.id, students.userId), eq(users.organizationId, orgId)))
+      .where(and(eq(students.id, studentId), eq(students.organizationId, orgId))).limit(1);
+    if (!student) return res.status(404).json({ error: 'Élève introuvable.' });
+
+    const evaluations = student.classId ? await db.select({
+      id: assessments.id, assessmentId: assessments.id, assessmentTitle: assessments.title,
+      assessmentDate: assessments.date, score: grades.score, maxScore: assessments.maxScore,
+      weight: assessments.weight, subjectName: subjects.name, termName: terms.name,
+      status: assessments.status,
+    }).from(assessments)
+      .leftJoin(grades, and(eq(grades.assessmentId, assessments.id), eq(grades.studentId, studentId)))
+      .innerJoin(subjects, and(eq(subjects.id, assessments.subjectId), eq(subjects.organizationId, orgId)))
+      .innerJoin(terms, eq(terms.id, assessments.termId))
+      .innerJoin(academicYears, and(eq(academicYears.id, terms.academicYearId), eq(academicYears.organizationId, orgId)))
+      .where(and(eq(assessments.organizationId, orgId), eq(assessments.classId, student.classId)))
+      .orderBy(desc(assessments.date)) : [];
+    const publishedGrades = evaluations.filter(row => ['PUBLISHED', 'LOCKED'].includes(row.status));
+
+    const missingPublishedAssessments = publishedGrades.filter(row => row.score === null || row.score === undefined).length;
+    const validGrades = publishedGrades.filter(row =>
+      row.score !== null && row.score !== undefined &&
+      Number.isFinite(Number(row.score)) && Number(row.maxScore) > 0 &&
+      Number.isFinite(Number(row.weight)) && Number(row.weight) > 0
+    );
+    const totalWeight = validGrades.reduce((sum, row) => sum + Number(row.weight), 0);
+    const weightedScore = validGrades.reduce((sum, row) =>
+      sum + (Number(row.score) / Number(row.maxScore)) * 100 * Number(row.weight), 0);
+    const average = publishedGrades.length > 0 && missingPublishedAssessments === 0 && validGrades.length === publishedGrades.length && totalWeight > 0
+      ? Math.round((weightedScore / totalWeight) * 100) / 100
+      : null;
+
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+    return res.json({
+      student: {
+        ...student,
+        avatarUrl: student.avatarUrl ? `/api/students/${encodeURIComponent(student.id)}/avatar` : '',
+      },
+      average,
+      averageScale: 100,
+      missingPublishedAssessments,
+      publishedAssessments: publishedGrades,
+      evaluations,
+    });
+  } catch (err: any) {
+    return sendError(res, err, req, 'GET_STUDENT_ACADEMIC_SUMMARY');
   }
 });
 
@@ -2334,8 +2722,9 @@ apiRouter.get('/students/at-risk', requireAuth, requireRole(['DIRECTION']), requ
 // N02 — individual support plans. All plan content and review notes are private to direction staff.
 const supportPlanText = z.string().trim().min(1).max(3000);
 const supportPlanDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional();
+const supportPlanRequiredDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
-apiRouter.get('/students/support-responsibles', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('students.read'), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.get('/students/support-responsibles', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('student.support.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     res.setHeader('Cache-Control', 'private, no-store, max-age=0');
@@ -2346,7 +2735,7 @@ apiRouter.get('/students/support-responsibles', requireAuth, requireRole(['DIREC
   } catch (err: any) { return sendError(res, err, req, 'GET_STUDENT_SUPPORT_RESPONSIBLES'); }
 });
 
-apiRouter.get('/students/:studentId/support-plans', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('students.read'), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.get('/students/:studentId/support-plans', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('student.support.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const studentId = req.params.studentId;
@@ -2369,15 +2758,15 @@ apiRouter.get('/students/:studentId/support-plans', requireAuth, requireRole(['D
   } catch (err: any) { return sendError(res, err, req, 'GET_STUDENT_SUPPORT_PLANS'); }
 });
 
-apiRouter.post('/students/:studentId/support-plans', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('students.manage'), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/students/:studentId/support-plans', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('student.support.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const parsed = z.object({
       title: supportPlanText,
       context: z.string().max(8000).optional().default(''),
       responsibleUserId: z.string().min(1).max(128),
-      startDate: supportPlanDate,
-      targetDate: supportPlanDate,
+      startDate: supportPlanRequiredDate,
+      targetDate: supportPlanRequiredDate,
     }).strict().safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: 'Informations du plan invalides.', details: parsed.error.flatten() });
     const [student] = await db.select({ id: students.id }).from(students)
@@ -2401,7 +2790,7 @@ apiRouter.post('/students/:studentId/support-plans', requireAuth, requireRole(['
   } catch (err: any) { return sendError(res, err, req, 'CREATE_STUDENT_SUPPORT_PLAN'); }
 });
 
-apiRouter.get('/students/support-plans/:planId', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('students.read'), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.get('/students/support-plans/:planId', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('student.support.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const [plan] = await db.select({
@@ -2427,7 +2816,7 @@ apiRouter.get('/students/support-plans/:planId', requireAuth, requireRole(['DIRE
   } catch (err: any) { return sendError(res, err, req, 'GET_STUDENT_SUPPORT_PLAN'); }
 });
 
-apiRouter.patch('/students/support-plans/:planId', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('students.manage'), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.patch('/students/support-plans/:planId', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('student.support.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const parsed = z.object({
@@ -2462,28 +2851,34 @@ apiRouter.patch('/students/support-plans/:planId', requireAuth, requireRole(['DI
   } catch (err: any) { return sendError(res, err, req, 'UPDATE_STUDENT_SUPPORT_PLAN'); }
 });
 
-apiRouter.post('/students/support-plans/:planId/goals', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('students.manage'), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/students/support-plans/:planId/goals', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('student.support.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
-    const parsed = z.object({ title: supportPlanText, description: z.string().max(3000).optional().default(''), successCriteria: z.string().max(3000).optional().default(''), targetDate: supportPlanDate }).strict().safeParse(req.body);
+    const parsed = z.object({ title: supportPlanText, description: z.string().max(3000).optional().default(''), successCriteria: z.string().max(3000).optional().default(''), targetDate: supportPlanRequiredDate }).strict().safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: 'Objectif invalide.', details: parsed.error.flatten() });
-    const [plan] = await db.select({ id: studentSupportPlans.id, status: studentSupportPlans.status }).from(studentSupportPlans).where(and(eq(studentSupportPlans.id, req.params.planId), eq(studentSupportPlans.organizationId, orgId))).limit(1);
+    const [plan] = await db.select({ id: studentSupportPlans.id, status: studentSupportPlans.status, startDate: studentSupportPlans.startDate, targetDate: studentSupportPlans.targetDate }).from(studentSupportPlans).where(and(eq(studentSupportPlans.id, req.params.planId), eq(studentSupportPlans.organizationId, orgId))).limit(1);
     if (!plan) return res.status(404).json({ error: 'Plan introuvable.' });
     if (plan.status === 'CLOSED') return res.status(409).json({ error: 'Impossible de modifier un plan clôturé.' });
+    if (parsed.data.targetDate && ((plan.startDate && parsed.data.targetDate < plan.startDate) || (plan.targetDate && parsed.data.targetDate > plan.targetDate))) {
+      return res.status(400).json({ error: 'La date cible de l’objectif doit rester dans la période du plan.' });
+    }
     const [goal] = await db.insert(studentSupportGoals).values({ id: 'support_goal_' + crypto.randomUUID(), organizationId: orgId, planId: plan.id, ...parsed.data, status: 'OPEN', createdByUserId: req.user!.id }).returning();
     await logAudit({ organizationId: orgId, userId: req.user!.id, action: 'STUDENT_SUPPORT_GOAL_CREATED', entity: 'STUDENT_SUPPORT_GOAL', entityId: goal.id, details: JSON.stringify({ planId: plan.id }) });
     return res.status(201).json(goal);
   } catch (err: any) { return sendError(res, err, req, 'CREATE_STUDENT_SUPPORT_GOAL'); }
 });
 
-apiRouter.post('/students/support-plans/:planId/actions', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('students.manage'), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/students/support-plans/:planId/actions', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('student.support.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
-    const parsed = z.object({ title: supportPlanText, description: z.string().max(3000).optional().default(''), goalId: z.string().min(1).max(128).nullable().optional(), responsibleUserId: z.string().min(1).max(128), dueDate: supportPlanDate }).strict().safeParse(req.body);
+    const parsed = z.object({ title: supportPlanText, description: z.string().max(3000).optional().default(''), goalId: z.string().min(1).max(128).nullable().optional(), responsibleUserId: z.string().min(1).max(128), dueDate: supportPlanRequiredDate }).strict().safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: 'Action invalide.', details: parsed.error.flatten() });
-    const [plan] = await db.select({ id: studentSupportPlans.id, status: studentSupportPlans.status }).from(studentSupportPlans).where(and(eq(studentSupportPlans.id, req.params.planId), eq(studentSupportPlans.organizationId, orgId))).limit(1);
+    const [plan] = await db.select({ id: studentSupportPlans.id, status: studentSupportPlans.status, startDate: studentSupportPlans.startDate, targetDate: studentSupportPlans.targetDate }).from(studentSupportPlans).where(and(eq(studentSupportPlans.id, req.params.planId), eq(studentSupportPlans.organizationId, orgId))).limit(1);
     if (!plan) return res.status(404).json({ error: 'Plan introuvable.' });
     if (plan.status === 'CLOSED') return res.status(409).json({ error: 'Impossible de modifier un plan clôturé.' });
+    if (parsed.data.dueDate && ((plan.startDate && parsed.data.dueDate < plan.startDate) || (plan.targetDate && parsed.data.dueDate > plan.targetDate))) {
+      return res.status(400).json({ error: 'L’échéance de l’action doit rester dans la période du plan.' });
+    }
     const [responsible] = await db.select({ id: users.id }).from(users).where(and(eq(users.id, parsed.data.responsibleUserId), eq(users.organizationId, orgId), eq(users.isActive, true))).limit(1);
     if (!responsible) return res.status(400).json({ error: 'Le responsable doit être un utilisateur actif de cet établissement.' });
     if (parsed.data.goalId) {
@@ -2496,7 +2891,7 @@ apiRouter.post('/students/support-plans/:planId/actions', requireAuth, requireRo
   } catch (err: any) { return sendError(res, err, req, 'CREATE_STUDENT_SUPPORT_ACTION'); }
 });
 
-apiRouter.patch('/students/support-plans/:planId/goals/:goalId', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('students.manage'), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.patch('/students/support-plans/:planId/goals/:goalId', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('student.support.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const parsed = z.object({ title: supportPlanText.optional(), description: z.string().max(3000).optional(), successCriteria: z.string().max(3000).optional(), targetDate: supportPlanDate, status: z.enum(['OPEN', 'IN_PROGRESS', 'ACHIEVED', 'CANCELLED']).optional() }).strict().safeParse(req.body);
@@ -2508,7 +2903,7 @@ apiRouter.patch('/students/support-plans/:planId/goals/:goalId', requireAuth, re
   } catch (err: any) { return sendError(res, err, req, 'UPDATE_STUDENT_SUPPORT_GOAL'); }
 });
 
-apiRouter.patch('/students/support-plans/:planId/actions/:actionId', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('students.manage'), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.patch('/students/support-plans/:planId/actions/:actionId', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('student.support.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const parsed = z.object({ title: supportPlanText.optional(), description: z.string().max(3000).optional(), responsibleUserId: z.string().min(1).max(128).optional(), dueDate: supportPlanDate, status: z.enum(['TODO', 'IN_PROGRESS', 'DONE', 'CANCELLED']).optional() }).strict().safeParse(req.body);
@@ -2524,7 +2919,7 @@ apiRouter.patch('/students/support-plans/:planId/actions/:actionId', requireAuth
   } catch (err: any) { return sendError(res, err, req, 'UPDATE_STUDENT_SUPPORT_ACTION'); }
 });
 
-apiRouter.post('/students/support-plans/:planId/reviews', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('students.manage'), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/students/support-plans/:planId/reviews', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('student.support.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const parsed = z.object({ progressSummary: supportPlanText, nextSteps: z.string().max(5000).optional().default('') }).strict().safeParse(req.body);
@@ -2570,7 +2965,7 @@ apiRouter.get('/students/:id', requireAuth, requireStudentDirectoryPermission('s
         activationCode: ['DIRECTION', 'ADMINISTRATION'].includes(userRole || '') ? activationCodes.codeMasked : sql`NULL`,
       })
       .from(students)
-      .leftJoin(classes, eq(classes.id, students.classId))
+      .leftJoin(classes, and(eq(classes.id, students.classId), eq(classes.organizationId, orgId)))
       .leftJoin(
         activationCodes,
         and(
@@ -2626,7 +3021,37 @@ apiRouter.put('/students/:id', requireAuth, requireRole(['DIRECTION', 'ADMINISTR
     if (status) updateData.status = status;
     if (birthDate) updateData.birthDate = birthDate;
 
-    await db.update(students).set(updateData).where(and(eq(students.id, studentId), eq(students.organizationId, orgId)));
+    await db.transaction(async (tx: any) => {
+      await tx.update(students).set(updateData).where(and(eq(students.id, studentId), eq(students.organizationId, orgId)));
+      const targetClassId = classId !== undefined ? (classId || null) : existing[0].classId;
+      const targetStatus = status || existing[0].status;
+      const becameEnrolled = targetStatus === 'ENROLLED' && existing[0].status !== 'ENROLLED';
+      if (targetClassId && targetStatus === 'ENROLLED' && (targetClassId !== existing[0].classId || becameEnrolled)) {
+        const plansResult: any = await tx.execute(sql`
+          SELECT fi.id, fi.name, fi.amount, fi.currency, fi.due_date
+          FROM fee_installments fi
+          INNER JOIN academic_years ay ON ay.id = fi.academic_year_id
+          WHERE fi.organization_id = ${orgId} AND fi.class_id = ${targetClassId}
+            AND fi.is_active = TRUE AND ay.is_current = TRUE
+        `);
+        for (const plan of (plansResult.rows || plansResult)) {
+          const alreadyAssigned: any = await tx.execute(sql`
+            SELECT id FROM student_fee_installments
+            WHERE organization_id = ${orgId} AND student_id = ${studentId} AND fee_installment_id = ${plan.id} LIMIT 1
+          `);
+          if ((alreadyAssigned.rows || alreadyAssigned).length) continue;
+          const invoiceId = 'inv_' + crypto.randomUUID();
+          await tx.execute(sql`
+            INSERT INTO invoices (id, organization_id, student_id, title, amount, balance, due_date, status, currency)
+            VALUES (${invoiceId}, ${orgId}, ${studentId}, ${plan.name}, ${plan.amount}, ${plan.amount}, ${plan.due_date}, 'PENDING', ${plan.currency})
+          `);
+          await tx.execute(sql`
+            INSERT INTO student_fee_installments (id, organization_id, student_id, fee_installment_id, invoice_id)
+            VALUES (${'sfi_' + crypto.randomUUID()}, ${orgId}, ${studentId}, ${plan.id}, ${invoiceId})
+          `);
+        }
+      }
+    });
 
     await logAudit({
       organizationId: orgId,
@@ -2720,7 +3145,7 @@ apiRouter.post('/students', requireAuth, requireRole(['DIRECTION', 'ADMINISTRATI
         SELECT fi.id, fi.name, fi.amount, fi.currency, fi.due_date
         FROM fee_installments fi
         INNER JOIN academic_years ay ON ay.id = fi.academic_year_id
-        WHERE fi.organization_id = ${orgId} AND fi.is_active = TRUE AND ay.is_current = TRUE
+        WHERE fi.organization_id = ${orgId} AND fi.class_id = ${classId || null} AND fi.is_active = TRUE AND ay.is_current = TRUE
       `);
       const activePlans = activePlansResult.rows || activePlansResult;
       for (const plan of activePlans) {
@@ -2816,7 +3241,7 @@ apiRouter.post('/students/bulk-import', requireAuth, requireRole(['DIRECTION']),
           SELECT fi.id, fi.name, fi.amount, fi.currency, fi.due_date
           FROM fee_installments fi
           INNER JOIN academic_years ay ON ay.id = fi.academic_year_id
-          WHERE fi.organization_id = ${orgId} AND fi.is_active = TRUE AND ay.is_current = TRUE
+          WHERE fi.organization_id = ${orgId} AND fi.class_id = ${row.classId} AND fi.is_active = TRUE AND ay.is_current = TRUE
         `);
         const activePlans = activePlansResult.rows || activePlansResult;
         for (const plan of activePlans) {
@@ -3182,7 +3607,7 @@ apiRouter.post('/guardians/:id/activation-code', requireAuth, requireRole(['DIRE
 
 // ============================================================
 // N03 — competency frameworks and student mastery history.
-apiRouter.get('/competency-frameworks', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.get('/competency-frameworks', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), requireDirectionPersonnelPermission('academic.competencies.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     res.setHeader('Cache-Control', 'private, no-store');
     const orgId = req.user!.organizationId;
@@ -3192,17 +3617,14 @@ apiRouter.get('/competency-frameworks', requireAuth, requireRole(['DIRECTION', '
     if (req.user!.role === 'DIRECTION') return res.json(rows);
     const teacher = await getTeacherForUser(req.user!.id, orgId);
     if (!teacher) return res.json([]);
-    const assigned = await db.select({ subjectId: teacherAssignments.subjectId })
-      .from(teacherAssignments)
-      .where(and(eq(teacherAssignments.organizationId, orgId), eq(teacherAssignments.teacherId, teacher.id)));
-    const subjectIds = [...new Set(assigned.map(row => row.subjectId))];
-    return res.json(rows.filter(row => row.subjectId && subjectIds.includes(row.subjectId) && row.status === 'ACTIVE'));
+    const subjectIds = new Set(await getTeacherAssignedSubjectIds(req.user!.id, orgId));
+    return res.json(rows.filter(row => row.subjectId && subjectIds.has(row.subjectId) && row.status === 'ACTIVE'));
   } catch (err: any) {
     return sendError(res, err, req, 'GET_COMPETENCY_FRAMEWORKS');
   }
 });
 
-apiRouter.post('/competency-frameworks', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/competency-frameworks', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('academic.competencies.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
@@ -3221,7 +3643,7 @@ apiRouter.post('/competency-frameworks', requireAuth, requireRole(['DIRECTION'])
   }
 });
 
-apiRouter.get('/competency-frameworks/:frameworkId', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.get('/competency-frameworks/:frameworkId', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), requireDirectionPersonnelPermission('academic.competencies.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const frameworkId = String(req.params.frameworkId);
@@ -3230,10 +3652,8 @@ apiRouter.get('/competency-frameworks/:frameworkId', requireAuth, requireRole(['
     if (req.user!.role === 'PROFESSEUR') {
       const teacher = await getTeacherForUser(req.user!.id, orgId);
       if (!teacher || !framework.subjectId || framework.status !== 'ACTIVE') return res.status(403).json({ error: 'Accès non autorisé à ce référentiel.' });
-      const [assignment] = await db.select({ id: teacherAssignments.id }).from(teacherAssignments).where(and(
-        eq(teacherAssignments.organizationId, orgId), eq(teacherAssignments.teacherId, teacher.id), eq(teacherAssignments.subjectId, framework.subjectId)
-      )).limit(1);
-      if (!assignment) return res.status(403).json({ error: 'Vous n’êtes pas affecté à cette matière.' });
+      const subjectIds = await getTeacherAssignedSubjectIds(req.user!.id, orgId);
+      if (!subjectIds.includes(framework.subjectId)) return res.status(403).json({ error: 'Vous n’êtes pas affecté à cette matière.' });
     }
     const [domains, levels, evaluations] = await Promise.all([
       db.select().from(competencyDomains).where(and(eq(competencyDomains.organizationId, orgId), eq(competencyDomains.frameworkId, frameworkId))).orderBy(asc(competencyDomains.orderIndex)),
@@ -3254,12 +3674,10 @@ apiRouter.get('/competency-frameworks/:frameworkId', requireAuth, requireRole(['
     ]);
     let visibleEvaluations = evaluations;
     if (req.user!.role === 'PROFESSEUR') {
-      const teacher = await getTeacherForUser(req.user!.id, orgId);
-      const assignedRows = teacher ? await db.select({ classId: teacherAssignments.classId }).from(teacherAssignments).where(and(
-        eq(teacherAssignments.organizationId, orgId), eq(teacherAssignments.teacherId, teacher.id),
-        eq(teacherAssignments.subjectId, framework.subjectId)
-      )) : [];
-      const classIds: string[] = Array.from(new Set<string>(assignedRows.map(row => String(row.classId))));
+      const currentAssignments = await getTeacherCurrentAssignments(req.user!.id, orgId);
+      const classIds = [...new Set(currentAssignments
+        .filter(assignment => assignment.subjectId === framework.subjectId)
+        .map(assignment => assignment.classId))];
       const visibleStudents = classIds.length ? await db.select({ id: students.id }).from(students).where(and(
         eq(students.organizationId, orgId), inArray(students.classId, classIds)
       )) : [];
@@ -3275,7 +3693,7 @@ apiRouter.get('/competency-frameworks/:frameworkId', requireAuth, requireRole(['
   }
 });
 
-apiRouter.patch('/competency-frameworks/:frameworkId/status', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.patch('/competency-frameworks/:frameworkId/status', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('academic.competencies.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId, frameworkId = String(req.params.frameworkId);
     const status = req.body?.status;
@@ -3287,7 +3705,7 @@ apiRouter.patch('/competency-frameworks/:frameworkId/status', requireAuth, requi
   } catch (err: any) { return sendError(res, err, req, 'UPDATE_COMPETENCY_FRAMEWORK_STATUS'); }
 });
 
-apiRouter.post('/competency-frameworks/:frameworkId/domains', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/competency-frameworks/:frameworkId/domains', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('academic.competencies.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId, frameworkId = String(req.params.frameworkId);
     const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
@@ -3300,7 +3718,7 @@ apiRouter.post('/competency-frameworks/:frameworkId/domains', requireAuth, requi
   } catch (err: any) { return sendError(res, err, req, 'CREATE_COMPETENCY_DOMAIN'); }
 });
 
-apiRouter.post('/competency-frameworks/:frameworkId/mastery-levels', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/competency-frameworks/:frameworkId/mastery-levels', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('academic.competencies.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId, frameworkId = String(req.params.frameworkId);
     const code = typeof req.body?.code === 'string' ? req.body.code.trim().toUpperCase() : '';
@@ -3315,7 +3733,7 @@ apiRouter.post('/competency-frameworks/:frameworkId/mastery-levels', requireAuth
   } catch (err: any) { return sendError(res, err, req, 'CREATE_COMPETENCY_MASTERY_LEVEL'); }
 });
 
-apiRouter.post('/competency-domains/:domainId/competencies', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/competency-domains/:domainId/competencies', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('academic.competencies.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId, domainId = String(req.params.domainId);
     const code = typeof req.body?.code === 'string' ? req.body.code.trim().toUpperCase() : '';
@@ -3329,7 +3747,7 @@ apiRouter.post('/competency-domains/:domainId/competencies', requireAuth, requir
   } catch (err: any) { return sendError(res, err, req, 'CREATE_COMPETENCY'); }
 });
 
-apiRouter.post('/competency-evaluations', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/competency-evaluations', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), requireDirectionOrTeacherPermission('academic.competencies.evaluate'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     res.setHeader('Cache-Control', 'private, no-store');
     const orgId = req.user!.organizationId;
@@ -3363,12 +3781,9 @@ apiRouter.post('/competency-evaluations', requireAuth, requireRole(['DIRECTION',
     }
     if (req.user!.role === 'PROFESSEUR') {
       if (!framework.subjectId || framework.status !== 'ACTIVE') return res.status(403).json({ error: 'Ce référentiel n’est pas accessible aux enseignants.' });
-      const teacher = await getTeacherForUser(req.user!.id, orgId);
-      const [assignment] = teacher ? await db.select({ id: teacherAssignments.id }).from(teacherAssignments).where(and(
-        eq(teacherAssignments.organizationId, orgId), eq(teacherAssignments.teacherId, teacher.id),
-        eq(teacherAssignments.classId, student.classId), eq(teacherAssignments.subjectId, framework.subjectId)
-      )).limit(1) : [];
-      if (!assignment) return res.status(403).json({ error: 'Affectation pédagogique requise.' });
+      if (!(await requireTeacherSubjectAccess(req.user!, student.classId, framework.subjectId))) {
+        return res.status(403).json({ error: 'Affectation pédagogique requise.' });
+      }
     }
     const id = 'ce_' + crypto.randomUUID();
     await db.insert(competencyEvaluations).values({
@@ -3382,7 +3797,7 @@ apiRouter.post('/competency-evaluations', requireAuth, requireRole(['DIRECTION',
   } catch (err: any) { return sendError(res, err, req, 'CREATE_COMPETENCY_EVALUATION'); }
 });
 
-apiRouter.post('/competency-evaluations/:evaluationId/evidence', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/competency-evaluations/:evaluationId/evidence', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), requireDirectionOrTeacherPermission('academic.competencies.evaluate'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     res.setHeader('Cache-Control', 'private, no-store');
     const orgId = req.user!.organizationId, evaluationId = String(req.params.evaluationId);
@@ -3392,8 +3807,9 @@ apiRouter.post('/competency-evaluations/:evaluationId/evidence', requireAuth, re
       const [framework] = await db.select().from(competencyFrameworks).where(and(eq(competencyFrameworks.id, evaluation.frameworkId), eq(competencyFrameworks.organizationId, orgId))).limit(1);
       if (!framework?.subjectId) return res.status(403).json({ error: 'Accès non autorisé.' });
       const [student] = await db.select().from(students).where(and(eq(students.id, evaluation.studentId), eq(students.organizationId, orgId))).limit(1);
-      const teacher = await getTeacherForUser(req.user!.id, orgId);
-      if (!student?.classId || !teacher || !(await db.select({ id: teacherAssignments.id }).from(teacherAssignments).where(and(eq(teacherAssignments.organizationId, orgId), eq(teacherAssignments.teacherId, teacher.id), eq(teacherAssignments.classId, student.classId), eq(teacherAssignments.subjectId, framework.subjectId))).limit(1)).length) return res.status(403).json({ error: 'Affectation pédagogique requise.' });
+      if (!student?.classId || !(await requireTeacherSubjectAccess(req.user!, student.classId, framework.subjectId))) {
+        return res.status(403).json({ error: 'Affectation pédagogique requise.' });
+      }
     }
     const title = typeof req.body?.title === 'string' ? req.body.title.trim() : '';
     const sourceType = req.body?.sourceType;
@@ -3415,7 +3831,7 @@ apiRouter.post('/competency-evaluations/:evaluationId/evidence', requireAuth, re
 // ============================================================
 
 // Student/guardian attendance history is scoped to the authenticated student's linked records.
-apiRouter.get('/attendance/my-records', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.get('/attendance/my-records', requireAuth, requireDirectionPersonnelPermission('academic.attendance.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const role = req.user!.role;
     const orgId = req.user!.organizationId;
@@ -3424,7 +3840,7 @@ apiRouter.get('/attendance/my-records', requireAuth, async (req: AuthenticatedRe
 
     if (role === 'ELEVE') {
       const student = await getStudentForUser(req.user!.id, orgId);
-      if (!student) return res.json([]);
+      if (!student || student.status !== 'ENROLLED') return res.json([]);
       if (requestedStudentId && requestedStudentId !== student.id) {
         return res.status(403).json({ error: 'Accès refusé aux présences d’un autre élève.' });
       }
@@ -3435,19 +3851,52 @@ apiRouter.get('/attendance/my-records', requireAuth, async (req: AuthenticatedRe
       if (requestedStudentId && !childIds.includes(requestedStudentId)) {
         return res.status(403).json({ error: 'Cet élève n’est pas lié à votre compte parent.' });
       }
+      const enrolledChildren = await db.select({ id: students.id }).from(students).where(and(
+        inArray(students.id, childIds),
+        eq(students.organizationId, orgId),
+        eq(students.status, 'ENROLLED'),
+      ));
+      const enrolledChildIds = enrolledChildren.map((child) => child.id);
+      if (requestedStudentId && !enrolledChildIds.includes(requestedStudentId)) {
+        return res.status(403).json({ error: 'Les présences de cet élève ne sont pas accessibles.' });
+      }
+      if (!enrolledChildIds.length) return res.json([]);
       conditions.push(requestedStudentId
         ? eq(attendanceRecords.studentId, requestedStudentId)
-        : inArray(attendanceRecords.studentId, childIds));
+        : inArray(attendanceRecords.studentId, enrolledChildIds));
     } else if (role === 'PROFESSEUR') {
       const assignedClassIds = await getTeacherAssignedClassIds(req.user!.id, orgId);
-      if (!assignedClassIds.length) return res.json([]);
+      const teacher = await getTeacherForUser(req.user!.id, orgId);
+      if (!teacher || !assignedClassIds.length) return res.json([]);
       const classId = typeof req.query.classId === 'string' ? req.query.classId.trim() : '';
       if (classId && !assignedClassIds.includes(classId)) {
         return res.status(403).json({ error: 'Accès refusé à cette classe.' });
       }
-      conditions.push(classId
-        ? eq(attendanceSessions.classId, classId)
-        : inArray(attendanceSessions.classId, assignedClassIds));
+      conditions.push(
+        classId ? eq(attendanceSessions.classId, classId) : inArray(attendanceSessions.classId, assignedClassIds),
+        eq(attendanceSessions.teacherId, teacher.id),
+        sql`(
+          ${attendanceSessions.subjectId} IS NULL OR EXISTS (
+            SELECT 1 FROM teacher_assignments ta
+            INNER JOIN class_subjects cs
+              ON cs.organization_id = ta.organization_id
+             AND cs.class_id = ta.class_id
+             AND cs.subject_id = ta.subject_id
+            WHERE ta.organization_id = ${orgId}
+              AND ta.teacher_id = ${teacher.id}
+              AND ta.class_id = ${attendanceSessions.classId}
+              AND ta.subject_id = ${attendanceSessions.subjectId}
+              AND ta.id = (
+                SELECT ta_latest.id FROM teacher_assignments ta_latest
+                WHERE ta_latest.organization_id = ta.organization_id
+                  AND ta_latest.class_id = ta.class_id
+                  AND ta_latest.subject_id = ta.subject_id
+                ORDER BY ta_latest.created_at DESC, ta_latest.id DESC
+                LIMIT 1
+              )
+          )
+        )`
+      );
     } else if (role === 'DIRECTION') {
       const classId = typeof req.query.classId === 'string' ? req.query.classId.trim() : '';
       if (classId) conditions.push(eq(attendanceSessions.classId, classId));
@@ -3456,29 +3905,52 @@ apiRouter.get('/attendance/my-records', requireAuth, async (req: AuthenticatedRe
     }
 
     const limit = Math.min(200, Math.max(1, Number.parseInt(String(req.query.limit || '100'), 10) || 100));
-    const rows = await db.select({
-      id: attendanceRecords.id,
-      sessionId: attendanceSessions.id,
-      studentId: attendanceRecords.studentId,
-      status: attendanceRecords.status,
-      note: attendanceRecords.note,
-      date: attendanceSessions.date,
-      classId: attendanceSessions.classId,
-      className: classes.name,
-      subjectName: subjects.name,
-      studentFirstName: students.firstName,
-      studentLastName: students.lastName,
-      studentMatricule: students.matricule,
-    })
-      .from(attendanceRecords)
-      .innerJoin(attendanceSessions, eq(attendanceSessions.id, attendanceRecords.sessionId))
-      .innerJoin(students, and(eq(students.id, attendanceRecords.studentId), eq(students.organizationId, orgId)))
-      .innerJoin(classes, and(eq(classes.id, attendanceSessions.classId), eq(classes.organizationId, orgId)))
-      .leftJoin(subjects, and(eq(subjects.id, attendanceSessions.subjectId), eq(subjects.organizationId, orgId)))
-      .where(and(...conditions))
-      .orderBy(desc(attendanceSessions.date))
-      .limit(limit);
+    const page = Math.max(1, Number.parseInt(String(req.query.page || '1'), 10) || 1);
+    const offset = (page - 1) * limit;
+    const [countResult, rows] = await Promise.all([
+      db.select({ count: count() })
+        .from(attendanceRecords)
+        .innerJoin(attendanceSessions, eq(attendanceSessions.id, attendanceRecords.sessionId))
+        .innerJoin(students, and(eq(students.id, attendanceRecords.studentId), eq(students.organizationId, orgId)))
+        .innerJoin(classes, and(eq(classes.id, attendanceSessions.classId), eq(classes.organizationId, orgId)))
+        .where(and(...conditions)),
+      db.select({
+        id: attendanceRecords.id,
+        sessionId: attendanceSessions.id,
+        studentId: attendanceRecords.studentId,
+        status: attendanceRecords.status,
+        note: attendanceRecords.note,
+        date: attendanceSessions.date,
+        classId: attendanceSessions.classId,
+        className: classes.name,
+        subjectName: subjects.name,
+        timetableId: attendanceSessions.timetableId,
+        startTime: timetables.startTime,
+        endTime: timetables.endTime,
+        room: timetables.room,
+        studentFirstName: students.firstName,
+        studentLastName: students.lastName,
+        studentMatricule: students.matricule,
+      })
+        .from(attendanceRecords)
+        .innerJoin(attendanceSessions, eq(attendanceSessions.id, attendanceRecords.sessionId))
+        .innerJoin(students, and(eq(students.id, attendanceRecords.studentId), eq(students.organizationId, orgId)))
+        .innerJoin(classes, and(eq(classes.id, attendanceSessions.classId), eq(classes.organizationId, orgId)))
+        .leftJoin(subjects, and(eq(subjects.id, attendanceSessions.subjectId), eq(subjects.organizationId, orgId)))
+        .leftJoin(timetables, and(eq(timetables.id, attendanceSessions.timetableId), eq(timetables.organizationId, orgId)))
+        .where(and(...conditions))
+        .orderBy(desc(attendanceSessions.date), desc(timetables.startTime), desc(attendanceRecords.id))
+        .limit(limit)
+        .offset(offset),
+    ]);
 
+    const total = Number(countResult[0]?.count || 0);
+    if (req.query.paginated === 'true' || req.query.page !== undefined) {
+      return res.json({
+        data: rows,
+        pagination: { total, page, limit, totalPages: Math.ceil(total / limit), hasMore: offset + rows.length < total },
+      });
+    }
     return res.json(rows);
   } catch (err: any) {
     return sendError(res, err, req, 'GET_MY_ATTENDANCE_RECORDS');
@@ -3486,7 +3958,7 @@ apiRouter.get('/attendance/my-records', requireAuth, async (req: AuthenticatedRe
 });
 
 // Get Attendance Sessions (Role-scoped access control)
-apiRouter.get('/attendance', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.get('/attendance', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), requireDirectionPersonnelPermission('academic.attendance.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const userRole = req.user!.role;
     const orgId = req.user!.organizationId;
@@ -3500,7 +3972,8 @@ apiRouter.get('/attendance', requireAuth, async (req: AuthenticatedRequest, res:
       }
     } else if (userRole === 'PROFESSEUR') {
       const assignedClassIds = await getTeacherAssignedClassIds(req.user!.id, orgId);
-      if (assignedClassIds.length === 0) return res.json([]);
+      const teacher = await getTeacherForUser(req.user!.id, orgId);
+      if (!teacher || assignedClassIds.length === 0) return res.json([]);
       if (requestedClassId) {
         if (!assignedClassIds.includes(requestedClassId)) {
           return res.status(403).json({ error: 'Accès non autorisé aux présences de cette classe.' });
@@ -3509,9 +3982,31 @@ apiRouter.get('/attendance', requireAuth, async (req: AuthenticatedRequest, res:
       } else {
         attendanceConditions.push(inArray(attendanceSessions.classId, assignedClassIds));
       }
+      attendanceConditions.push(eq(attendanceSessions.teacherId, teacher.id));
+      attendanceConditions.push(sql`(
+        ${attendanceSessions.subjectId} IS NULL OR EXISTS (
+          SELECT 1 FROM teacher_assignments ta
+          INNER JOIN class_subjects cs
+            ON cs.organization_id = ta.organization_id
+           AND cs.class_id = ta.class_id
+           AND cs.subject_id = ta.subject_id
+          WHERE ta.organization_id = ${orgId}
+            AND ta.teacher_id = ${teacher.id}
+            AND ta.class_id = ${attendanceSessions.classId}
+            AND ta.subject_id = ${attendanceSessions.subjectId}
+            AND ta.id = (
+              SELECT ta_latest.id FROM teacher_assignments ta_latest
+              WHERE ta_latest.organization_id = ta.organization_id
+                AND ta_latest.class_id = ta.class_id
+                AND ta_latest.subject_id = ta.subject_id
+              ORDER BY ta_latest.created_at DESC, ta_latest.id DESC
+              LIMIT 1
+            )
+        )
+      )`);
     } else if (userRole === 'ELEVE') {
       const student = await getStudentForUser(req.user!.id, orgId);
-      if (!student || !student.classId) return res.json([]);
+      if (!student || student.status !== 'ENROLLED' || !student.classId) return res.json([]);
       if (requestedClassId && requestedClassId !== student.classId) {
         return res.status(403).json({ error: 'Accès non autorisé aux présences d’une autre classe.' });
       }
@@ -3522,7 +4017,11 @@ apiRouter.get('/attendance', requireAuth, async (req: AuthenticatedRequest, res:
       const childrenClasses = await db
         .select({ classId: students.classId })
         .from(students)
-        .where(and(inArray(students.id, childrenIds), eq(students.organizationId, orgId)));
+        .where(and(
+          inArray(students.id, childrenIds),
+          eq(students.organizationId, orgId),
+          eq(students.status, 'ENROLLED'),
+        ));
       const classIds = childrenClasses.map((c: any) => c.classId).filter(Boolean);
       if (classIds.length === 0) return res.json([]);
       if (requestedClassId) {
@@ -3545,8 +4044,12 @@ apiRouter.get('/attendance', requireAuth, async (req: AuthenticatedRequest, res:
         organizationId: attendanceSessions.organizationId,
         classId: attendanceSessions.classId,
         subjectId: attendanceSessions.subjectId,
+        timetableId: attendanceSessions.timetableId,
         teacherId: attendanceSessions.teacherId,
         date: attendanceSessions.date,
+        startTime: timetables.startTime,
+        endTime: timetables.endTime,
+        room: timetables.room,
         status: attendanceSessions.status,
         className: classes.name,
         subjectName: subjects.name,
@@ -3554,6 +4057,7 @@ apiRouter.get('/attendance', requireAuth, async (req: AuthenticatedRequest, res:
       .from(attendanceSessions)
       .innerJoin(classes, and(eq(classes.id, attendanceSessions.classId), eq(classes.organizationId, orgId)))
       .leftJoin(subjects, and(eq(subjects.id, attendanceSessions.subjectId), eq(subjects.organizationId, orgId)))
+      .leftJoin(timetables, and(eq(timetables.id, attendanceSessions.timetableId), eq(timetables.organizationId, orgId)))
       .where(and(...attendanceConditions))
       .orderBy(desc(attendanceSessions.date));
 
@@ -3564,7 +4068,7 @@ apiRouter.get('/attendance', requireAuth, async (req: AuthenticatedRequest, res:
 });
 
 // Get individual attendance records for a class and date (used by the daily register UI).
-apiRouter.get('/attendance/records', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.get('/attendance/records', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), requireDirectionPersonnelPermission('academic.attendance.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const classId = typeof req.query.classId === 'string' ? req.query.classId.trim() : '';
@@ -3580,9 +4084,38 @@ apiRouter.get('/attendance/records', requireAuth, requireRole(['DIRECTION', 'PRO
       .where(and(eq(classes.id, classId), eq(classes.organizationId, orgId)))
       .limit(1);
     if (!classRow) return res.status(404).json({ error: 'Classe introuvable dans votre établissement.' });
-    if (req.user!.role === 'PROFESSEUR' && !(await requireTeacherClassAccess(req.user!, classId))) {
-      return res.status(403).json({ error: 'Accès refusé à cette classe.' });
+    let teacher: { id: string } | null = null;
+    if (req.user!.role === 'PROFESSEUR') {
+      if (!(await requireTeacherClassAccess(req.user!, classId))) {
+        return res.status(403).json({ error: 'Accès refusé à cette classe.' });
+      }
+      teacher = await getTeacherForUser(req.user!.id, orgId);
+      if (!teacher) return res.json([]);
     }
+    const requestedSubjectId = typeof req.query.subjectId === 'string' ? req.query.subjectId.trim() : '';
+    if (requestedSubjectId) {
+      // Direction may need to consult a historical register after a subject was
+      // removed from the class configuration. Keep the subject tenant-scoped;
+      // current class-subject assignment remains mandatory for teachers.
+      const [subjectRow] = await db.select({ id: subjects.id }).from(subjects).where(and(
+        eq(subjects.id, requestedSubjectId),
+        eq(subjects.organizationId, orgId),
+      )).limit(1);
+      if (!subjectRow) return res.status(404).json({ error: 'Matière introuvable dans votre établissement.' });
+      if (teacher && !(await requireTeacherSubjectAccess(req.user!, classId, requestedSubjectId))) {
+        return res.status(403).json({ error: 'Accès refusé : vous n’êtes pas responsable de cette matière.' });
+      }
+    }
+    const hasTimetableFilter = typeof req.query.timetableId === 'string';
+    const requestedTimetableId = hasTimetableFilter ? String(req.query.timetableId).trim() : '';
+    const recordConditions: any[] = [
+      eq(attendanceSessions.organizationId, orgId),
+      eq(attendanceSessions.classId, classId),
+      eq(attendanceSessions.date, date),
+      requestedSubjectId ? eq(attendanceSessions.subjectId, requestedSubjectId) : isNull(attendanceSessions.subjectId),
+    ];
+    if (hasTimetableFilter) recordConditions.push(requestedTimetableId ? eq(attendanceSessions.timetableId, requestedTimetableId) : isNull(attendanceSessions.timetableId));
+    if (teacher) recordConditions.push(eq(attendanceSessions.teacherId, teacher.id));
     const rows = await db.select({
       studentId: attendanceRecords.studentId,
       status: attendanceRecords.status,
@@ -3591,24 +4124,85 @@ apiRouter.get('/attendance/records', requireAuth, requireRole(['DIRECTION', 'PRO
     })
       .from(attendanceRecords)
       .innerJoin(attendanceSessions, eq(attendanceSessions.id, attendanceRecords.sessionId))
-      .where(and(
-        eq(attendanceSessions.organizationId, orgId),
-        eq(attendanceSessions.classId, classId),
-        eq(attendanceSessions.date, date)
-      ));
+      .where(and(...recordConditions));
     return res.json(rows);
   } catch (err: any) {
     return sendError(res, err, req, 'GET_ATTENDANCE_RECORDS');
   }
 });
 
+// Return current class-subject assignments for attendance, limited to the teacher's own subjects.
+apiRouter.get('/attendance/eligible-options', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), requireDirectionPersonnelPermission('academic.attendance.read'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const classId = typeof req.query.classId === 'string' ? req.query.classId.trim() : '';
+    if (!classId) return res.status(400).json({ error: 'Classe requise.' });
+    const [classRow] = await db.select({ id: classes.id }).from(classes).where(and(eq(classes.id, classId), eq(classes.organizationId, orgId))).limit(1);
+    if (!classRow) return res.status(404).json({ error: 'Classe introuvable.' });
+    const rows = await db.select({
+      subjectId: subjects.id, subjectName: subjects.name, subjectCode: subjects.code,
+      teacherId: teachers.id,
+      teacherName: sql<string>`COALESCE(NULLIF(${users.fullName}, ''), ${teachers.matricule})`,
+      createdAt: teacherAssignments.createdAt,
+    }).from(teacherAssignments)
+      .innerJoin(classSubjects, and(eq(classSubjects.organizationId, teacherAssignments.organizationId), eq(classSubjects.classId, teacherAssignments.classId), eq(classSubjects.subjectId, teacherAssignments.subjectId)))
+      .innerJoin(subjects, and(eq(subjects.id, teacherAssignments.subjectId), eq(subjects.organizationId, orgId)))
+      .innerJoin(teachers, and(eq(teachers.id, teacherAssignments.teacherId), eq(teachers.organizationId, orgId)))
+      .leftJoin(users, and(eq(users.id, teachers.userId), eq(users.organizationId, orgId)))
+      .where(and(eq(teacherAssignments.organizationId, orgId), eq(teacherAssignments.classId, classId)))
+      .orderBy(subjects.name, desc(teacherAssignments.createdAt), desc(teacherAssignments.id));
+    const latestBySubject = new Map<string, typeof rows[number]>();
+    for (const row of rows) if (!latestBySubject.has(row.subjectId)) latestBySubject.set(row.subjectId, row);
+    const teacher = req.user!.role === 'PROFESSEUR' ? await getTeacherForUser(req.user!.id, orgId) : null;
+    return res.json([...latestBySubject.values()].filter(row => !teacher || row.teacherId === teacher.id).map(({ createdAt, ...row }) => row));
+  } catch (err: any) { return sendError(res, err, req, 'GET_ATTENDANCE_ELIGIBLE_OPTIONS'); }
+});
+
+// Direction can select only teachers assigned to the selected class for a general attendance register.
+apiRouter.get('/attendance/eligible-teachers', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('academic.attendance.take'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const classId = typeof req.query.classId === 'string' ? req.query.classId.trim() : '';
+    if (!classId) return res.status(400).json({ error: 'Classe requise.' });
+    const [classRow] = await db.select({ id: classes.id }).from(classes)
+      .where(and(eq(classes.id, classId), eq(classes.organizationId, orgId))).limit(1);
+    if (!classRow) return res.status(404).json({ error: 'Classe introuvable.' });
+
+    const rows = await db.select({
+      id: teachers.id,
+      fullName: sql<string>`COALESCE(NULLIF(${users.fullName}, ''), ${teachers.matricule})`,
+      subjectId: teacherAssignments.subjectId,
+      createdAt: teacherAssignments.createdAt,
+    }).from(teacherAssignments)
+      .innerJoin(classSubjects, and(
+        eq(classSubjects.organizationId, teacherAssignments.organizationId),
+        eq(classSubjects.classId, teacherAssignments.classId),
+        eq(classSubjects.subjectId, teacherAssignments.subjectId),
+      ))
+      .innerJoin(teachers, and(eq(teachers.id, teacherAssignments.teacherId), eq(teachers.organizationId, orgId)))
+      .leftJoin(users, and(eq(users.id, teachers.userId), eq(users.organizationId, orgId)))
+      .where(and(
+        eq(teacherAssignments.organizationId, orgId),
+        eq(teacherAssignments.classId, classId),
+      ))
+      .orderBy(desc(teacherAssignments.createdAt), desc(teacherAssignments.id));
+    const latestBySubject = new Map<string, typeof rows[number]>();
+    for (const row of rows) if (!latestBySubject.has(row.subjectId)) latestBySubject.set(row.subjectId, row);
+    const eligibleTeachers = new Map<string, { id: string; fullName: string }>();
+    for (const row of latestBySubject.values()) eligibleTeachers.set(row.id, { id: row.id, fullName: row.fullName });
+    return res.json([...eligibleTeachers.values()]);
+  } catch (err: any) {
+    return sendError(res, err, req, 'GET_ATTENDANCE_ELIGIBLE_TEACHERS');
+  }
+});
+
 // Record Attendance Session (Strict authorization, student integrity check, and atomic transaction)
-apiRouter.post('/attendance', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/attendance', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), requireDirectionOrTeacherPermission('academic.attendance.take'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     if (req.user!.role === 'DIRECTION' && !req.body?.teacherId) {
       return res.status(400).json({ error: 'Veuillez sélectionner l’enseignant responsable de cette séance.' });
     }
-    const { classId, teacherId: requestedTeacherId, subjectId, date, records } = attendanceSessionSchema.parse(req.body);
+    const { classId, teacherId: requestedTeacherId, subjectId, timetableId, date, records } = attendanceSessionSchema.parse(req.body);
     const orgId = req.user!.organizationId;
 
     // Verify class belongs to tenant
@@ -3617,6 +4211,16 @@ apiRouter.post('/attendance', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR
       return res.status(404).json({ error: 'Classe introuvable ou non autorisée dans votre établissement.' });
     }
 
+    let timetableSlot: typeof timetables.$inferSelect | null = null;
+    if (timetableId) {
+      if (!subjectId) return res.status(400).json({ error: 'Une matière est requise pour associer un créneau.' });
+      const [slot] = await db.select().from(timetables).where(and(eq(timetables.id, timetableId), eq(timetables.organizationId, orgId), eq(timetables.classId, classId), eq(timetables.subjectId, subjectId))).limit(1);
+      if (!slot) return res.status(400).json({ error: 'Le créneau choisi ne correspond pas à cette classe et à cette matière.' });
+      const [year, month, day] = date.split('-').map(Number);
+      const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay() || 7;
+      if (slot.dayOfWeek !== weekday) return res.status(400).json({ error: 'Ce créneau ne correspond pas au jour de la date sélectionnée.' });
+      timetableSlot = slot;
+    }
     // Role-specific class authorization for PROFESSEUR
     let teacherId: string | null = null;
     if (req.user!.role === 'PROFESSEUR') {
@@ -3626,9 +4230,15 @@ apiRouter.post('/attendance', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR
       }
 
       if (subjectId) {
+        const [configuredSubject] = await db.select({ id: classSubjects.id }).from(classSubjects)
+          .where(and(
+            eq(classSubjects.organizationId, orgId),
+            eq(classSubjects.classId, classId),
+            eq(classSubjects.subjectId, subjectId),
+          )).limit(1);
         const isSubjectAssigned = await requireTeacherSubjectAccess(req.user!, classId, subjectId);
-        if (!isSubjectAssigned) {
-          return res.status(403).json({ error: 'Accès refusé : vous n’êtes pas assigné à cette matière pour cette classe.' });
+        if (!configuredSubject || !isSubjectAssigned) {
+          return res.status(403).json({ error: 'Accès refusé : cette matière n’est pas configurée ou ne vous est pas affectée dans cette classe.' });
         }
       }
 
@@ -3645,12 +4255,58 @@ apiRouter.post('/attendance', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR
       if (!selectedTeacher) {
         return res.status(404).json({ error: 'Enseignant introuvable dans votre établissement.' });
       }
+      if (subjectId) {
+        const [configuredSubject] = await db.select({ id: classSubjects.id }).from(classSubjects)
+          .where(and(
+            eq(classSubjects.organizationId, orgId),
+            eq(classSubjects.classId, classId),
+            eq(classSubjects.subjectId, subjectId),
+          )).limit(1);
+        const [responsibleAssignment] = await db.select({ teacherId: teacherAssignments.teacherId })
+          .from(teacherAssignments)
+          .where(and(
+            eq(teacherAssignments.organizationId, orgId),
+            eq(teacherAssignments.classId, classId),
+            eq(teacherAssignments.subjectId, subjectId),
+          ))
+          .orderBy(desc(teacherAssignments.createdAt), desc(teacherAssignments.id))
+          .limit(1);
+        if (!configuredSubject || responsibleAssignment?.teacherId !== selectedTeacher.id) {
+          return res.status(400).json({ error: 'Cet enseignant n’est pas le professeur responsable de cette matière dans cette classe.' });
+        }
+      } else {
+        const [teacherAssignment] = await db.select({ id: teacherAssignments.id })
+          .from(teacherAssignments)
+          .innerJoin(classSubjects, and(
+            eq(classSubjects.organizationId, teacherAssignments.organizationId),
+            eq(classSubjects.classId, teacherAssignments.classId),
+            eq(classSubjects.subjectId, teacherAssignments.subjectId),
+          ))
+          .where(and(
+            eq(teacherAssignments.organizationId, orgId),
+            eq(teacherAssignments.teacherId, selectedTeacher.id),
+            eq(teacherAssignments.classId, classId),
+            sql` ${teacherAssignments.id} = (
+              SELECT ta_latest.id FROM teacher_assignments ta_latest
+              WHERE ta_latest.organization_id = ${orgId}
+                AND ta_latest.class_id = ${classId}
+                AND ta_latest.subject_id = ${teacherAssignments.subjectId}
+              ORDER BY ta_latest.created_at DESC, ta_latest.id DESC
+              LIMIT 1
+            )`,
+          ))
+          .limit(1);
+        if (!teacherAssignment) {
+          return res.status(400).json({ error: 'Cet enseignant n’est pas affecté à cette classe.' });
+        }
+      }
       teacherId = selectedTeacher.id;
     }
 
     if (!teacherId) {
       return res.status(400).json({ error: 'Un enseignant enregistré est requis pour valider une séance d’appel.' });
     }
+    if (timetableSlot && timetableSlot.teacherId !== teacherId) return res.status(403).json({ error: 'Le créneau appartient à un autre professeur.' });
 
     // Point 6: Verify student integrity in ONE single batch query
     const sentStudentIds = records.map((r) => r.studentId);
@@ -3660,7 +4316,8 @@ apiRouter.post('/attendance', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR
       .where(and(
         inArray(students.id, sentStudentIds),
         eq(students.organizationId, orgId),
-        eq(students.classId, classId)
+        eq(students.classId, classId),
+        eq(students.status, 'ENROLLED'),
       ));
 
     if (verifiedStudents.length !== sentStudentIds.length) {
@@ -3683,6 +4340,7 @@ apiRouter.post('/attendance', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR
         eq(attendanceSessions.classId, classId),
         eq(attendanceSessions.date, date),
         subjectId ? eq(attendanceSessions.subjectId, subjectId) : isNull(attendanceSessions.subjectId),
+        timetableId ? eq(attendanceSessions.timetableId, timetableId) : isNull(attendanceSessions.timetableId),
       ];
       const existingSessions = await tx
         .select({ id: attendanceSessions.id })
@@ -3694,7 +4352,7 @@ apiRouter.post('/attendance', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR
         sessionId = existingSessions[0].id;
         updatedExistingSession = true;
         await tx.update(attendanceSessions)
-          .set({ teacherId, status: 'COMPLETED' })
+          .set({ teacherId, timetableId: timetableId || null, status: 'COMPLETED' })
           .where(and(eq(attendanceSessions.id, sessionId), eq(attendanceSessions.organizationId, orgId)));
         await tx.delete(attendanceRecords).where(eq(attendanceRecords.sessionId, sessionId));
       } else {
@@ -3703,6 +4361,7 @@ apiRouter.post('/attendance', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR
           organizationId: orgId,
           classId,
           subjectId: subjectId || null,
+          timetableId: timetableId || null,
           teacherId,
           date,
           status: 'COMPLETED',
@@ -3751,24 +4410,44 @@ apiRouter.get('/timetable', requireAuth, async (req: AuthenticatedRequest, res: 
     } else if (userRole === 'PROFESSEUR') {
       const assignedClassIds = await getTeacherAssignedClassIds(req.user!.id, orgId);
       const teacher = await getTeacherForUser(req.user!.id, orgId);
-      if (assignedClassIds.length === 0 && !teacher) {
-        return res.json([]);
-      }
+      if (!teacher || assignedClassIds.length === 0) return res.json([]);
       if (requestedClassId) {
         if (!assignedClassIds.includes(requestedClassId)) {
           return res.status(403).json({ error: 'Accès non autorisé à l’emploi du temps de cette classe.' });
         }
         timetableConditions.push(eq(timetables.classId, requestedClassId));
       } else {
-        timetableConditions.push(
-          teacher
-            ? sql`(${inArray(timetables.classId, assignedClassIds)} OR ${timetables.teacherId} = ${teacher.id})`
-            : inArray(timetables.classId, assignedClassIds)
-        );
+        timetableConditions.push(inArray(timetables.classId, assignedClassIds));
       }
+      // A class assignment alone is not enough: only show timetable slots for
+      // subjects this teacher is explicitly responsible for in that class.
+      timetableConditions.push(
+        eq(timetables.teacherId, teacher.id),
+sql`EXISTS (
+          SELECT 1 FROM teacher_assignments ta
+          WHERE ta.organization_id = ${orgId}
+            AND ta.teacher_id = ${teacher.id}
+            AND ta.class_id = ${timetables.classId}
+            AND ta.subject_id = ${timetables.subjectId}
+            AND ta.id = (
+              SELECT ta_latest.id FROM teacher_assignments ta_latest
+              WHERE ta_latest.organization_id = ta.organization_id
+                AND ta_latest.class_id = ta.class_id
+                AND ta_latest.subject_id = ta.subject_id
+              ORDER BY ta_latest.created_at DESC, ta_latest.id DESC
+              LIMIT 1
+            )
+            AND EXISTS (
+              SELECT 1 FROM class_subjects cs
+              WHERE cs.organization_id = ta.organization_id
+                AND cs.class_id = ta.class_id
+                AND cs.subject_id = ta.subject_id
+            )
+        )`
+      );
     } else if (userRole === 'ELEVE') {
       const student = await getStudentForUser(req.user!.id, orgId);
-      if (!student || !student.classId) {
+      if (!student || student.status !== 'ENROLLED' || !student.classId) {
         return res.json([]);
       }
       timetableConditions.push(eq(timetables.classId, student.classId));
@@ -3780,7 +4459,11 @@ apiRouter.get('/timetable', requireAuth, async (req: AuthenticatedRequest, res: 
       const childrenClasses = await db
         .select({ classId: students.classId })
         .from(students)
-        .where(and(inArray(students.id, childrenIds), eq(students.organizationId, orgId)));
+        .where(and(
+          inArray(students.id, childrenIds),
+          eq(students.organizationId, orgId),
+          eq(students.status, 'ENROLLED'),
+        ));
       const classIds = childrenClasses.map((c: any) => c.classId).filter(Boolean);
       if (classIds.length === 0) {
         return res.json([]);
@@ -3825,8 +4508,61 @@ apiRouter.get('/timetable', requireAuth, async (req: AuthenticatedRequest, res: 
   }
 });
 
+// Return only configured class subjects and their currently assigned teacher for timetable forms.
+apiRouter.get('/timetable/eligible-options', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), requireDirectionOrTeacherPermission('academic.timetables.manage'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const classId = typeof req.query.classId === 'string' ? req.query.classId.trim() : '';
+    if (!classId) return res.status(400).json({ error: 'Classe requise.' });
+
+    const [classRow] = await db.select({ id: classes.id }).from(classes)
+      .where(and(eq(classes.id, classId), eq(classes.organizationId, orgId))).limit(1);
+    if (!classRow) return res.status(404).json({ error: 'Classe introuvable.' });
+
+    const conditions = [
+      eq(teacherAssignments.organizationId, orgId),
+      eq(teacherAssignments.classId, classId),
+      eq(classSubjects.organizationId, orgId),
+      eq(classSubjects.classId, classId),
+    ];
+    let currentTeacherId: string | null = null;
+    if (req.user!.role === 'PROFESSEUR') {
+      const teacher = await getTeacherForUser(req.user!.id, orgId);
+      if (!teacher) return res.json([]);
+      currentTeacherId = teacher.id;
+    }
+
+    const rows = await db.select({
+      subjectId: subjects.id,
+      subjectName: subjects.name,
+      subjectCode: subjects.code,
+      teacherId: teachers.id,
+      teacherName: sql<string>`COALESCE(NULLIF(${users.fullName}, ''), ${teachers.matricule})`,
+      createdAt: teacherAssignments.createdAt,
+    }).from(teacherAssignments)
+      .innerJoin(classSubjects, and(
+        eq(classSubjects.organizationId, teacherAssignments.organizationId),
+        eq(classSubjects.classId, teacherAssignments.classId),
+        eq(classSubjects.subjectId, teacherAssignments.subjectId),
+      ))
+      .innerJoin(subjects, and(eq(subjects.id, teacherAssignments.subjectId), eq(subjects.organizationId, orgId)))
+      .innerJoin(teachers, and(eq(teachers.id, teacherAssignments.teacherId), eq(teachers.organizationId, orgId)))
+      .leftJoin(users, and(eq(users.id, teachers.userId), eq(users.organizationId, orgId)))
+      .where(and(...conditions))
+      .orderBy(subjects.name, desc(teacherAssignments.createdAt), desc(teacherAssignments.id));
+
+    const latestBySubject = new Map<string, typeof rows[number]>();
+    for (const row of rows) if (!latestBySubject.has(row.subjectId)) latestBySubject.set(row.subjectId, row);
+    return res.json([...latestBySubject.values()]
+      .filter(row => !currentTeacherId || row.teacherId === currentTeacherId)
+      .map(({ createdAt, ...row }) => row));
+  } catch (err: any) {
+    return sendError(res, err, req, 'GET_TIMETABLE_ELIGIBLE_OPTIONS');
+  }
+});
+
 // Create Timetable Slot (Direction or Assigned Professor)
-apiRouter.post('/timetable', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/timetable', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), requireDirectionOrTeacherPermission('academic.timetables.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { classId, subjectId, teacherId, dayOfWeek, startTime, endTime, room } =
       timetableCreateSchema.parse(req.body);
@@ -3864,22 +4600,33 @@ apiRouter.post('/timetable', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR'
       return res.status(403).json({ error: 'Matière non autorisée ou introuvable.' });
     }
 
-    // If teacher provided, verify teacher belongs to tenant and is assigned
+    // The class/subject assignment is authoritative for timetable ownership.
     let targetTeacherId = teacherId || null;
     if (req.user!.role === 'PROFESSEUR') {
-      const t = await getTeacherForUser(req.user!.id, orgId);
-      if (!t) return res.status(403).json({ error: 'Profil enseignant introuvable.' });
-      targetTeacherId = t.id;
-
+      const teacher = await getTeacherForUser(req.user!.id, orgId);
+      if (!teacher) return res.status(403).json({ error: 'Profil enseignant introuvable.' });
       const assigned = await requireTeacherSubjectAccess(req.user!, classId, subjectId);
       if (!assigned) {
         return res.status(403).json({ error: 'Vous n’êtes pas assigné à cette matière pour cette classe.' });
       }
-    } else if (targetTeacherId) {
-      const tCheck = await db.select().from(teachers).where(and(eq(teachers.id, targetTeacherId), eq(teachers.organizationId, orgId))).limit(1);
-      if (tCheck.length === 0) {
-        return res.status(400).json({ error: 'Enseignant introuvable dans cet établissement.' });
+      targetTeacherId = teacher.id;
+    } else {
+      const [responsibleAssignment] = await db.select({ teacherId: teacherAssignments.teacherId })
+        .from(teacherAssignments)
+        .where(and(
+          eq(teacherAssignments.organizationId, orgId),
+          eq(teacherAssignments.classId, classId),
+          eq(teacherAssignments.subjectId, subjectId),
+        ))
+        .orderBy(desc(teacherAssignments.createdAt), desc(teacherAssignments.id))
+        .limit(1);
+      if (!responsibleAssignment) {
+        return res.status(400).json({ error: 'Aucun professeur responsable n’est affecté à cette matière pour cette classe.' });
       }
+      if (targetTeacherId && targetTeacherId !== responsibleAssignment.teacherId) {
+        return res.status(400).json({ error: 'Le professeur sélectionné ne correspond pas au responsable affecté à cette matière.' });
+      }
+      targetTeacherId = responsibleAssignment.teacherId;
     }
 
     // Prevent scheduling conflict for the same class (overlapping time on the same day)
@@ -3960,8 +4707,56 @@ apiRouter.get('/terms', requireAuth, async (req: AuthenticatedRequest, res: Resp
   }
 });
 
+// List only subjects configured and assigned for the selected class.
+apiRouter.get('/academic/eligible-subjects', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), requireDirectionPersonnelPermission('academic.assessments.read'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const classId = typeof req.query.classId === 'string' ? req.query.classId.trim() : '';
+    if (!classId) return res.status(400).json({ error: 'Classe requise.' });
+    const [classRow] = await db.select({ id: classes.id }).from(classes)
+      .where(and(eq(classes.id, classId), eq(classes.organizationId, orgId))).limit(1);
+    if (!classRow) return res.status(404).json({ error: 'Classe introuvable.' });
+
+    const conditions = [
+      eq(teacherAssignments.organizationId, orgId),
+      eq(teacherAssignments.classId, classId),
+      eq(classSubjects.organizationId, orgId),
+      eq(classSubjects.classId, classId),
+    ];
+    let currentTeacherId: string | null = null;
+    if (req.user!.role === 'PROFESSEUR') {
+      const teacher = await getTeacherForUser(req.user!.id, orgId);
+      if (!teacher) return res.json([]);
+      currentTeacherId = teacher.id;
+    }
+
+    const rows = await db.select({
+      id: subjects.id,
+      name: subjects.name,
+      code: subjects.code,
+      teacherId: teacherAssignments.teacherId,
+      createdAt: teacherAssignments.createdAt,
+    }).from(teacherAssignments)
+      .innerJoin(classSubjects, and(
+        eq(classSubjects.organizationId, teacherAssignments.organizationId),
+        eq(classSubjects.classId, teacherAssignments.classId),
+        eq(classSubjects.subjectId, teacherAssignments.subjectId),
+      ))
+      .innerJoin(subjects, and(eq(subjects.id, teacherAssignments.subjectId), eq(subjects.organizationId, orgId)))
+      .where(and(...conditions))
+      .orderBy(subjects.name, desc(teacherAssignments.createdAt), desc(teacherAssignments.id));
+    const latestBySubject = new Map<string, typeof rows[number]>();
+    for (const row of rows) if (!latestBySubject.has(row.id)) latestBySubject.set(row.id, row);
+    return res.json([...latestBySubject.values()]
+      .filter(row => !currentTeacherId || row.teacherId === currentTeacherId)
+      .map(({ teacherId, createdAt, ...subject }) => subject));
+  } catch (err: any) {
+    return sendError(res, err, req, 'GET_ELIGIBLE_ASSESSMENT_SUBJECTS');
+  }
+});
+
 // Direction can only assign assessments to teachers actually assigned to the selected class and subject.
-apiRouter.get('/academic/eligible-teachers', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.get('/academic/eligible-teachers', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('academic.assessments.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     const classId = typeof req.query.classId === 'string' ? req.query.classId.trim() : '';
@@ -3981,7 +4776,9 @@ apiRouter.get('/academic/eligible-teachers', requireAuth, requireRole(['DIRECTIO
         eq(teacherAssignments.organizationId, orgId),
         eq(teacherAssignments.classId, classId),
         eq(teacherAssignments.subjectId, subjectId)
-      ));
+      ))
+      .orderBy(desc(teacherAssignments.createdAt), desc(teacherAssignments.id))
+      .limit(1);
     return res.json(rows);
   } catch (err: any) {
     return sendError(res, err, req, 'GET_ELIGIBLE_ASSESSMENT_TEACHERS');
@@ -3989,7 +4786,7 @@ apiRouter.get('/academic/eligible-teachers', requireAuth, requireRole(['DIRECTIO
 });
 
 // Get Assessments (Role-scoped access control)
-apiRouter.get('/assessments', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.get('/assessments', requireAuth, requireDirectionPersonnelPermission('academic.assessments.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const userRole = req.user!.role;
     const orgId = req.user!.organizationId;
@@ -3999,22 +4796,41 @@ apiRouter.get('/assessments', requireAuth, async (req: AuthenticatedRequest, res
     if (userRole === 'DIRECTION') {
       // Direction sees all in tenant
     } else if (userRole === 'PROFESSEUR') {
-      const assignedClassIds = await getTeacherAssignedClassIds(req.user!.id, orgId);
       const teacher = await getTeacherForUser(req.user!.id, orgId);
-      if (assignedClassIds.length === 0 && !teacher) {
-        return res.json([]);
-      }
+      if (!teacher) return res.json([]);
       assessmentConditions.push(
-        teacher
-          ? sql`(${inArray(assessments.classId, assignedClassIds)} OR ${assessments.teacherId} = ${teacher.id})`
-          : inArray(assessments.classId, assignedClassIds)
+        eq(assessments.teacherId, teacher.id),
+sql`EXISTS (
+          SELECT 1 FROM teacher_assignments ta
+          WHERE ta.organization_id = ${orgId}
+            AND ta.teacher_id = ${teacher.id}
+            AND ta.class_id = ${assessments.classId}
+            AND ta.subject_id = ${assessments.subjectId}
+            AND ta.id = (
+              SELECT ta_latest.id FROM teacher_assignments ta_latest
+              WHERE ta_latest.organization_id = ta.organization_id
+                AND ta_latest.class_id = ta.class_id
+                AND ta_latest.subject_id = ta.subject_id
+              ORDER BY ta_latest.created_at DESC, ta_latest.id DESC
+              LIMIT 1
+            )
+            AND EXISTS (
+              SELECT 1 FROM class_subjects cs
+              WHERE cs.organization_id = ta.organization_id
+                AND cs.class_id = ta.class_id
+                AND cs.subject_id = ta.subject_id
+            )
+        )`
       );
     } else if (userRole === 'ELEVE') {
       const student = await getStudentForUser(req.user!.id, orgId);
-      if (!student || !student.classId) {
+      if (!student || student.status !== 'ENROLLED' || !student.classId) {
         return res.json([]);
       }
-      assessmentConditions.push(eq(assessments.classId, student.classId));
+      assessmentConditions.push(
+        eq(assessments.classId, student.classId),
+        inArray(assessments.status, ['PUBLISHED', 'LOCKED']),
+      );
     } else if (userRole === 'PARENT') {
       const childrenIds = await getGuardianChildrenIds(req.user!.id, orgId);
       if (childrenIds.length === 0) {
@@ -4023,12 +4839,19 @@ apiRouter.get('/assessments', requireAuth, async (req: AuthenticatedRequest, res
       const childrenClasses = await db
         .select({ classId: students.classId })
         .from(students)
-        .where(and(inArray(students.id, childrenIds), eq(students.organizationId, orgId)));
+        .where(and(
+          inArray(students.id, childrenIds),
+          eq(students.organizationId, orgId),
+          eq(students.status, 'ENROLLED'),
+        ));
       const classIds = childrenClasses.map((c: any) => c.classId).filter(Boolean);
       if (classIds.length === 0) {
         return res.json([]);
       }
-      assessmentConditions.push(inArray(assessments.classId, classIds));
+      assessmentConditions.push(
+        inArray(assessments.classId, classIds),
+        inArray(assessments.status, ['PUBLISHED', 'LOCKED']),
+      );
     }
 
     const list = await db
@@ -4060,7 +4883,7 @@ apiRouter.get('/assessments', requireAuth, async (req: AuthenticatedRequest, res
 });
 
 // Create Assessment (Direction or Assigned Professor)
-apiRouter.post('/assessments', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/assessments', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), requireDirectionOrTeacherPermission('academic.assessments.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { classId, subjectId, teacherId: requestedTeacherId, title, maxScore, weight, date, termId } =
       assessmentCreateSchema.parse(req.body);
@@ -4078,6 +4901,19 @@ apiRouter.post('/assessments', requireAuth, requireRole(['DIRECTION', 'PROFESSEU
     if (subjectCheck.length === 0) {
       return res.status(403).json({ error: 'Matière non autorisée ou introuvable.' });
     }
+
+    const [classSubjectConfig] = await db.select({
+      maxScore: classSubjects.maxScore,
+      coefficient: classSubjects.coefficient,
+    }).from(classSubjects).where(and(
+      eq(classSubjects.organizationId, orgId),
+      eq(classSubjects.classId, classId),
+      eq(classSubjects.subjectId, subjectId),
+    )).limit(1);
+    if (!classSubjectConfig) {
+      return res.status(400).json({ error: 'Cette matière n’est pas encore configurée pour cette classe par la Direction.' });
+    }
+    const effectiveMaxScore = maxScore ?? classSubjectConfig.maxScore;
 
     // Resolve and verify active term
     let selectedTermId = termId;
@@ -4133,12 +4969,12 @@ apiRouter.post('/assessments', requireAuth, requireRole(['DIRECTION', 'PROFESSEU
         .where(and(
           eq(teacherAssignments.organizationId, orgId),
           eq(teacherAssignments.classId, classId),
-          eq(teacherAssignments.subjectId, subjectId),
-          eq(teacherAssignments.teacherId, requestedTeacherId)
+          eq(teacherAssignments.subjectId, subjectId)
         ))
+        .orderBy(desc(teacherAssignments.createdAt), desc(teacherAssignments.id))
         .limit(1);
-      if (!assignment) {
-        return res.status(400).json({ error: 'Cet enseignant n’est pas affecté à cette classe et à cette matière.' });
+      if (!assignment || assignment.teacherId !== requestedTeacherId) {
+        return res.status(400).json({ error: 'Le professeur sélectionné ne correspond pas au responsable affecté à cette matière.' });
       }
       teacherId = assignment.teacherId;
     }
@@ -4156,20 +4992,20 @@ apiRouter.post('/assessments', requireAuth, requireRole(['DIRECTION', 'PROFESSEU
       teacherId,
       termId: selectedTermId,
       title,
-      maxScore,
+      maxScore: effectiveMaxScore,
       weight,
       date,
       status: 'DRAFT',
     });
 
-    res.status(201).json({ id, title, classId, subjectId, maxScore, weight, date });
+    res.status(201).json({ id, title, classId, subjectId, maxScore: effectiveMaxScore, weight, date });
   } catch (err: any) {
     return sendError(res, err, req, 'CREATE_ASSESSMENT');
   }
 });
 
 // Update Assessment Status (Strict State Machine: DRAFT -> SUBMITTED -> APPROVED -> PUBLISHED -> LOCKED)
-apiRouter.patch('/assessments/:id/status', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.patch('/assessments/:id/status', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), requireDirectionOrTeacherPermission('academic.assessments.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const assessmentId = req.params.id;
     const { status: targetStatus } = assessmentStatusSchema.parse(req.body);
@@ -4198,8 +5034,9 @@ apiRouter.patch('/assessments/:id/status', requireAuth, requireRole(['DIRECTION'
     // PUBLISHED -> LOCKED (Direction only)
     if (req.user!.role === 'PROFESSEUR') {
       const teacher = await getTeacherForUser(req.user!.id, orgId);
-      if (!teacher || currentAsm.teacherId !== teacher.id) {
-        return res.status(403).json({ error: 'Seul l’enseignant responsable peut soumettre cette évaluation.' });
+      if (!teacher || currentAsm.teacherId !== teacher.id ||
+          !(await requireTeacherSubjectAccess(req.user!, currentAsm.classId, currentAsm.subjectId))) {
+        return res.status(403).json({ error: 'Seul le professeur actuellement affecté à cette matière et à cette classe peut soumettre cette évaluation.' });
       }
 
       if (currentStatus !== 'DRAFT' || targetStatus !== 'SUBMITTED') {
@@ -4228,7 +5065,7 @@ apiRouter.patch('/assessments/:id/status', requireAuth, requireRole(['DIRECTION'
     if (targetStatus === 'SUBMITTED') {
       const enrolledRows = await db.select({ id: students.id })
         .from(students)
-        .where(and(eq(students.organizationId, orgId), eq(students.classId, currentAsm.classId)));
+        .where(and(eq(students.organizationId, orgId), eq(students.classId, currentAsm.classId), eq(students.status, 'ENROLLED')));
       const gradedRows = await db.select({ studentId: grades.studentId })
         .from(grades)
         .where(eq(grades.assessmentId, assessmentId));
@@ -4268,7 +5105,7 @@ apiRouter.get('/grades/my-results', requireAuth, requireRole(['ELEVE', 'PARENT']
 
     if (req.user!.role === 'ELEVE') {
       const student = await getStudentForUser(req.user!.id, orgId);
-      if (!student) return res.json([]);
+      if (!student || student.status !== 'ENROLLED') return res.json([]);
       if (requestedStudentId && requestedStudentId !== student.id) {
         return res.status(403).json({ error: 'Accès refusé aux résultats d’un autre élève.' });
       }
@@ -4278,7 +5115,17 @@ apiRouter.get('/grades/my-results', requireAuth, requireRole(['ELEVE', 'PARENT']
       if (requestedStudentId && !childIds.includes(requestedStudentId)) {
         return res.status(403).json({ error: 'Cet élève n’est pas lié à votre compte parent.' });
       }
-      visibleStudentIds = requestedStudentId ? [requestedStudentId] : childIds;
+      if (!childIds.length) return res.json([]);
+      const enrolledChildren = await db.select({ id: students.id }).from(students).where(and(
+        inArray(students.id, childIds),
+        eq(students.organizationId, orgId),
+        eq(students.status, 'ENROLLED'),
+      ));
+      const enrolledChildIds = enrolledChildren.map((child) => child.id);
+      if (requestedStudentId && !enrolledChildIds.includes(requestedStudentId)) {
+        return res.status(403).json({ error: 'Les résultats de cet élève ne sont pas accessibles.' });
+      }
+      visibleStudentIds = requestedStudentId ? [requestedStudentId] : enrolledChildIds;
     }
 
     if (!visibleStudentIds.length) return res.json([]);
@@ -4308,6 +5155,7 @@ apiRouter.get('/grades/my-results', requireAuth, requireRole(['ELEVE', 'PARENT']
       .innerJoin(academicYears, and(eq(academicYears.id, terms.academicYearId), eq(academicYears.organizationId, orgId)))
       .where(and(
         inArray(grades.studentId, visibleStudentIds),
+        eq(students.status, 'ENROLLED'),
         inArray(assessments.status, ['PUBLISHED', 'LOCKED'])
       ))
       .orderBy(desc(assessments.date))
@@ -4320,7 +5168,7 @@ apiRouter.get('/grades/my-results', requireAuth, requireRole(['ELEVE', 'PARENT']
 });
 
 // Get Grades for an Assessment (Strict role & object access)
-apiRouter.get('/assessments/:id/grades', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.get('/assessments/:id/grades', requireAuth, requireDirectionPersonnelPermission('academic.grades.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const assessmentId = req.params.id;
     const orgId = req.user!.organizationId;
@@ -4349,12 +5197,22 @@ apiRouter.get('/assessments/:id/grades', requireAuth, async (req: AuthenticatedR
 
     if (req.user!.role === 'ELEVE') {
       const student = await getStudentForUser(req.user!.id, orgId);
-      if (!student) return res.json([]);
+      if (!student || student.status !== 'ENROLLED') return res.json([]);
       gradeConditions.push(eq(grades.studentId, student.id));
     } else if (req.user!.role === 'PARENT') {
       const childrenIds = await getGuardianChildrenIds(req.user!.id, orgId);
       if (childrenIds.length === 0) return res.json([]);
-      gradeConditions.push(inArray(grades.studentId, childrenIds));
+      const enrolledChildren = await db
+        .select({ id: students.id })
+        .from(students)
+        .where(and(
+          inArray(students.id, childrenIds),
+          eq(students.organizationId, orgId),
+          eq(students.status, 'ENROLLED'),
+        ));
+      const enrolledChildIds = enrolledChildren.map((child: { id: string }) => child.id);
+      if (enrolledChildIds.length === 0) return res.json([]);
+      gradeConditions.push(inArray(grades.studentId, enrolledChildIds));
     } else if (req.user!.role === 'PROFESSEUR') {
       const teacher = await getTeacherForUser(req.user!.id, orgId);
       if (!teacher || asmList[0].teacherId !== teacher.id) {
@@ -4382,7 +5240,7 @@ apiRouter.get('/assessments/:id/grades', requireAuth, async (req: AuthenticatedR
 });
 
 // Submit Grades for an Assessment (Transactional, locked assessment defense, grade history)
-apiRouter.post('/assessments/:id/grades', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/assessments/:id/grades', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), requireDirectionOrTeacherPermission('academic.grades.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const assessmentId = req.params.id;
     const orgId = req.user!.organizationId;
@@ -4413,6 +5271,9 @@ apiRouter.post('/assessments/:id/grades', requireAuth, requireRole(['DIRECTION',
       if (!teacher || assessment.teacherId !== teacher.id) {
         return res.status(403).json({ error: 'Seul l’enseignant responsable peut saisir les notes de cette évaluation.' });
       }
+      if (assessment.status !== 'DRAFT') {
+        return res.status(403).json({ error: 'Après soumission, le professeur ne peut plus modifier les notes. Une correction avant publication relève de la Direction habilitée.' });
+      }
     }
 
     // 4. Once approved, published or locked, grades are immutable through this endpoint.
@@ -4429,16 +5290,23 @@ apiRouter.post('/assessments/:id/grades', requireAuth, requireRole(['DIRECTION',
       if (!['DRAFT', 'SUBMITTED'].includes(lockedAssessmentRows[0].status)) {
         throw { status: 403, message: 'Les notes ne peuvent plus être modifiées après approbation ou publication de l’évaluation.' };
       }
+      if (req.user!.role === 'PROFESSEUR' && lockedAssessmentRows[0].status !== 'DRAFT') {
+        throw { status: 403, message: 'La soumission a déjà été effectuée. Seule la Direction habilitée peut corriger les notes avant approbation.' };
+      }
       for (const g of gradesList) {
         // Verify student belongs to this organization
         const stdList = await tx
           .select()
           .from(students)
-          .where(and(eq(students.id, g.studentId), eq(students.organizationId, orgId)))
+          .where(and(
+            eq(students.id, g.studentId),
+            eq(students.organizationId, orgId),
+            eq(students.status, 'ENROLLED'),
+          ))
           .limit(1);
 
         if (stdList.length === 0) {
-          throw { status: 400, message: `Élève ID ${g.studentId} introuvable dans cet établissement.` };
+          throw { status: 400, message: `Élève ID ${g.studentId} introuvable ou non inscrit dans cet établissement.` };
         }
 
         const student = stdList[0];
@@ -4518,7 +5386,7 @@ const handleReportCardsGeneration = async (req: AuthenticatedRequest, res: Respo
 
     // Verify term belongs to academic year in current organization
     const termCheck = await db
-      .select({ id: terms.id })
+      .select({ id: terms.id, startDate: terms.startDate, endDate: terms.endDate })
       .from(terms)
       .innerJoin(academicYears, eq(academicYears.id, terms.academicYearId))
       .where(and(eq(terms.id, termId), eq(academicYears.organizationId, orgId)))
@@ -4538,7 +5406,11 @@ const handleReportCardsGeneration = async (req: AuthenticatedRequest, res: Respo
       const enrolledStudents = await tx
         .select()
         .from(students)
-        .where(and(eq(students.organizationId, orgId), eq(students.classId, classId)));
+        .where(and(
+          eq(students.organizationId, orgId),
+          eq(students.classId, classId),
+          eq(students.status, 'ENROLLED'),
+        ));
 
       if (enrolledStudents.length === 0) {
         throw { status: 400, message: 'Aucun élève inscrit dans cette classe.' };
@@ -4564,6 +5436,28 @@ const handleReportCardsGeneration = async (req: AuthenticatedRequest, res: Respo
         throw { status: 409, message: 'Génération impossible : toutes les évaluations de la période doivent être publiées ou verrouillées.' };
       }
 
+      const configuredSubjects = await tx.select({
+        subjectId: classSubjects.subjectId,
+        coefficient: classSubjects.coefficient,
+        maxScore: classSubjects.maxScore,
+      }).from(classSubjects).where(and(
+        eq(classSubjects.organizationId, orgId),
+        eq(classSubjects.classId, classId),
+      ));
+      const configuredSubjectMap = new Map<string, any>(configuredSubjects.map((item: any) => [item.subjectId, item]));
+      const unconfiguredSubjects = [...new Set(termAssessments.map((item: any) => item.subjectId))]
+        .filter((subjectId: string) => !configuredSubjectMap.has(subjectId));
+      if (unconfiguredSubjects.length > 0) {
+        throw { status: 409, message: 'Certaines matières des évaluations ne sont pas configurées pour cette classe. La Direction doit compléter les barèmes et coefficients.' };
+      }
+
+      const assessmentsBySubject = new Map<string, any[]>();
+      for (const assessment of termAssessments) {
+        const group = assessmentsBySubject.get(assessment.subjectId) || [];
+        group.push(assessment);
+        assessmentsBySubject.set(assessment.subjectId, group);
+      }
+
       const assessmentIds = termAssessments.map((a: any) => a.id);
 
       // 3. Batch fetch all grades for these assessments
@@ -4583,7 +5477,8 @@ const handleReportCardsGeneration = async (req: AuthenticatedRequest, res: Respo
           eq(attendanceSessions.organizationId, orgId),
           eq(attendanceSessions.classId, classId),
           inArray(attendanceRecords.studentId, studentIds),
-          eq(attendanceRecords.status, 'ABSENT')
+          eq(attendanceRecords.status, 'ABSENT'),
+          sql`${attendanceSessions.date} >= ${termCheck[0].startDate} AND ${attendanceSessions.date} <= ${termCheck[0].endDate}`
         ))
         .groupBy(attendanceRecords.studentId);
 
@@ -4616,17 +5511,26 @@ const handleReportCardsGeneration = async (req: AuthenticatedRequest, res: Respo
 
         let avg: number;
         try {
-          avg = calculateWeightedAverage(
-            termAssessments.map((assessment: any) => ({
-              id: assessment.id,
-              maxScore: Number(assessment.maxScore),
-              weight: Number(assessment.weight),
-            })),
-            Array.from(studentGrades || new Map()).map(([assessmentId, score]) => ({
-              assessmentId,
-              score: Number(score),
-            })),
-          );
+          let weightedSubjectTotal = 0;
+          let totalSubjectCoefficient = 0;
+          for (const [subjectId, subjectAssessments] of assessmentsBySubject) {
+            const configuredSubject = configuredSubjectMap.get(subjectId);
+            const subjectAverage = calculateWeightedAverage(
+              subjectAssessments.map((assessment: any) => ({
+                id: assessment.id,
+                maxScore: Number(assessment.maxScore),
+                weight: Number(assessment.weight),
+              })),
+              Array.from(studentGrades || new Map())
+                .filter(([assessmentId]) => subjectAssessments.some((assessment: any) => assessment.id === assessmentId))
+                .map(([assessmentId, score]) => ({ assessmentId, score: Number(score) })),
+            );
+            const subjectCoefficient = Number(configuredSubject.coefficient);
+            weightedSubjectTotal += subjectAverage * subjectCoefficient;
+            totalSubjectCoefficient += subjectCoefficient;
+          }
+          if (totalSubjectCoefficient <= 0) throw new Error('Aucun coefficient de matière valide.');
+          avg = weightedSubjectTotal / totalSubjectCoefficient;
         } catch (calculationError: any) {
           throw { status: 409, message: `Calcul impossible pour ${std.firstName} ${std.lastName} : ${calculationError.message}` };
         }
@@ -4714,8 +5618,8 @@ const handleReportCardsGeneration = async (req: AuthenticatedRequest, res: Respo
   }
 };
 
-apiRouter.post('/report-cards/generate', requireAuth, requireRole(['DIRECTION']), handleReportCardsGeneration);
-apiRouter.post('/bulletins/generate', requireAuth, requireRole(['DIRECTION']), handleReportCardsGeneration);
+apiRouter.post('/report-cards/generate', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('academic.report_cards.manage'), handleReportCardsGeneration);
+apiRouter.post('/bulletins/generate', requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('academic.report_cards.manage'), handleReportCardsGeneration);
 
 // Get Student Report Cards (Strict role-scoped access control)
 const handleGetReportCards = async (req: AuthenticatedRequest, res: Response) => {
@@ -4743,17 +5647,27 @@ const handleGetReportCards = async (req: AuthenticatedRequest, res: Response) =>
       rpcConditions.push(inArray(reportCards.classId, assignedClassIds));
     } else if (userRole === 'ELEVE') {
       const student = await getStudentForUser(req.user!.id, orgId);
-      if (!student) return res.json([]);
+      if (!student || student.status !== 'ENROLLED') return res.json([]);
       rpcConditions.push(eq(reportCards.studentId, student.id));
       paymentGateStudentIds = [student.id];
     } else if (userRole === 'PARENT') {
       const childrenIds = await getGuardianChildrenIds(req.user!.id, orgId);
       if (childrenIds.length === 0) return res.json([]);
-      paymentGateStudentIds = childrenIds;
-      rpcConditions.push(inArray(reportCards.studentId, childrenIds));
+      const enrolledChildren = await db.select({ id: students.id }).from(students).where(and(
+        inArray(students.id, childrenIds),
+        eq(students.organizationId, orgId),
+        eq(students.status, 'ENROLLED'),
+      ));
+      const enrolledChildIds = enrolledChildren.map((child) => child.id);
+      if (enrolledChildIds.length === 0) return res.json([]);
+      paymentGateStudentIds = enrolledChildIds;
+      rpcConditions.push(inArray(reportCards.studentId, enrolledChildIds));
     } else {
       return res.status(403).json({ error: 'Accès non autorisé.' });
     }
+
+    // Non-direction users must never receive draft or unpublished report cards.
+    if (userRole !== 'DIRECTION') rpcConditions.push(eq(reportCards.status, 'PUBLISHED'));
 
 // Server-side payment gate: a required installment with any remaining balance blocks report-card delivery.
     if (paymentGateStudentIds.length > 0) {
@@ -4815,15 +5729,214 @@ const handleGetReportCards = async (req: AuthenticatedRequest, res: Response) =>
   }
 };
 
-apiRouter.get('/report-cards', requireAuth, handleGetReportCards);
-apiRouter.get('/bulletins', requireAuth, handleGetReportCards);
+apiRouter.get('/report-cards', requireAuth, requireDirectionPersonnelPermission('academic.report_cards.read'), handleGetReportCards);
+apiRouter.get('/bulletins', requireAuth, requireDirectionPersonnelPermission('academic.report_cards.read'), handleGetReportCards);
 
-
-apiRouter.get('/finance/installment-context', requireAuth, requireRole(['DIRECTION']), async (req: AuthenticatedRequest, res: Response) => {
+// Return one complete, role-scoped report card for on-screen and A4 rendering.
+apiRouter.get('/report-cards/:id/details', requireAuth, requireDirectionPersonnelPermission('academic.report_cards.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const rows = await db.select({ id: academicYears.id, name: academicYears.name, isCurrent: academicYears.isCurrent })
-      .from(academicYears).where(eq(academicYears.organizationId, req.user!.organizationId));
-    return res.json(rows);
+    const orgId = req.user!.organizationId;
+    const [card] = await db.select({
+      id: reportCards.id, studentId: reportCards.studentId, termId: reportCards.termId,
+      classId: reportCards.classId, totalAbsences: reportCards.totalAbsences,
+      rank: reportCards.rank, classSize: reportCards.classSize, mention: reportCards.mention,
+      status: reportCards.status, generatedAt: reportCards.generatedAt,
+      studentFirstName: students.firstName, studentLastName: students.lastName,
+      studentMatricule: students.matricule, birthDate: students.birthDate,
+      studentStatus: students.status,
+      studentAvatarUrl: users.avatarUrl, className: classes.name,
+      termName: terms.name, termNumber: terms.termNumber, academicYearId: terms.academicYearId, academicYearName: academicYears.name,
+      organizationName: organizations.name, organizationAddress: organizations.address,
+      organizationPhone: organizations.phone, organizationEmail: organizations.email,
+    }).from(reportCards)
+      .innerJoin(organizations, eq(organizations.id, reportCards.organizationId))
+      .innerJoin(students, and(eq(students.id, reportCards.studentId), eq(students.organizationId, orgId)))
+      .leftJoin(users, and(eq(users.id, students.userId), eq(users.organizationId, orgId)))
+      .innerJoin(classes, and(eq(classes.id, reportCards.classId), eq(classes.organizationId, orgId)))
+      .innerJoin(terms, eq(terms.id, reportCards.termId))
+      .innerJoin(academicYears, and(eq(academicYears.id, terms.academicYearId), eq(academicYears.organizationId, orgId)))
+      .where(and(eq(reportCards.id, req.params.id), eq(reportCards.organizationId, orgId))).limit(1);
+    if (!card) return res.status(404).json({ error: 'Bulletin introuvable.' });
+
+    const role = req.user!.role;
+    if (role === 'PROFESSEUR') {
+      const assignedClassIds = await getTeacherAssignedClassIds(req.user!.id, orgId);
+      if (!assignedClassIds.includes(card.classId)) return res.status(403).json({ error: 'Accès non autorisé à ce bulletin.' });
+    } else if (role === 'ELEVE') {
+      const student = await getStudentForUser(req.user!.id, orgId);
+      if (!student || student.status !== 'ENROLLED' || student.id !== card.studentId || card.studentStatus !== 'ENROLLED') {
+        return res.status(403).json({ error: 'Accès non autorisé à ce bulletin.' });
+      }
+    } else if (role === 'PARENT') {
+      const childrenIds = await getGuardianChildrenIds(req.user!.id, orgId);
+      if (!childrenIds.includes(card.studentId) || card.studentStatus !== 'ENROLLED') {
+        return res.status(403).json({ error: 'Accès non autorisé à ce bulletin.' });
+      }
+    } else if (role !== 'DIRECTION') {
+      return res.status(403).json({ error: 'Accès non autorisé à ce bulletin.' });
+    }
+
+    if (role !== 'DIRECTION' && card.status !== 'PUBLISHED') {
+      return res.status(404).json({ error: 'Bulletin introuvable.' });
+    }
+
+    if (role === 'ELEVE' || role === 'PARENT') {
+      const gateResult: any = await db.execute(sql`
+        SELECT COUNT(*)::int AS blocked_count
+        FROM student_fee_installments sfi
+        INNER JOIN fee_installments fi ON fi.id = sfi.fee_installment_id
+        INNER JOIN invoices inv ON inv.id = sfi.invoice_id
+        WHERE sfi.organization_id = ${orgId}
+          AND sfi.student_id = ${card.studentId}
+          AND fi.is_active = TRUE
+          AND fi.is_required_for_report_card = TRUE
+          AND (COALESCE(inv.balance, inv.amount)::numeric > 0 OR inv.status <> 'PAID')
+      `);
+      const gateRows = gateResult.rows || gateResult;
+      if (Number(gateRows?.[0]?.blocked_count || 0) > 0) {
+        return res.status(403).json({ error: 'Bulletin verrouillé : au moins un versement obligatoire n’est pas intégralement réglé.', code: 'REPORT_CARD_PAYMENT_REQUIRED' });
+      }
+    }
+
+    // The annual average is shown only on trimester 4 and only when all four
+    // trimester report cards exist for this student, class, and academic year.
+    let annualAverage: number | null = null;
+    let annualTermsCompleted = 0;
+    if (Number(card.termNumber) === 4) {
+      const annualResults = await db.select({
+        termNumber: terms.termNumber,
+        average: reportCards.average,
+        status: reportCards.status,
+      }).from(reportCards)
+        .innerJoin(terms, eq(terms.id, reportCards.termId))
+        .where(and(
+          eq(reportCards.organizationId, orgId),
+          eq(reportCards.studentId, card.studentId),
+          eq(reportCards.classId, card.classId),
+          eq(terms.academicYearId, card.academicYearId),
+          inArray(terms.termNumber, [1, 2, 3, 4]),
+        ));
+      const resultsByTerm = new Map<number, typeof annualResults[number]>();
+      for (const result of annualResults) {
+        if (!resultsByTerm.has(Number(result.termNumber))) {
+          resultsByTerm.set(Number(result.termNumber), result);
+        }
+      }
+      annualTermsCompleted = [1, 2, 3, 4].filter((number) => {
+        const result = resultsByTerm.get(number);
+        return result && result.status === 'PUBLISHED';
+      }).length;
+      if (annualResults.length === 4 && annualTermsCompleted === 4) {
+        const total = [1, 2, 3, 4].reduce(
+          (sum, number) => sum + Number(resultsByTerm.get(number)!.average),
+          0,
+        );
+        annualAverage = Math.round((total / 4) * 100) / 100;
+      }
+    }
+
+    const evaluations = await db.select({
+      id: assessments.id, title: assessments.title, date: assessments.date,
+      maxScore: assessments.maxScore, weight: assessments.weight,
+      score: grades.score, comment: grades.comment, subjectId: subjects.id,
+      subjectName: subjects.name,
+      subjectCoefficient: sql<number>`COALESCE(${classSubjects.coefficient}, ${subjects.coefficient})`,
+      subjectMaxScore: sql<number>`COALESCE(${classSubjects.maxScore}, 100)`,
+    }).from(assessments)
+      .innerJoin(subjects, and(eq(subjects.id, assessments.subjectId), eq(subjects.organizationId, orgId)))
+      .leftJoin(classSubjects, and(
+        eq(classSubjects.organizationId, orgId),
+        eq(classSubjects.classId, assessments.classId),
+        eq(classSubjects.subjectId, assessments.subjectId),
+      ))
+      .leftJoin(grades, and(eq(grades.assessmentId, assessments.id), eq(grades.studentId, card.studentId)))
+      .where(and(
+        eq(assessments.organizationId, orgId),
+        eq(assessments.classId, card.classId),
+        eq(assessments.termId, card.termId),
+        inArray(assessments.status, ['PUBLISHED', 'LOCKED']),
+      ))
+      .orderBy(asc(subjects.name), asc(assessments.date));
+
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+    return res.json({
+      reportCard: {
+        id: card.id, annualAverage,
+        annualTermsCompleted, isFinalTerm: Number(card.termNumber) === 4,
+        totalAbsences: card.totalAbsences,
+        rank: card.rank, classSize: card.classSize, mention: card.mention,
+        status: card.status, generatedAt: card.generatedAt,
+      },
+      student: {
+        id: card.studentId, firstName: card.studentFirstName, lastName: card.studentLastName,
+        matricule: card.studentMatricule, birthDate: card.birthDate,
+        avatarUrl: card.studentAvatarUrl ? `/api/report-cards/${encodeURIComponent(card.id)}/avatar` : '',
+      },
+      organization: {
+        name: card.organizationName, address: card.organizationAddress,
+        phone: card.organizationPhone, email: card.organizationEmail,
+      },
+      className: card.className, termName: card.termName, academicYearName: card.academicYearName,
+      evaluations,
+    });
+  } catch (err: any) {
+    return sendError(res, err, req, 'GET_REPORT_CARD_DETAILS');
+  }
+});
+
+
+
+// Serve the student's existing account photo through the report-card permission scope.
+apiRouter.get('/report-cards/:id/avatar', requireAuth, requireDirectionPersonnelPermission('academic.report_cards.read'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const [row] = await db.select({
+      studentId: reportCards.studentId, classId: reportCards.classId, status: reportCards.status,
+      studentStatus: students.status, avatarUrl: users.avatarUrl,
+    }).from(reportCards)
+      .innerJoin(students, and(eq(students.id, reportCards.studentId), eq(students.organizationId, orgId)))
+      .leftJoin(users, and(eq(users.id, students.userId), eq(users.organizationId, orgId)))
+      .where(and(eq(reportCards.id, req.params.id), eq(reportCards.organizationId, orgId))).limit(1);
+    if (!row) return res.status(404).end();
+    const role = req.user!.role;
+    if (role !== 'DIRECTION' && row.status !== 'PUBLISHED') return res.status(404).end();
+    let allowed = role === 'DIRECTION';
+    if (role === 'PROFESSEUR') {
+      const assignedClassIds = await getTeacherAssignedClassIds(req.user!.id, orgId);
+      allowed = assignedClassIds.includes(row.classId);
+    } else if (role === 'ELEVE') {
+      const student = await getStudentForUser(req.user!.id, orgId);
+      allowed = Boolean(student && student.status === 'ENROLLED' && student.id === row.studentId && row.studentStatus === 'ENROLLED');
+    } else if (role === 'PARENT') {
+      const childrenIds = await getGuardianChildrenIds(req.user!.id, orgId);
+      allowed = childrenIds.includes(row.studentId) && row.studentStatus === 'ENROLLED';
+    }
+    if (!allowed) return res.status(403).end();
+    if (!row.avatarUrl) return res.status(404).end();
+    return await sendProfileAvatar(res, row.avatarUrl, orgId);
+  } catch (err: any) {
+    return sendError(res, err, req, 'GET_REPORT_CARD_AVATAR');
+  }
+});
+
+apiRouter.get('/finance/installment-context', requireAuth, requireRole(['DIRECTION']), requireFinanceStaffPermission('finance.invoices.read'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const [academicYearRows, enrolledCountRows, organizationRows, classRows] = await Promise.all([
+      db.select({ id: academicYears.id, name: academicYears.name, isCurrent: academicYears.isCurrent })
+        .from(academicYears).where(eq(academicYears.organizationId, orgId)),
+      db.select({ count: count() }).from(students)
+        .where(and(eq(students.organizationId, orgId), eq(students.status, 'ENROLLED'))),
+      db.select({ currency: organizations.currency }).from(organizations)
+        .where(eq(organizations.id, orgId)).limit(1),
+      db.execute(sql`SELECT c.id, c.name, c.level, c.section, COUNT(st.id)::int AS \"enrolledCount\" FROM classes c LEFT JOIN students st ON st.class_id = c.id AND st.organization_id = c.organization_id AND st.status = 'ENROLLED' WHERE c.organization_id = ${orgId} GROUP BY c.id ORDER BY c.level, c.name`),
+    ]);
+    return res.json({
+      academicYears: academicYearRows,
+      classes: classRows.rows || classRows,
+      enrolledStudentsCount: Number(enrolledCountRows[0]?.count || 0),
+      currency: organizationRows[0]?.currency || 'HTG',
+    });
   } catch (err: any) { return sendError(res, err, req, 'GET_INSTALLMENT_CONTEXT'); }
 });
 
@@ -4832,12 +5945,13 @@ apiRouter.get('/finance/installments', requireAuth, requireRole(['DIRECTION', 'C
   try {
     const orgId = req.user!.organizationId;
     const result: any = await db.execute(sql`
-      SELECT fi.id, fi.academic_year_id AS "academicYearId", fi.name,
+      SELECT fi.id, fi.academic_year_id AS "academicYearId", fi.class_id AS "classId", c.name AS "className", fi.name,
         fi.installment_number AS "installmentNumber", fi.amount, fi.currency,
         fi.due_date AS "dueDate", fi.is_required_for_report_card AS "requiredForReportCard",
         fi.is_active AS "isActive", COUNT(sfi.id)::int AS "assignedStudents"
       FROM fee_installments fi
-      LEFT JOIN student_fee_installments sfi ON sfi.fee_installment_id = fi.id
+      INNER JOIN classes c ON c.id = fi.class_id AND c.organization_id = fi.organization_id
+      LEFT JOIN student_fee_installments sfi ON sfi.fee_installment_id = fi.id AND sfi.organization_id = fi.organization_id
       WHERE fi.organization_id = ${orgId}
       GROUP BY fi.id
       ORDER BY fi.academic_year_id DESC, fi.installment_number ASC
@@ -4850,35 +5964,43 @@ apiRouter.post('/finance/installments', requireAuth, requireRole(['DIRECTION']),
   try {
     const input = z.object({
       academicYearId: z.string().min(1),
-      name: z.string().trim().min(1).max(120),
-      installmentNumber: z.number().int().positive().max(30),
+      classId: z.string().min(1),
+      installmentNumber: z.number().int().min(1).max(3),
       amount: z.coerce.number().finite().positive().max(100000000),
-      currency: z.enum(['USD', 'HTG']).default('USD'),
+      currency: z.enum(['USD', 'HTG']).default('HTG'),
       dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
       requiredForReportCard: z.boolean().default(true),
     }).parse(req.body);
     const orgId = req.user!.organizationId;
     if (!orgId) return res.status(403).json({ error: 'Établissement requis.' });
-    const [year] = await db.select({ id: academicYears.id }).from(academicYears)
+    const [year] = await db.select({ id: academicYears.id, isCurrent: academicYears.isCurrent }).from(academicYears)
       .where(and(eq(academicYears.id, input.academicYearId), eq(academicYears.organizationId, orgId))).limit(1);
     if (!year) return res.status(400).json({ error: 'Année scolaire invalide pour cet établissement.' });
+    const [targetClass] = await db.select({ id: classes.id }).from(classes).where(and(eq(classes.id, input.classId), eq(classes.organizationId, orgId))).limit(1);
+    if (!targetClass) return res.status(400).json({ error: 'Classe invalide pour cet établissement.' });
+    const installmentName = getFeeInstallmentName(input.installmentNumber);
+    if (!installmentName) return res.status(400).json({ error: 'Le numéro de versement doit être compris entre 1 et 3.' });
+    const [duplicate] = await db.select({ id: feeInstallments.id }).from(feeInstallments).where(and(eq(feeInstallments.organizationId, orgId), eq(feeInstallments.academicYearId, input.academicYearId), eq(feeInstallments.classId, input.classId), eq(feeInstallments.installmentNumber, input.installmentNumber))).limit(1);
+    if (duplicate) return res.status(409).json({ error: 'Ce versement est déjà configuré pour cette classe et cette année scolaire.' });
     const amount = input.amount.toFixed(2);
     const installmentId = 'fee_' + crypto.randomUUID();
-    const enrolled = await db.select({ id: students.id }).from(students)
-      .where(and(eq(students.organizationId, orgId), eq(students.status, 'ENROLLED')));
+    const enrolled = year.isCurrent
+      ? await db.select({ id: students.id }).from(students)
+          .where(and(eq(students.organizationId, orgId), eq(students.classId, input.classId), eq(students.status, 'ENROLLED')))
+      : [];
     let assigned = 0;
     await db.transaction(async (tx: any) => {
       await tx.execute(sql`
         INSERT INTO fee_installments
-          (id, organization_id, academic_year_id, name, installment_number, amount, currency, due_date, is_required_for_report_card, is_active, created_by)
+          (id, organization_id, academic_year_id, class_id, name, installment_number, amount, currency, due_date, is_required_for_report_card, is_active, created_by)
         VALUES
-          (${installmentId}, ${orgId}, ${input.academicYearId}, ${input.name}, ${input.installmentNumber}, ${amount}, ${input.currency}, ${input.dueDate}, ${input.requiredForReportCard}, TRUE, ${req.user!.id})
+          (${installmentId}, ${orgId}, ${input.academicYearId}, ${input.classId}, ${installmentName}, ${input.installmentNumber}, ${amount}, ${input.currency}, ${input.dueDate}, ${input.requiredForReportCard}, TRUE, ${req.user!.id})
       `);
       for (const student of enrolled) {
         const invoiceId = 'inv_' + crypto.randomUUID();
         await tx.execute(sql`
           INSERT INTO invoices (id, organization_id, student_id, title, amount, balance, due_date, status, currency)
-          VALUES (${invoiceId}, ${orgId}, ${student.id}, ${input.name}, ${amount}, ${amount}, ${input.dueDate}, 'PENDING', ${input.currency})
+          VALUES (${invoiceId}, ${orgId}, ${student.id}, ${installmentName}, ${amount}, ${amount}, ${input.dueDate}, 'PENDING', ${input.currency})
         `);
         await tx.execute(sql`
           INSERT INTO student_fee_installments (id, organization_id, student_id, fee_installment_id, invoice_id)
@@ -4890,15 +6012,57 @@ apiRouter.post('/finance/installments', requireAuth, requireRole(['DIRECTION']),
     await logAudit({
       organizationId: orgId, userId: req.user!.id, action: 'CREATE_FEE_INSTALLMENT',
       entity: 'FEE_INSTALLMENT', entityId: installmentId,
-      details: 'Versement ' + input.installmentNumber + ' configuré (' + amount + ' ' + input.currency + '), factures créées pour ' + assigned + ' élèves.',
+      details: installmentName + ' configuré pour la classe ' + input.classId + ' (' + amount + ' ' + input.currency + '), factures créées pour ' + assigned + ' élèves.',
     });
-    return res.status(201).json({ success: true, installmentId, assignedStudents: assigned, amount, currency: input.currency });
+    return res.status(201).json({ success: true, installmentId, classId: input.classId, installmentName, assignedStudents: assigned, amount, currency: input.currency });
   } catch (err: any) { return sendError(res, err, req, 'CREATE_FEE_INSTALLMENT'); }
 });
 
-// ============================================================
-// 4. CASH FINANCE: CASH REGISTERS, INVOICES, PAYMENTS & DOUBLE-ENTRY
-// ============================================================
+// Update a class/year installment without rewriting completed payment history.
+apiRouter.put('/finance/installments/:id', requireAuth, requireRole(['DIRECTION']), requireFinanceStaffPermission('finance.invoices.manage'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const input = z.object({
+      amount: z.coerce.number().finite().positive().max(100000000),
+      dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      requiredForReportCard: z.boolean(),
+    }).parse(req.body);
+    const orgId = req.user!.organizationId;
+    const installmentId = req.params.id;
+    const [plan] = await db.select({ id: feeInstallments.id, name: feeInstallments.name, classId: feeInstallments.classId, academicYearId: feeInstallments.academicYearId, academicYearIsCurrent: academicYears.isCurrent })
+      .from(feeInstallments).innerJoin(academicYears, and(eq(academicYears.id, feeInstallments.academicYearId), eq(academicYears.organizationId, feeInstallments.organizationId))).where(and(eq(feeInstallments.id, installmentId), eq(feeInstallments.organizationId, orgId))).limit(1);
+    if (!plan || !plan.classId) return res.status(404).json({ error: 'Versement de classe introuvable.' });
+    const nextAmount = input.amount.toFixed(2);
+    await db.transaction(async (tx: any) => {
+      const linkedResult: any = plan.academicYearIsCurrent ? await tx.execute(sql`
+        SELECT i.id, i.amount, i.balance, i.status
+        FROM student_fee_installments sfi
+        INNER JOIN invoices i ON i.id = sfi.invoice_id AND i.organization_id = sfi.organization_id
+        WHERE sfi.organization_id = ${orgId} AND sfi.fee_installment_id = ${installmentId}
+        FOR UPDATE OF i
+      `) : { rows: [] };
+      const linked = linkedResult.rows || linkedResult;
+      const adjustments = linked.map((invoice: any) => ({ invoice, adjustment: calculateInvoiceAmountAdjustment(Number(invoice.amount), Number(invoice.balance), input.amount) }));
+      await tx.execute(sql`
+        UPDATE fee_installments SET amount = ${nextAmount}, due_date = ${input.dueDate},
+          is_required_for_report_card = ${input.requiredForReportCard}
+        WHERE id = ${installmentId} AND organization_id = ${orgId}
+      `);
+      for (const { invoice, adjustment } of adjustments) {
+        if (!adjustment) continue;
+        await tx.execute(sql`
+          UPDATE invoices SET amount = ${adjustment.amount}, balance = ${adjustment.balance},
+            due_date = ${input.dueDate}, status = ${adjustment.status}
+          WHERE id = ${invoice.id} AND organization_id = ${orgId}
+        `);
+      }
+    });
+    await logAudit({ organizationId: orgId, userId: req.user!.id, action: 'UPDATE_FEE_INSTALLMENT', entity: 'FEE_INSTALLMENT', entityId: installmentId, details: `Montant du ${plan.name} ajusté à ${nextAmount}. Les encaissements déjà réalisés sont conservés.` });
+    return res.json({ success: true, amount: nextAmount, preservedPayments: true });
+  } catch (err: any) {
+    if (err?.message?.includes('inférieur au montant déjà encaissé')) return res.status(409).json({ error: err.message });
+    return sendError(res, err, req, 'UPDATE_FEE_INSTALLMENT');
+  }
+});
 
 // ============================================================
 // 4. CASH FINANCE: CASH REGISTERS, INVOICES, PAYMENTS & DOUBLE-ENTRY
@@ -5152,7 +6316,7 @@ apiRouter.get('/finance/invoices', requireAuth, requireFinanceStaffPermission('f
       db
         .select({ count: count() })
         .from(invoices)
-        .innerJoin(students, eq(students.id, invoices.studentId))
+        .innerJoin(students, and(eq(students.id, invoices.studentId), eq(students.organizationId, orgId)))
         .where(and(...invoiceConditions)),
       db
         .select({
@@ -5172,8 +6336,8 @@ apiRouter.get('/finance/invoices', requireAuth, requireFinanceStaffPermission('f
           className: classes.name,
         })
         .from(invoices)
-        .innerJoin(students, eq(students.id, invoices.studentId))
-        .leftJoin(classes, eq(classes.id, students.classId))
+        .innerJoin(students, and(eq(students.id, invoices.studentId), eq(students.organizationId, orgId)))
+        .leftJoin(classes, and(eq(classes.id, students.classId), eq(classes.organizationId, orgId)))
         .where(and(...invoiceConditions))
         .orderBy(desc(invoices.createdAt))
         .limit(limit)
@@ -5250,7 +6414,7 @@ apiRouter.post('/finance/invoices', requireAuth, requireRole(['DIRECTION', 'COMP
 // Process Cash Payment & Generate Strict Official Receipt + Double-Entry Journal (With Idempotency Key)
 apiRouter.post('/finance/payments', requireAuth, requireRole(['DIRECTION', 'COMPTABILITE']), requireFinanceStaffPermission('finance.payments.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const { invoiceId, amountReceived, cashSessionId } = paymentCreateSchema.parse(req.body);
+    const { invoiceId, amountReceived, cashSessionId, payerName } = paymentCreateSchema.parse(req.body);
     const idempotencyKey = ((req.headers['idempotency-key'] as string) || req.body?.idempotencyKey || '').trim();
     const orgId = req.user!.organizationId;
     const amt = typeof amountReceived === 'number' ? amountReceived : parseFloat(amountReceived);
@@ -5369,6 +6533,7 @@ apiRouter.post('/finance/payments', requireAuth, requireRole(['DIRECTION', 'COMP
         studentId: invoice.student_id,
         cashSessionId: cashSessionId || null,
         cashierId: req.user!.id,
+        payerName,
         amountReceived: (amountReceivedCents / 100).toFixed(2),
         currency: invoice.currency || 'HTG',
         paymentMethod: 'CASH',
@@ -5386,6 +6551,7 @@ apiRouter.post('/finance/payments', requireAuth, requireRole(['DIRECTION', 'COMP
         amount: (amountReceivedCents / 100).toFixed(2),
         currency: invoice.currency || 'HTG',
         cashierName: req.user!.fullName,
+        payerName,
         invoiceTitle: invoice.title,
         balanceRemaining: newBalance.toFixed(2),
       });
@@ -5514,25 +6680,38 @@ apiRouter.post('/finance/payments', requireAuth, requireRole(['DIRECTION', 'COMP
 // List immutable cash refunds for the current establishment.
 apiRouter.get('/finance/refunds', requireAuth, requireRole(['DIRECTION', 'COMPTABILITE']), requireFinanceStaffPermission('finance.cash.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const rows = await db.select({
-      id: paymentRefunds.id,
-      refundNumber: paymentRefunds.refundNumber,
-      paymentId: paymentRefunds.paymentId,
-      invoiceId: paymentRefunds.invoiceId,
-      amount: paymentRefunds.amount,
-      currency: paymentRefunds.currency,
-      reason: paymentRefunds.reason,
-      cashierId: paymentRefunds.cashierId,
-      cashSessionId: paymentRefunds.cashSessionId,
-      originalJournalEntryId: paymentRefunds.originalJournalEntryId,
-      reversalJournalEntryId: paymentRefunds.reversalJournalEntryId,
-      createdAt: paymentRefunds.createdAt,
-      receiptNumber: payments.receiptNumber,
-    }).from(paymentRefunds)
-      .innerJoin(payments, eq(payments.id, paymentRefunds.paymentId))
-      .where(eq(paymentRefunds.organizationId, req.user!.organizationId))
-      .orderBy(desc(paymentRefunds.createdAt))
-      .limit(100);
+    const page = Math.max(1, Number.parseInt(String(req.query.page || '1'), 10) || 1);
+    const limit = Math.min(100, Math.max(1, Number.parseInt(String(req.query.limit || '100'), 10) || 100));
+    const offset = (page - 1) * limit;
+    const organizationId = req.user!.organizationId;
+    const conditions = eq(paymentRefunds.organizationId, organizationId);
+    const [countResult, rows] = await Promise.all([
+      db.select({ count: count() }).from(paymentRefunds).where(conditions),
+      db.select({
+        id: paymentRefunds.id,
+        refundNumber: paymentRefunds.refundNumber,
+        paymentId: paymentRefunds.paymentId,
+        invoiceId: paymentRefunds.invoiceId,
+        amount: paymentRefunds.amount,
+        currency: paymentRefunds.currency,
+        reason: paymentRefunds.reason,
+        cashierId: paymentRefunds.cashierId,
+        cashSessionId: paymentRefunds.cashSessionId,
+        originalJournalEntryId: paymentRefunds.originalJournalEntryId,
+        reversalJournalEntryId: paymentRefunds.reversalJournalEntryId,
+        createdAt: paymentRefunds.createdAt,
+        receiptNumber: payments.receiptNumber,
+      }).from(paymentRefunds)
+        .innerJoin(payments, and(eq(payments.id, paymentRefunds.paymentId), eq(payments.organizationId, organizationId)))
+        .where(conditions)
+        .orderBy(desc(paymentRefunds.createdAt))
+        .limit(limit)
+        .offset(offset),
+    ]);
+    const total = Number(countResult[0]?.count || 0);
+    if (req.query.paginated === 'true' || req.query.page !== undefined) {
+      return res.json({ data: rows, pagination: { total, page, limit, totalPages: Math.ceil(total / limit), hasMore: page * limit < total } });
+    }
     return res.json(rows);
   } catch (err: any) {
     return sendError(res, err, req, 'GET_FINANCE_REFUNDS');
@@ -5722,7 +6901,7 @@ apiRouter.get('/finance/payments', requireAuth, requireFinanceStaffPermission('f
       db
         .select({ count: count() })
         .from(payments)
-        .innerJoin(students, eq(students.id, payments.studentId))
+        .innerJoin(students, and(eq(students.id, payments.studentId), eq(students.organizationId, orgId)))
         .where(and(...paymentConditions)),
       db
         .select({
@@ -5745,10 +6924,10 @@ apiRouter.get('/finance/payments', requireAuth, requireFinanceStaffPermission('f
           cashierName: users.fullName,
         })
         .from(payments)
-        .innerJoin(students, eq(students.id, payments.studentId))
-        .leftJoin(classes, eq(classes.id, students.classId))
-        .innerJoin(invoices, eq(invoices.id, payments.invoiceId))
-        .leftJoin(users, eq(users.id, payments.cashierId))
+        .innerJoin(students, and(eq(students.id, payments.studentId), eq(students.organizationId, orgId)))
+        .leftJoin(classes, and(eq(classes.id, students.classId), eq(classes.organizationId, orgId)))
+        .innerJoin(invoices, and(eq(invoices.id, payments.invoiceId), eq(invoices.organizationId, orgId)))
+        .leftJoin(users, and(eq(users.id, payments.cashierId), eq(users.organizationId, orgId)))
         .where(and(...paymentConditions))
         .orderBy(desc(payments.createdAt))
         .limit(limit)
@@ -5802,8 +6981,15 @@ apiRouter.get('/finance/receipts', requireAuth, requireFinanceStaffPermission('f
       return res.status(403).json({ error: 'Accès non autorisé.' });
     }
 
-    const list = await db
-      .select({
+    const page = Math.max(1, Number.parseInt(String(req.query.page || '1'), 10) || 1);
+    const limit = Math.min(100, Math.max(1, Number.parseInt(String(req.query.limit || '100'), 10) || 100));
+    const offset = (page - 1) * limit;
+    const [countResult, list] = await Promise.all([
+      db.select({ count: count() })
+        .from(receipts)
+        .innerJoin(payments, and(eq(payments.id, receipts.paymentId), eq(payments.organizationId, orgId)))
+        .where(and(...receiptConditions)),
+      db.select({
         id: receipts.id,
         receiptNumber: receipts.receiptNumber,
         studentName: receipts.studentName,
@@ -5812,16 +6998,23 @@ apiRouter.get('/finance/receipts', requireAuth, requireFinanceStaffPermission('f
         amount: receipts.amount,
         currency: receipts.currency,
         cashierName: receipts.cashierName,
+        payerName: receipts.payerName,
         invoiceTitle: receipts.invoiceTitle,
         balanceRemaining: receipts.balanceRemaining,
         createdAt: receipts.createdAt,
       })
-      .from(receipts)
-      .innerJoin(payments, eq(payments.id, receipts.paymentId))
-      .where(and(...receiptConditions))
-      .orderBy(desc(receipts.createdAt));
-
-    res.json(list);
+        .from(receipts)
+        .innerJoin(payments, and(eq(payments.id, receipts.paymentId), eq(payments.organizationId, orgId)))
+        .where(and(...receiptConditions))
+        .orderBy(desc(receipts.createdAt))
+        .limit(limit)
+        .offset(offset),
+    ]);
+    const total = Number(countResult[0]?.count || 0);
+    if (req.query.paginated === 'true' || req.query.page !== undefined) {
+      return res.json({ data: list, pagination: { total, page, limit, totalPages: Math.ceil(total / limit), hasMore: page * limit < total } });
+    }
+    return res.json(list);
   } catch (err: any) {
     return sendError(res, err, req, 'GET_RECEIPTS');
   }
@@ -5849,12 +7042,21 @@ apiRouter.get('/finance/receipts/:receiptNumber', requireAuth, requireFinanceSta
         amount: receipts.amount,
         currency: receipts.currency,
         cashierName: receipts.cashierName,
+        payerName: receipts.payerName,
         invoiceTitle: receipts.invoiceTitle,
         balanceRemaining: receipts.balanceRemaining,
         createdAt: receipts.createdAt,
+        paymentMethod: payments.paymentMethod,
+        invoiceAmount: invoices.amount,
+        organizationName: organizations.name,
+        organizationAddress: organizations.address,
+        organizationPhone: organizations.phone,
+        organizationEmail: organizations.email,
       })
       .from(receipts)
-      .innerJoin(payments, eq(payments.id, receipts.paymentId))
+      .innerJoin(payments, and(eq(payments.id, receipts.paymentId), eq(payments.organizationId, orgId)))
+      .innerJoin(invoices, and(eq(invoices.id, payments.invoiceId), eq(invoices.organizationId, orgId)))
+      .innerJoin(organizations, eq(organizations.id, payments.organizationId))
       .where(and(eq(receipts.receiptNumber, rcptNumber), eq(payments.organizationId, orgId)))
       .limit(1);
 
@@ -8604,7 +9806,7 @@ apiRouter.get('/messaging/conversations/:id/messages', requireAuth, handleGetMes
 // ============================================================
 
 // Get Courses
-apiRouter.get('/courses', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.get('/courses', requireAuth, requireDirectionPersonnelPermission('academic.courses.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     if (!orgId || req.user!.scope !== 'SCHOOL') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
@@ -8615,17 +9817,37 @@ apiRouter.get('/courses', requireAuth, async (req: AuthenticatedRequest, res: Re
         .where(and(eq(teachers.userId, req.user!.id), eq(teachers.organizationId, orgId))).limit(1);
       const assignedClassIds = await getTeacherAssignedClassIds(req.user!.id, orgId);
       if (!teacher || !assignedClassIds.length) return res.json([]);
-      conditions.push(eq(courses.teacherId, teacher.id), inArray(courses.classId, assignedClassIds), sql`EXISTS (SELECT 1 FROM teacher_assignments ta WHERE ta.organization_id = ${orgId} AND ta.teacher_id = ${courses.teacherId} AND ta.class_id = ${courses.classId} AND ta.subject_id = ${courses.subjectId})`);
+      conditions.push(eq(courses.teacherId, teacher.id), inArray(courses.classId, assignedClassIds), sql`EXISTS (
+          SELECT 1 FROM teacher_assignments ta
+          WHERE ta.organization_id = ${orgId}
+            AND ta.teacher_id = ${courses.teacherId}
+            AND ta.class_id = ${courses.classId}
+            AND ta.subject_id = ${courses.subjectId}
+            AND ta.id = (
+              SELECT ta_latest.id FROM teacher_assignments ta_latest
+              WHERE ta_latest.organization_id = ta.organization_id
+                AND ta_latest.class_id = ta.class_id
+                AND ta_latest.subject_id = ta.subject_id
+              ORDER BY ta_latest.created_at DESC, ta_latest.id DESC
+              LIMIT 1
+            )
+            AND EXISTS (
+              SELECT 1 FROM class_subjects cs
+              WHERE cs.organization_id = ta.organization_id
+                AND cs.class_id = ta.class_id
+                AND cs.subject_id = ta.subject_id
+            )
+        )`);
     } else if (req.user!.role === 'ELEVE') {
       const [student] = await db.select({ classId: students.classId }).from(students)
-        .where(and(eq(students.userId, req.user!.id), eq(students.organizationId, orgId))).limit(1);
+        .where(and(eq(students.userId, req.user!.id), eq(students.organizationId, orgId), eq(students.status, 'ENROLLED'))).limit(1);
       if (!student?.classId) return res.json([]);
       conditions.push(eq(courses.classId, student.classId), eq(courses.status, 'PUBLISHED'));
     } else if (req.user!.role === 'PARENT') {
       const childIds = await getGuardianChildrenIds(req.user!.id, orgId);
       if (!childIds.length) return res.json([]);
       const children = await db.select({ classId: students.classId }).from(students)
-        .where(and(inArray(students.id, childIds), eq(students.organizationId, orgId)));
+        .where(and(inArray(students.id, childIds), eq(students.organizationId, orgId), eq(students.status, 'ENROLLED')));
       const classIds: string[] = Array.from(new Set(children.flatMap((child) => child.classId ? [child.classId] : [])));
       if (!classIds.length) return res.json([]);
       conditions.push(inArray(courses.classId, classIds), eq(courses.status, 'PUBLISHED'));
@@ -8662,7 +9884,58 @@ apiRouter.get('/courses', requireAuth, async (req: AuthenticatedRequest, res: Re
 });
 
 // Create Course — tenant-checked class, subject and teacher relations.
-apiRouter.post('/courses', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.get('/courses/eligible-options', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), requireDirectionOrTeacherPermission('academic.courses.manage'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const classId = typeof req.query.classId === 'string' ? req.query.classId.trim() : '';
+    if (!classId) return res.status(400).json({ error: 'Classe requise.' });
+    const [classRow] = await db.select({ id: classes.id }).from(classes)
+      .where(and(eq(classes.id, classId), eq(classes.organizationId, orgId))).limit(1);
+    if (!classRow) return res.status(404).json({ error: 'Classe introuvable.' });
+
+    const conditions = [
+      eq(teacherAssignments.organizationId, orgId),
+      eq(teacherAssignments.classId, classId),
+      eq(classSubjects.organizationId, orgId),
+      eq(classSubjects.classId, classId),
+    ];
+    let currentTeacherId: string | null = null;
+    if (req.user!.role === 'PROFESSEUR') {
+      const teacher = await getTeacherForUser(req.user!.id, orgId);
+      if (!teacher) return res.json([]);
+      currentTeacherId = teacher.id;
+    }
+
+    const rows = await db.select({
+      subjectId: subjects.id,
+      subjectName: subjects.name,
+      subjectCode: subjects.code,
+      teacherId: teachers.id,
+      teacherName: sql<string>`COALESCE(NULLIF(${users.fullName}, ''), ${teachers.matricule})`,
+      createdAt: teacherAssignments.createdAt,
+    }).from(teacherAssignments)
+      .innerJoin(classSubjects, and(
+        eq(classSubjects.organizationId, teacherAssignments.organizationId),
+        eq(classSubjects.classId, teacherAssignments.classId),
+        eq(classSubjects.subjectId, teacherAssignments.subjectId),
+      ))
+      .innerJoin(subjects, and(eq(subjects.id, teacherAssignments.subjectId), eq(subjects.organizationId, orgId)))
+      .innerJoin(teachers, and(eq(teachers.id, teacherAssignments.teacherId), eq(teachers.organizationId, orgId)))
+      .leftJoin(users, and(eq(users.id, teachers.userId), eq(users.organizationId, orgId)))
+      .where(and(...conditions))
+      .orderBy(subjects.name, desc(teacherAssignments.createdAt), desc(teacherAssignments.id));
+
+    const latestBySubject = new Map<string, typeof rows[number]>();
+    for (const row of rows) if (!latestBySubject.has(row.subjectId)) latestBySubject.set(row.subjectId, row);
+    return res.json([...latestBySubject.values()]
+      .filter(row => !currentTeacherId || row.teacherId === currentTeacherId)
+      .map(({ createdAt, ...row }) => row));
+  } catch (err: any) {
+    return sendError(res, err, req, 'GET_COURSE_ELIGIBLE_OPTIONS');
+  }
+});
+
+apiRouter.post('/courses', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), requireDirectionOrTeacherPermission('academic.courses.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
     if (!orgId || req.user!.scope !== 'SCHOOL') return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
@@ -8679,21 +9952,41 @@ apiRouter.post('/courses', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR'])
     const [schoolSubject] = await db.select({ id: subjects.id }).from(subjects)
       .where(and(eq(subjects.id, subjectId), eq(subjects.organizationId, orgId))).limit(1);
     if (!schoolClass || !schoolSubject) return res.status(400).json({ error: 'La classe ou la matière ne correspond pas à cet établissement.' });
+    const [configuredSubject] = await db.select({ id: classSubjects.id }).from(classSubjects)
+      .where(and(
+        eq(classSubjects.organizationId, orgId),
+        eq(classSubjects.classId, classId),
+        eq(classSubjects.subjectId, subjectId),
+      )).limit(1);
+    if (!configuredSubject) return res.status(400).json({ error: 'Cette matière n’est pas configurée pour la classe sélectionnée.' });
 
     let teacherId: string | null = null;
+    const [responsibleAssignment] = await db.select({ teacherId: teacherAssignments.teacherId })
+      .from(teacherAssignments)
+      .where(and(
+        eq(teacherAssignments.organizationId, orgId),
+        eq(teacherAssignments.classId, classId),
+        eq(teacherAssignments.subjectId, subjectId),
+      ))
+      .orderBy(desc(teacherAssignments.createdAt), desc(teacherAssignments.id))
+      .limit(1);
+    if (!responsibleAssignment) {
+      return res.status(400).json({ error: 'Aucun professeur responsable n’est affecté à cette matière pour cette classe.' });
+    }
+
     if (req.user!.role === 'PROFESSEUR') {
-      const [teacher] = await db.select({ id: teachers.id }).from(teachers)
-        .where(and(eq(teachers.userId, req.user!.id), eq(teachers.organizationId, orgId))).limit(1);
-      if (teacher && await requireTeacherClassAccess(req.user!, classId) && await requireTeacherSubjectAccess(req.user!, classId, subjectId)) teacherId = teacher.id;
-      if (!teacherId) return res.status(403).json({ error: 'Vous devez être affecté à cette classe et à cette matière pour publier le cours.' });
-    } else {
-      if (typeof requestedTeacherId !== 'string' || !requestedTeacherId) {
-        return res.status(400).json({ error: 'Sélectionnez l’enseignant responsable du cours.' });
+      const teacher = await getTeacherForUser(req.user!.id, orgId);
+      if (!teacher || teacher.id !== responsibleAssignment.teacherId ||
+          !(await requireTeacherClassAccess(req.user!, classId)) ||
+          !(await requireTeacherSubjectAccess(req.user!, classId, subjectId))) {
+        return res.status(403).json({ error: 'Vous devez être le professeur responsable de cette matière dans cette classe pour publier le cours.' });
       }
-      const [teacher] = await db.select({ id: teachers.id }).from(teachers)
-        .where(and(eq(teachers.id, requestedTeacherId), eq(teachers.organizationId, orgId))).limit(1);
-      if (!teacher) return res.status(400).json({ error: 'L’enseignant sélectionné ne fait pas partie de cet établissement.' });
       teacherId = teacher.id;
+    } else {
+      if (typeof requestedTeacherId !== 'string' || requestedTeacherId !== responsibleAssignment.teacherId) {
+        return res.status(400).json({ error: 'Le professeur sélectionné ne correspond pas au responsable affecté à cette matière.' });
+      }
+      teacherId = responsibleAssignment.teacherId;
     }
 
     const rawResourceUrl = typeof resourceUrl === 'string' ? resourceUrl.trim() : '';
@@ -8743,20 +10036,19 @@ async function getAuthorizedCourse(req: AuthenticatedRequest, res: Response) {
   }
   if (req.user!.role === 'DIRECTION') return course;
   if (req.user!.role === 'PROFESSEUR') {
-    const [teacher] = await db.select({ id: teachers.id }).from(teachers).where(and(
-      eq(teachers.userId, req.user!.id), eq(teachers.organizationId, orgId),
-    )).limit(1);
-    if (teacher && teacher.id === course.teacherId) return course;
+    const teacher = await getTeacherForUser(req.user!.id, orgId);
+    if (teacher && teacher.id === course.teacherId &&
+        await requireTeacherSubjectAccess(req.user!, course.classId, course.subjectId)) return course;
   } else if (req.user!.role === 'ELEVE') {
-    const [student] = await db.select({ classId: students.classId }).from(students).where(and(
+    const [student] = await db.select({ classId: students.classId, status: students.status }).from(students).where(and(
       eq(students.userId, req.user!.id), eq(students.organizationId, orgId),
     )).limit(1);
-    if (student?.classId && student.classId === course.classId) return course;
+    if (student?.status === 'ENROLLED' && student.classId === course.classId) return course;
   } else if (req.user!.role === 'PARENT') {
     const childIds = await getGuardianChildrenIds(req.user!.id, orgId);
     if (childIds.length) {
       const [child] = await db.select({ id: students.id }).from(students).where(and(
-        inArray(students.id, childIds), eq(students.classId, course.classId), eq(students.organizationId, orgId),
+        inArray(students.id, childIds), eq(students.classId, course.classId), eq(students.organizationId, orgId), eq(students.status, 'ENROLLED'),
       )).limit(1);
       if (child) return course;
     }
@@ -8766,7 +10058,7 @@ async function getAuthorizedCourse(req: AuthenticatedRequest, res: Response) {
 }
 
 // Virtual classroom scheduling, attendance and course-scoped access.
-apiRouter.get('/courses/:id/virtual-sessions', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.get('/courses/:id/virtual-sessions', requireAuth, requireDirectionPersonnelPermission('academic.courses.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const course = await getAuthorizedCourse(req, res);
     if (!course) return;
@@ -8783,7 +10075,7 @@ apiRouter.get('/courses/:id/virtual-sessions', requireAuth, async (req: Authenti
   }
 });
 
-apiRouter.post('/courses/:id/virtual-sessions', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/courses/:id/virtual-sessions', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), requireDirectionOrTeacherPermission('academic.courses.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const course = await getAuthorizedCourse(req, res);
     if (!course) return;
@@ -8818,7 +10110,7 @@ apiRouter.post('/courses/:id/virtual-sessions', requireAuth, requireRole(['DIREC
   }
 });
 
-apiRouter.get('/courses/:id/virtual-sessions/:sessionId/attendance', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.get('/courses/:id/virtual-sessions/:sessionId/attendance', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), requireDirectionPersonnelPermission('academic.attendance.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const course = await getAuthorizedCourse(req, res);
     if (!course) return;
@@ -8861,7 +10153,7 @@ apiRouter.get('/courses/:id/virtual-sessions/:sessionId/attendance', requireAuth
   }
 });
 
-apiRouter.post('/courses/:id/virtual-sessions/:sessionId/join', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR', 'ELEVE']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/courses/:id/virtual-sessions/:sessionId/join', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR', 'ELEVE']), (req: AuthenticatedRequest, res: Response, next: NextFunction) => req.user?.role === 'DIRECTION' ? requireOperationalPermission('academic.courses.manage')(req, res, next) : next(), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const course = await getAuthorizedCourse(req, res);
     if (!course) return;
@@ -8870,7 +10162,8 @@ apiRouter.post('/courses/:id/virtual-sessions/:sessionId/join', requireAuth, req
       eq(virtualClassSessions.courseId, course.id),
       eq(virtualClassSessions.organizationId, req.user!.organizationId!),
     )).limit(1);
-    if (!session || ['COMPLETED', 'CANCELLED'].includes(session.status)) return res.status(404).json({ error: 'Séance indisponible.' });
+    if (!session) return res.status(404).json({ error: 'Séance indisponible.' });
+    if (session.status !== 'IN_PROGRESS') return res.status(409).json({ error: 'La séance virtuelle n’a pas encore commencé ou est déjà terminée.' });
     const now = new Date();
     const [attendance] = await db.insert(virtualClassAttendance).values({
       id: 'vatt_' + crypto.randomUUID(), sessionId: session.id, userId: req.user!.id,
@@ -8886,7 +10179,7 @@ apiRouter.post('/courses/:id/virtual-sessions/:sessionId/join', requireAuth, req
   }
 });
 
-apiRouter.patch('/courses/:id/virtual-sessions/:sessionId/attendance/:userId', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.patch('/courses/:id/virtual-sessions/:sessionId/attendance/:userId', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), requireDirectionOrTeacherPermission('academic.attendance.take'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const course = await getAuthorizedCourse(req, res);
     if (!course) return;
@@ -8924,7 +10217,7 @@ apiRouter.patch('/courses/:id/virtual-sessions/:sessionId/attendance/:userId', r
   }
 });
 
-apiRouter.post('/courses/:id/virtual-sessions/:sessionId/leave', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR', 'ELEVE']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/courses/:id/virtual-sessions/:sessionId/leave', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR', 'ELEVE']), (req: AuthenticatedRequest, res: Response, next: NextFunction) => req.user?.role === 'DIRECTION' ? requireOperationalPermission('academic.courses.manage')(req, res, next) : next(), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const course = await getAuthorizedCourse(req, res);
     if (!course) return;
@@ -8945,18 +10238,29 @@ apiRouter.post('/courses/:id/virtual-sessions/:sessionId/leave', requireAuth, re
   }
 });
 
-apiRouter.patch('/courses/:id/virtual-sessions/:sessionId/status', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.patch('/courses/:id/virtual-sessions/:sessionId/status', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), requireDirectionOrTeacherPermission('academic.courses.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const course = await getAuthorizedCourse(req, res);
     if (!course) return;
     const status = String(req.body?.status || '');
     if (!['IN_PROGRESS', 'COMPLETED', 'CANCELLED'].includes(status)) return res.status(400).json({ error: 'Statut de séance invalide.' });
-    const [row] = await db.update(virtualClassSessions).set({ status, updatedAt: new Date() }).where(and(
+    const [current] = await db.select({ id: virtualClassSessions.id, status: virtualClassSessions.status }).from(virtualClassSessions).where(and(
       eq(virtualClassSessions.id, req.params.sessionId),
       eq(virtualClassSessions.courseId, course.id),
       eq(virtualClassSessions.organizationId, req.user!.organizationId!),
+    )).limit(1);
+    if (!current) return res.status(404).json({ error: 'Séance introuvable.' });
+    if (current.status === status) return res.json({ success: true, status: current.status });
+    if (!canTransitionVirtualClassSession(current.status as any, status as any)) {
+      return res.status(409).json({ error: `Transition de séance refusée : ${current.status} → ${status}. Une séance terminée ou annulée ne peut pas être rouverte.` });
+    }
+    const [row] = await db.update(virtualClassSessions).set({ status, updatedAt: new Date() }).where(and(
+      eq(virtualClassSessions.id, current.id),
+      eq(virtualClassSessions.courseId, course.id),
+      eq(virtualClassSessions.organizationId, req.user!.organizationId!),
+      eq(virtualClassSessions.status, current.status),
     )).returning();
-    if (!row) return res.status(404).json({ error: 'Séance introuvable.' });
+    if (!row) return res.status(409).json({ error: 'La séance a été modifiée par une autre opération. Actualisez la liste avant de réessayer.' });
     await logAudit({ organizationId: req.user!.organizationId!, userId: req.user!.id, action: 'VIRTUAL_CLASS_STATUS_CHANGED', entity: 'VIRTUAL_CLASS_SESSION', entityId: row.id, details: status });
     return res.json(row);
   } catch (err: any) {
@@ -8965,7 +10269,7 @@ apiRouter.patch('/courses/:id/virtual-sessions/:sessionId/status', requireAuth, 
 });
 
 // Get Lessons for Course — course membership is verified before returning lesson content.
-apiRouter.get('/courses/:id/lessons', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.get('/courses/:id/lessons', requireAuth, requireDirectionPersonnelPermission('academic.courses.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const course = await getAuthorizedCourse(req, res);
     if (!course) return;
@@ -8978,7 +10282,7 @@ apiRouter.get('/courses/:id/lessons', requireAuth, async (req: AuthenticatedRequ
 });
 
 // Create Lesson — only the course owner or Direction can publish lessons.
-apiRouter.post('/courses/:id/lessons', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.post('/courses/:id/lessons', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), requireDirectionOrTeacherPermission('academic.courses.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const course = await getAuthorizedCourse(req, res);
     if (!course) return;
@@ -9016,14 +10320,34 @@ const handleGetAssignments = async (req: AuthenticatedRequest, res: Response) =>
       )).limit(1);
       const assignedClassIds = await getTeacherAssignedClassIds(req.user!.id, orgId);
       if (!teacher || !assignedClassIds.length) return res.json([]);
-      conditions.push(eq(assignments.teacherId, teacher.id), inArray(assignments.classId, assignedClassIds), sql`EXISTS (SELECT 1 FROM teacher_assignments ta WHERE ta.organization_id = ${orgId} AND ta.teacher_id = ${assignments.teacherId} AND ta.class_id = ${assignments.classId} AND ta.subject_id = ${assignments.subjectId})`);
+      conditions.push(eq(assignments.teacherId, teacher.id), inArray(assignments.classId, assignedClassIds), sql`EXISTS (
+          SELECT 1 FROM teacher_assignments ta
+          WHERE ta.organization_id = ${orgId}
+            AND ta.teacher_id = ${assignments.teacherId}
+            AND ta.class_id = ${assignments.classId}
+            AND ta.subject_id = ${assignments.subjectId}
+            AND ta.id = (
+              SELECT ta_latest.id FROM teacher_assignments ta_latest
+              WHERE ta_latest.organization_id = ta.organization_id
+                AND ta_latest.class_id = ta.class_id
+                AND ta_latest.subject_id = ta.subject_id
+              ORDER BY ta_latest.created_at DESC, ta_latest.id DESC
+              LIMIT 1
+            )
+            AND EXISTS (
+              SELECT 1 FROM class_subjects cs
+              WHERE cs.organization_id = ta.organization_id
+                AND cs.class_id = ta.class_id
+                AND cs.subject_id = ta.subject_id
+            )
+        )`);
       if (requestedClassId) {
         if (!assignedClassIds.includes(requestedClassId)) return res.status(403).json({ error: 'Cette classe ne vous est pas attribuée.' });
         conditions.push(eq(assignments.classId, requestedClassId));
       }
     } else if (req.user!.role === 'ELEVE') {
       const [student] = await db.select({ classId: students.classId }).from(students).where(and(
-        eq(students.userId, req.user!.id), eq(students.organizationId, orgId),
+        eq(students.userId, req.user!.id), eq(students.organizationId, orgId), eq(students.status, 'ENROLLED'),
       )).limit(1);
       if (!student?.classId) return res.json([]);
       if (requestedClassId && requestedClassId !== student.classId) return res.status(403).json({ error: 'Vous ne pouvez consulter que les devoirs de votre classe.' });
@@ -9032,7 +10356,7 @@ const handleGetAssignments = async (req: AuthenticatedRequest, res: Response) =>
       const childIds = await getGuardianChildrenIds(req.user!.id, orgId);
       if (!childIds.length) return res.json([]);
       const children = await db.select({ classId: students.classId }).from(students).where(and(
-        inArray(students.id, childIds), eq(students.organizationId, orgId),
+        inArray(students.id, childIds), eq(students.organizationId, orgId), eq(students.status, 'ENROLLED'),
       ));
       const classIds: string[] = Array.from(new Set(children.flatMap((child) => child.classId ? [child.classId] : [])));
       if (!classIds.length) return res.json([]);
@@ -9077,8 +10401,8 @@ const handleGetAssignments = async (req: AuthenticatedRequest, res: Response) =>
   }
 };
 
-apiRouter.get('/assignments', requireAuth, handleGetAssignments);
-apiRouter.get('/homework', requireAuth, handleGetAssignments);
+apiRouter.get('/assignments', requireAuth, requireDirectionPersonnelPermission('academic.assignments.read'), handleGetAssignments);
+apiRouter.get('/homework', requireAuth, requireDirectionPersonnelPermission('academic.assignments.read'), handleGetAssignments);
 
 // Create Assignment / Homework — validate all linked records before writing.
 const handleCreateAssignment = async (req: AuthenticatedRequest, res: Response) => {
@@ -9105,21 +10429,36 @@ const handleCreateAssignment = async (req: AuthenticatedRequest, res: Response) 
       eq(subjects.id, subjectId), eq(subjects.organizationId, orgId),
     )).limit(1);
     if (!schoolClass || !schoolSubject) return res.status(400).json({ error: 'La classe ou la matière ne correspond pas à cet établissement.' });
+    const [configuredSubject] = await db.select({ id: classSubjects.id }).from(classSubjects)
+      .where(and(
+        eq(classSubjects.organizationId, orgId),
+        eq(classSubjects.classId, classId),
+        eq(classSubjects.subjectId, subjectId),
+      )).limit(1);
+    if (!configuredSubject) return res.status(400).json({ error: 'Cette matière n’est pas configurée pour la classe sélectionnée.' });
+    const [responsibleAssignment] = await db.select({ teacherId: teacherAssignments.teacherId })
+      .from(teacherAssignments)
+      .where(and(
+        eq(teacherAssignments.organizationId, orgId),
+        eq(teacherAssignments.classId, classId),
+        eq(teacherAssignments.subjectId, subjectId),
+      ))
+      .orderBy(desc(teacherAssignments.createdAt), desc(teacherAssignments.id))
+      .limit(1);
+    if (!responsibleAssignment) return res.status(400).json({ error: 'Aucun professeur responsable n’est affecté à cette matière pour cette classe.' });
 
     let teacherId: string | null = null;
     if (req.user!.role === 'PROFESSEUR') {
-      const [teacher] = await db.select({ id: teachers.id }).from(teachers).where(and(
-        eq(teachers.userId, req.user!.id), eq(teachers.organizationId, orgId),
-      )).limit(1);
-      if (teacher && await requireTeacherClassAccess(req.user!, classId) && await requireTeacherSubjectAccess(req.user!, classId, subjectId)) teacherId = teacher.id;
-      if (!teacherId) return res.status(403).json({ error: 'Vous devez être affecté à cette classe et à cette matière pour créer le devoir.' });
+      const teacher = await getTeacherForUser(req.user!.id, orgId);
+      if (teacher && teacher.id === responsibleAssignment.teacherId &&
+          await requireTeacherClassAccess(req.user!, classId) &&
+          await requireTeacherSubjectAccess(req.user!, classId, subjectId)) teacherId = teacher.id;
+      if (!teacherId) return res.status(403).json({ error: 'Vous devez être le professeur responsable de cette matière dans cette classe pour créer le devoir.' });
     } else {
-      if (typeof requestedTeacherId !== 'string' || !requestedTeacherId) return res.status(400).json({ error: 'Sélectionnez l’enseignant responsable du devoir.' });
-      const [teacher] = await db.select({ id: teachers.id }).from(teachers).where(and(
-        eq(teachers.id, requestedTeacherId), eq(teachers.organizationId, orgId),
-      )).limit(1);
-      if (!teacher) return res.status(400).json({ error: 'L’enseignant sélectionné ne fait pas partie de cet établissement.' });
-      teacherId = teacher.id;
+      if (typeof requestedTeacherId !== 'string' || requestedTeacherId !== responsibleAssignment.teacherId) {
+        return res.status(400).json({ error: 'Le professeur sélectionné ne correspond pas au responsable affecté à cette matière.' });
+      }
+      teacherId = responsibleAssignment.teacherId;
     }
 
     const id = 'asg_' + crypto.randomUUID();
@@ -9135,8 +10474,8 @@ const handleCreateAssignment = async (req: AuthenticatedRequest, res: Response) 
   }
 };
 
-apiRouter.post('/assignments', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), handleCreateAssignment);
-apiRouter.post('/homework', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), handleCreateAssignment);
+apiRouter.post('/assignments', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), requireDirectionOrTeacherPermission('academic.assignments.manage'), handleCreateAssignment);
+apiRouter.post('/homework', requireAuth, requireRole(['DIRECTION', 'PROFESSEUR']), requireDirectionOrTeacherPermission('academic.assignments.manage'), handleCreateAssignment);
 
 // ============================================================
 // 7. REAL DASHBOARD STATS (Strictly zero mock data)
@@ -9214,14 +10553,83 @@ apiRouter.get('/dashboard/stats', requireAuth, async (req: AuthenticatedRequest,
         .where(and(eq(teachers.organizationId, orgId), eq(teachers.userId, actor.id))).limit(1);
       const teacherId = teacherRows[0]?.id;
       if (teacherId) {
-        const [classesRows, coursesRows, assignmentsRows, sessionsRows] = await Promise.all([
-          db.select({ count: count() }).from(teacherAssignments).where(and(eq(teacherAssignments.organizationId, orgId), eq(teacherAssignments.teacherId, teacherId))),
-          db.select({ count: count() }).from(courses).where(and(eq(courses.organizationId, orgId), eq(courses.teacherId, teacherId))),
-          db.select({ count: count() }).from(assignments).where(and(eq(assignments.organizationId, orgId), eq(assignments.teacherId, teacherId))),
-          db.select({ count: count() }).from(attendanceSessions).where(and(eq(attendanceSessions.organizationId, orgId), eq(attendanceSessions.teacherId, teacherId))),
+        const assignedClassIds = await getTeacherAssignedClassIds(actor.id, orgId);
+        const [coursesRows, assignmentsRows, sessionsRows] = await Promise.all([
+          db.select({ count: count() }).from(courses).where(and(
+            eq(courses.organizationId, orgId), eq(courses.teacherId, teacherId),
+            sql`EXISTS (
+          SELECT 1 FROM teacher_assignments ta
+          WHERE ta.organization_id = ${orgId}
+            AND ta.teacher_id = ${teacherId}
+            AND ta.class_id = ${courses.classId}
+            AND ta.subject_id = ${courses.subjectId}
+            AND ta.id = (
+              SELECT ta_latest.id FROM teacher_assignments ta_latest
+              WHERE ta_latest.organization_id = ta.organization_id
+                AND ta_latest.class_id = ta.class_id
+                AND ta_latest.subject_id = ta.subject_id
+              ORDER BY ta_latest.created_at DESC, ta_latest.id DESC
+              LIMIT 1
+            )
+            AND EXISTS (
+              SELECT 1 FROM class_subjects cs
+              WHERE cs.organization_id = ta.organization_id
+                AND cs.class_id = ta.class_id
+                AND cs.subject_id = ta.subject_id
+            )
+        )`
+          )),
+          db.select({ count: count() }).from(assignments).where(and(
+            eq(assignments.organizationId, orgId), eq(assignments.teacherId, teacherId),
+            sql`EXISTS (
+          SELECT 1 FROM teacher_assignments ta
+          WHERE ta.organization_id = ${orgId}
+            AND ta.teacher_id = ${teacherId}
+            AND ta.class_id = ${assignments.classId}
+            AND ta.subject_id = ${assignments.subjectId}
+            AND ta.id = (
+              SELECT ta_latest.id FROM teacher_assignments ta_latest
+              WHERE ta_latest.organization_id = ta.organization_id
+                AND ta_latest.class_id = ta.class_id
+                AND ta_latest.subject_id = ta.subject_id
+              ORDER BY ta_latest.created_at DESC, ta_latest.id DESC
+              LIMIT 1
+            )
+            AND EXISTS (
+              SELECT 1 FROM class_subjects cs
+              WHERE cs.organization_id = ta.organization_id
+                AND cs.class_id = ta.class_id
+                AND cs.subject_id = ta.subject_id
+            )
+        )`
+          )),
+          db.select({ count: count() }).from(attendanceSessions).where(and(
+            eq(attendanceSessions.organizationId, orgId), eq(attendanceSessions.teacherId, teacherId),
+            sql`(
+              ${attendanceSessions.subjectId} IS NULL OR EXISTS (
+                SELECT 1 FROM teacher_assignments ta
+                INNER JOIN class_subjects cs
+                  ON cs.organization_id = ta.organization_id
+                 AND cs.class_id = ta.class_id
+                 AND cs.subject_id = ta.subject_id
+                WHERE ta.organization_id = ${orgId}
+                  AND ta.teacher_id = ${teacherId}
+                  AND ta.class_id = ${attendanceSessions.classId}
+                  AND ta.subject_id = ${attendanceSessions.subjectId}
+                  AND ta.id = (
+                    SELECT ta_latest.id FROM teacher_assignments ta_latest
+                    WHERE ta_latest.organization_id = ta.organization_id
+                      AND ta_latest.class_id = ta.class_id
+                      AND ta_latest.subject_id = ta.subject_id
+                    ORDER BY ta_latest.created_at DESC, ta_latest.id DESC
+                    LIMIT 1
+                  )
+              )
+            )`
+          )),
         ]);
         Object.assign(result, {
-          teacherClassesCount: Number(classesRows[0]?.count || 0),
+          teacherClassesCount: assignedClassIds.length,
           teacherCoursesCount: Number(coursesRows[0]?.count || 0),
           teacherAssignmentsCount: Number(assignmentsRows[0]?.count || 0),
           teacherAttendanceSessionsCount: Number(sessionsRows[0]?.count || 0),
@@ -9398,6 +10806,20 @@ apiRouter.get('/documents', requireAuth, requireDocumentDirectoryPermission('doc
 
     let baseDocConditions: any[] = [eq(documents.organizationId, orgId)];
 
+    // Sensitive document metadata is hidden from the general directory too.
+    // Direction can see each sensitive category only with its matching active grant.
+    if (user.role === 'ADMINISTRATION') {
+      baseDocConditions.push(sql`${normalizedDocumentCategorySql()} !~ '(MEDICAL|HEALTH|SANTE|DISCIPLIN)'`);
+    } else if (user.role === 'DIRECTION') {
+      const grants = await getActiveDirectionDocumentGrants(user.id, orgId);
+      if (!grants.has('student.health.read') && !grants.has('student.health.manage')) {
+        baseDocConditions.push(sql`${normalizedDocumentCategorySql()} !~ '(MEDICAL|HEALTH|SANTE)'`);
+      }
+      if (!grants.has('student.discipline.read') && !grants.has('student.discipline.manage')) {
+        baseDocConditions.push(sql`${normalizedDocumentCategorySql()} !~ 'DISCIPLIN'`);
+      }
+    }
+
     // If ?studentId is supplied, verify access before returning any data
     if (requestedStudentId) {
       if (user.role === 'ADMINISTRATION') {
@@ -9418,7 +10840,7 @@ apiRouter.get('/documents', requireAuth, requireDocumentDirectoryPermission('doc
         const classStudents = await db
           .select({ id: students.id })
           .from(students)
-          .where(and(inArray(students.classId, assignedClassIds), eq(students.organizationId, orgId)));
+          .where(and(inArray(students.classId, assignedClassIds), eq(students.organizationId, orgId), eq(students.status, 'ENROLLED')));
         allowedStudentIds = classStudents.map((s: { id: string }) => s.id);
       }
 
@@ -9432,13 +10854,21 @@ apiRouter.get('/documents', requireAuth, requireDocumentDirectoryPermission('doc
       baseDocConditions.push(or(...profConditions));
     } else if (user.role === 'ELEVE') {
       const student = await getStudentForUser(user.id, orgId);
-      if (!student) {
+      if (!student || student.status !== 'ENROLLED') {
         res.setHeader('X-Total-Count', 0);
         return res.json(req.query.paginated === 'true' ? { data: [], pagination: { total: 0, page, limit, totalPages: 0, hasMore: false } } : []);
       }
       baseDocConditions.push(eq(documents.studentId, student.id));
     } else if (user.role === 'PARENT') {
-      const childrenIds = await getGuardianChildrenIds(user.id, orgId);
+      const guardianChildIds = await getGuardianChildrenIds(user.id, orgId);
+      const enrolledChildren = guardianChildIds.length > 0
+        ? await db.select({ id: students.id }).from(students).where(and(
+            inArray(students.id, guardianChildIds),
+            eq(students.organizationId, orgId),
+            eq(students.status, 'ENROLLED'),
+          ))
+        : [];
+      const childrenIds = enrolledChildren.map((student) => student.id);
       if (childrenIds.length === 0) {
         res.setHeader('X-Total-Count', 0);
         return res.json(req.query.paginated === 'true' ? { data: [], pagination: { total: 0, page, limit, totalPages: 0, hasMore: false } } : []);
@@ -9518,6 +10948,20 @@ apiRouter.post('/documents', requireAuth, requireRole(['DIRECTION', 'ADMINISTRAT
       return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
     }
     const orgId = user.organizationId;
+
+    const normalizedUploadCategory = String(category ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+    const needsHealthUploadGrant = normalizedUploadCategory.includes('MEDICAL') || normalizedUploadCategory.includes('HEALTH') || normalizedUploadCategory.includes('SANTE');
+    const needsDisciplineUploadGrant = normalizedUploadCategory.includes('DISCIPLIN');
+    if ((needsHealthUploadGrant || needsDisciplineUploadGrant) && user.role === 'ADMINISTRATION') {
+      return res.status(403).json({ error: 'L’Administration ne peut pas téléverser des documents médicaux ou disciplinaires.' });
+    }
+    if (user.role === 'DIRECTION' && (needsHealthUploadGrant || needsDisciplineUploadGrant)) {
+      const grants = await getActiveDirectionDocumentGrants(user.id, orgId);
+      if ((needsHealthUploadGrant && !grants.has('student.health.manage')) ||
+          (needsDisciplineUploadGrant && !grants.has('student.discipline.manage'))) {
+        return res.status(403).json({ error: 'Une habilitation de gestion explicite est requise pour téléverser cette catégorie de document.' });
+      }
+    }
 
     // Student authorization check
     if (studentId) {
@@ -9617,7 +11061,26 @@ apiRouter.get('/documents/local/:filename', requireAuth, async (req: Authenticat
     const fileUrl = '/api/documents/local/' + encodeURIComponent(filename);
     const [schoolDoc] = await db.select().from(documents).where(and(eq(documents.organizationId, orgId), eq(documents.fileUrl, fileUrl))).limit(1);
     if (schoolDoc) {
-      const allowed = schoolDoc.studentId ? await requireStudentAccess(user, schoolDoc.studentId) : await requireDocumentAccess(user, schoolDoc.id);
+      const normalizedStoredCategory = String(schoolDoc.category ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+      const needsHealthReadGrant = normalizedStoredCategory.includes('MEDICAL') || normalizedStoredCategory.includes('HEALTH') || normalizedStoredCategory.includes('SANTE');
+      const needsDisciplineReadGrant = normalizedStoredCategory.includes('DISCIPLIN');
+      if ((needsHealthReadGrant || needsDisciplineReadGrant) && user.role === 'ADMINISTRATION') {
+        return res.status(403).json({ error: 'Accès réservé aux personnes explicitement habilitées pour cette catégorie de document.' });
+      }
+      if (user.role === 'DIRECTION' && (needsHealthReadGrant || needsDisciplineReadGrant)) {
+        const grants = await getActiveDirectionDocumentGrants(user.id, orgId);
+        const hasHealthGrant = grants.has('student.health.read') || grants.has('student.health.manage');
+        const hasDisciplineGrant = grants.has('student.discipline.read') || grants.has('student.discipline.manage');
+        if ((needsHealthReadGrant && !hasHealthGrant) || (needsDisciplineReadGrant && !hasDisciplineGrant)) {
+          await logAudit({ organizationId: orgId, userId: user.id, action: 'DENY_SENSITIVE_DOCUMENT_DOWNLOAD', entity: 'DOCUMENT', entityId: schoolDoc.id, details: 'Accès Direction refusé à un document médical ou disciplinaire sans habilitation correspondante.' });
+          return res.status(403).json({ error: 'Une habilitation explicite est requise pour cette catégorie de document.' });
+        }
+      }
+      const allowed = user.role === 'ADMINISTRATION'
+        ? true
+        : schoolDoc.studentId
+          ? await requireStudentAccess(user, schoolDoc.studentId)
+          : await requireDocumentAccess(user, schoolDoc.id);
       if (!allowed) return res.status(403).json({ error: 'Accès refusé à ce document.' });
       await logAudit({ organizationId: orgId, userId: user.id, action: 'DOWNLOAD_DOCUMENT', entity: 'DOCUMENT', entityId: schoolDoc.id, details: 'Téléchargement d’un document scolaire.' });
     } else {
@@ -9626,6 +11089,20 @@ apiRouter.get('/documents/local/:filename', requireAuth, async (req: Authenticat
           .innerJoin(personnel, eq(personnel.id, personnelDocuments.personnelId))
           .where(and(eq(personnelDocuments.organizationId, orgId), eq(personnel.organizationId, orgId), eq(personnelDocuments.fileUrl, fileUrl))).limit(1);
         if (!staffDoc) return res.status(404).json({ error: 'Fichier introuvable.' });
+        const [requesterProfile] = await db.select({ id: personnel.id }).from(personnel).where(and(
+          eq(personnel.organizationId, orgId),
+          eq(personnel.userId, user.id),
+          eq(personnel.status, 'ACTIVE'),
+        )).limit(1);
+        if (!requesterProfile) return res.status(403).json({ error: 'Accès refusé aux documents RH.' });
+        const [documentGrant] = await db.select({ id: personnelPermissions.id }).from(personnelPermissions).where(and(
+          eq(personnelPermissions.organizationId, orgId),
+          eq(personnelPermissions.personnelId, requesterProfile.id),
+          eq(personnelPermissions.permission, 'personnel.documents.read'),
+          isNull(personnelPermissions.revokedAt),
+          or(isNull(personnelPermissions.expiresAt), gt(personnelPermissions.expiresAt, new Date())),
+        )).limit(1);
+        if (!documentGrant) return res.status(403).json({ error: 'Une habilitation RH explicite est requise.' });
         await logAudit({ organizationId: orgId, userId: user.id, action: 'PERSONNEL_DOCUMENT_DOWNLOADED', entity: 'PERSONNEL_DOCUMENT', entityId: staffDoc.id, details: 'Téléchargement d’un document du personnel.' });
     }
     res.setHeader('Cache-Control', 'private, no-store');
@@ -9661,6 +11138,25 @@ apiRouter.get('/documents/:id/download', requireAuth, requireDocumentDirectoryPe
     // 3. Administration has school-document access, never blanket access to sensitive records.
     // Medical and disciplinary records require a separate, explicitly authorized workflow.
     const restrictedCategory = isSensitiveDocumentCategory(doc.category);
+    if (user.role === 'DIRECTION' && restrictedCategory) {
+      const grants = await getActiveDirectionDocumentGrants(user.id, orgId);
+      const normalizedCategory = String(doc.category ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+      const needsHealthGrant = /(MEDICAL|HEALTH|SANTE)/.test(normalizedCategory);
+      const needsDisciplineGrant = /DISCIPLIN/.test(normalizedCategory);
+      const hasHealthGrant = grants.has('student.health.read') || grants.has('student.health.manage');
+      const hasDisciplineGrant = grants.has('student.discipline.read') || grants.has('student.discipline.manage');
+      if ((needsHealthGrant && !hasHealthGrant) || (needsDisciplineGrant && !hasDisciplineGrant)) {
+        await logAudit({
+          organizationId: orgId,
+          userId: user.id,
+          action: 'DENY_SENSITIVE_DOCUMENT_DOWNLOAD',
+          entity: 'DOCUMENT',
+          entityId: doc.id,
+          details: 'Accès Direction refusé à un document médical ou disciplinaire sans habilitation correspondante.',
+        });
+        return res.status(403).json({ error: 'Une habilitation explicite est requise pour cette catégorie de document.' });
+      }
+    }
     if (user.role === 'ADMINISTRATION' && restrictedCategory) {
       await logAudit({
         organizationId: orgId,

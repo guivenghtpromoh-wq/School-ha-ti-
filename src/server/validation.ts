@@ -87,6 +87,7 @@ export const attendanceSessionSchema = z.object({
   classId: z.string().min(1, 'Classe requise.'),
   teacherId: z.string().optional(),
   subjectId: z.string().optional().nullable(),
+  timetableId: z.string().optional().nullable(),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date requise au format AAAA-MM-JJ.').refine((value) => { const parsed = new Date(value + 'T00:00:00.000Z'); return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value; }, 'Date de calendrier invalide.'),
   records: z.array(
     z.object({
@@ -108,7 +109,7 @@ export const attendanceSessionSchema = z.object({
 export const timetableCreateSchema = z.object({
   classId: z.string().min(1, 'Classe requise.'),
   subjectId: z.string().min(1, 'Matière requise.'),
-  teacherId: z.string().min(1, 'Enseignant requis.'),
+  teacherId: z.string().min(1, 'Enseignant requis.').optional(),
   dayOfWeek: z.union([z.number().int().min(1).max(7), z.string()]),
   startTime: z.string().regex(/^\d{2}:\d{2}$/, 'Format heure de début: HH:mm'),
   endTime: z.string().regex(/^\d{2}:\d{2}$/, 'Format heure de fin: HH:mm'),
@@ -121,7 +122,7 @@ export const assessmentCreateSchema = z.object({
   teacherId: z.string().optional(),
   termId: z.string().optional(),
   title: z.string().min(1, 'Titre de l’évaluation requis.'),
-  maxScore: z.coerce.number().finite().positive('La note maximale doit être positive.').default(100),
+  maxScore: z.coerce.number().finite().positive('La note maximale doit être positive.').optional(),
   weight: z.coerce.number().finite().positive('Le coefficient doit être positif.').default(1),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date requise au format AAAA-MM-JJ.').refine((value) => { const parsed = new Date(value + 'T00:00:00.000Z'); return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value; }, 'Date de calendrier invalide.'),
 });
@@ -184,6 +185,7 @@ export const invoiceCreateSchema = z.object({
 
 export const paymentCreateSchema = z.object({
   invoiceId: z.string().min(1, 'Facture requise.'),
+  payerName: z.string().trim().min(2, 'Le nom du payeur est requis.').max(160, 'Le nom du payeur est trop long.'),
   amountReceived: z.coerce.number().positive('Le montant reçu doit être supérieur à zéro.'),
   cashSessionId: z.string().optional().nullable(),
   idempotencyKey: z.string().optional(),

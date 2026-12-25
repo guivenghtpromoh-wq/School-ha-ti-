@@ -2,8 +2,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { createExpressApp } from '../../server.ts';
 import { initDatabase, db } from '../../src/db/index.ts';
-import { organizations, users, students, sessions, auditLogs, studentSupportPlans, studentSupportGoals, studentSupportActions, studentSupportReviews } from '../../src/db/schema.ts';
+import { organizations, users, personnel, personnelPermissions, students, sessions, auditLogs, studentSupportPlans, studentSupportGoals, studentSupportActions, studentSupportReviews } from '../../src/db/schema.ts';
 import { createSession } from '../../src/server/auth.ts';
+import { seedDirectionPersonnelPermissions } from '../helpers/seedDirectionPersonnelPermissions.ts';
 import { eq } from 'drizzle-orm';
 
 describe('Individual student support plans (N02)', () => {
@@ -33,6 +34,7 @@ describe('Individual student support plans (N02)', () => {
       { id: studentId, organizationId: orgA, matricule: 'SUP-A-001', firstName: 'Élève', lastName: 'A', gender: 'F', birthDate: '2012-01-01', status: 'ENROLLED' },
       { id: crossStudentId, organizationId: orgB, matricule: 'SUP-B-001', firstName: 'Élève', lastName: 'B', gender: 'M', birthDate: '2012-01-01', status: 'ENROLLED' },
     ]).onConflictDoNothing();
+    await seedDirectionPersonnelPermissions(orgA, dirId, ['student.support.read', 'student.support.manage']);
     sessionToken = await createSession({ id: dirId, organizationId: orgA, institutionalId: 'DIR-SUP-A', email: 'direction.support.a@test.ht', role: 'DIRECTION', fullName: 'Direction A', phone: '', avatarUrl: '', isActive: true, createdAt: new Date().toISOString() } as any);
     teacherSessionToken = await createSession({ id: 'usr_support_plan_assignee', organizationId: orgA, institutionalId: 'STAFF-SUP-A', email: 'staff.support.a@test.ht', role: 'PROFESSEUR', fullName: 'Responsable A', phone: '', avatarUrl: '', isActive: true, createdAt: new Date().toISOString() } as any);
   });
@@ -46,6 +48,8 @@ describe('Individual student support plans (N02)', () => {
     await db.delete(studentSupportGoals).where(eq(studentSupportGoals.organizationId, orgA));
     await db.delete(studentSupportPlans).where(eq(studentSupportPlans.organizationId, orgA));
     await db.delete(students).where(eq(students.organizationId, orgA));
+    await db.delete(personnelPermissions).where(eq(personnelPermissions.organizationId, orgA));
+    await db.delete(personnel).where(eq(personnel.organizationId, orgA));
     await db.delete(users).where(eq(users.organizationId, orgA));
     await db.delete(organizations).where(eq(organizations.id, orgA));
   });
@@ -64,6 +68,7 @@ describe('Individual student support plans (N02)', () => {
   it('creates, tracks and closes a private plan with tenant isolation', async () => {
     const cross = await auth().post(`/api/students/${crossStudentId}/support-plans`).send({
       title: 'Plan interdit', responsibleUserId: 'usr_support_plan_assignee',
+      startDate: '2026-12-18', targetDate: '2027-01-20',
     });
     expect(cross.status).toBe(404);
 

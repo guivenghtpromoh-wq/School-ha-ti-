@@ -7,11 +7,19 @@ import { useLanguage } from '../../context/LanguageContext';
 type Student = {
   id: string; firstName: string; lastName: string; matricule: string; gender: 'F' | 'M';
   birthDate: string; classId?: string | null; className?: string | null; status: string;
-  userId?: string | null; activationCode?: string | null;
+  userId?: string | null; avatarUrl?: string | null; activationCode?: string | null;
 };
 type SchoolClass = { id: string; name: string; level?: string };
 type StudentForm = { firstName: string; lastName: string; gender: 'F' | 'M'; birthDate: string; matricule: string; classId: string };
 type StudentPage = { data: Student[]; pagination: { total: number; page: number; limit: number; totalPages: number; hasMore: boolean } };
+type StudentAcademicSummary = {
+  student: Student;
+  average: number | null;
+  averageScale: number;
+  missingPublishedAssessments: number;
+  publishedAssessments: Array<{ id: string; assessmentTitle: string; assessmentDate: string; score: number | null; maxScore: number; weight: number; subjectName: string; termName: string; status: string }>;
+  evaluations: Array<{ id: string; assessmentTitle: string; assessmentDate: string; score: number | null; maxScore: number; weight: number; subjectName: string; termName: string; status: string }>;
+};
 
 const formatDateOnly = (value: string) => { const [year, month, day] = String(value).slice(0, 10).split('-'); return year && month && day ? `${day}/${month}/${year}` : '—'; };
 const EMPTY_FORM: StudentForm = { firstName: '', lastName: '', gender: 'F', birthDate: '', matricule: '', classId: '' };
@@ -43,11 +51,13 @@ export const StudentsManager: React.FC = () => {
   const [permissions, setPermissions] = useState<string[]>([]);
   const [permissionsLoaded, setPermissionsLoaded] = useState(false);
   const canReadStudents = user?.role === 'DIRECTION' || permissions.includes('students.read');
-  const canManageStudents = user?.role === 'DIRECTION' || permissions.includes('students.manage');
+  const canManageStudents = permissions.includes('students.manage');
   const [students, setStudents] = useState<Student[]>([]);
   const [classes, setClasses] = useState<SchoolClass[]>([]);
   const [loading, setLoading] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
+  const [studentSummary, setStudentSummary] = useState<StudentAcademicSummary | null>(null);
+  const [summaryLoading, setSummaryLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState<StudentForm>(EMPTY_FORM);
   const [searchInput, setSearchInput] = useState('');
@@ -125,6 +135,19 @@ export const StudentsManager: React.FC = () => {
   useEffect(() => {
     if (permissionsLoaded && canReadStudents) void loadData(1, '');
   }, [permissionsLoaded, canReadStudents]);
+
+  const openStudentSummary = async (student: Student) => {
+    setStudentSummary(null);
+    setSummaryLoading(true);
+    try {
+      const summary = await apiFetch<StudentAcademicSummary>(`/students/${encodeURIComponent(student.id)}/academic-summary`);
+      setStudentSummary(summary);
+    } catch (error: any) {
+      showToast(error.message || 'Impossible de charger le dossier académique.', 'error');
+    } finally {
+      setSummaryLoading(false);
+    }
+  };
 
   const openCreate = () => { setEditingId(null); setForm(EMPTY_FORM); setCreatedCode(null); setModalOpen(true); };
   const openEdit = (student: Student) => {
@@ -259,17 +282,18 @@ export const StudentsManager: React.FC = () => {
             <tbody className="divide-y divide-[#E8ECEA]">
               {students.map((student) => (
                 <tr key={student.id} className="hover:bg-[#FAFBFA]">
-                  <td className="p-3 font-semibold text-[#0A0A0A]">{student.firstName} {student.lastName}</td>
+                  <td className="p-3"><div className="flex items-center gap-2.5">{student.avatarUrl ? <img src={student.avatarUrl} alt="" className="h-9 w-9 rounded-full border border-[#E8ECEA] object-cover" loading="lazy" /> : <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#E8ECEA] bg-[#EAF0EB] text-xs font-bold text-[#315C43]">{student.firstName?.[0]}{student.lastName?.[0]}</span>}<span className="font-semibold text-[#0A0A0A]">{student.firstName} {student.lastName}</span></div></td>
                   <td className="p-3 font-mono text-[#46534B]">{student.matricule}</td>
                   <td className="p-3">{student.className || (ht ? 'Pa gen klas' : 'Non affecté')}</td>
                   <td className="p-3">{student.birthDate ? String(student.birthDate).slice(0, 10).split('-').reverse().join('/') : '—'}</td>
                   <td className="p-3">{student.userId ? <span className="font-semibold text-[#0B3D2E]">{ht ? 'Kont aktive' : 'Compte activé'}</span> : <span className="text-[#9A6415]">{student.activationCode ? (ht ? 'Ap tann aktivasyon' : 'Activation en attente') : (ht ? 'Kòd pou kreye' : 'Code à générer')}</span>}</td>
                   <td className="p-3">{statusLabel[student.status] || student.status}</td>
                   <td className="p-3">
-                    {canManageStudents ? <div className="flex items-center gap-2">
-                      <button type="button" onClick={() => openEdit(student)} className="rounded-md border border-[#D8DED9] px-2.5 py-1.5 text-[11px] font-semibold hover:bg-[#F7F8F7]">Modifier</button>
-                      {!student.userId && <button type="button" onClick={() => void renewCode(student)} className="rounded-md border border-[#D8DED9] px-2.5 py-1.5 text-[11px] font-semibold text-[#0B3D2E] hover:bg-[#F7F8F7]">{student.activationCode ? (ht ? 'Renouvle kòd la' : 'Renouveler code') : (ht ? 'Jenere kòd la' : 'Générer code')}</button>}
-                    </div> : <span className="text-[10px] text-[#69736D]">{ht ? 'Konsiltasyon' : 'Consultation'}</span>}
+                    <div className="flex items-center gap-2">
+                      <button type="button" onClick={() => void openStudentSummary(student)} className="rounded-md border border-[#0B3D2E] px-2.5 py-1.5 text-[11px] font-semibold text-[#0B3D2E] hover:bg-[#F0F6F1]">Voir la fiche</button>
+                      {canManageStudents && <button type="button" onClick={() => openEdit(student)} className="rounded-md border border-[#D8DED9] px-2.5 py-1.5 text-[11px] font-semibold hover:bg-[#F7F8F7]">Modifier</button>}
+                      {canManageStudents && !student.userId && <button type="button" onClick={() => void renewCode(student)} className="rounded-md border border-[#D8DED9] px-2.5 py-1.5 text-[11px] font-semibold text-[#0B3D2E] hover:bg-[#F7F8F7]">{student.activationCode ? (ht ? 'Renouvle kòd la' : 'Renouveler code') : (ht ? 'Jenere kòd la' : 'Générer code')}</button>}
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -281,9 +305,10 @@ export const StudentsManager: React.FC = () => {
           {students.map((student) => (
             <article key={student.id} className="space-y-3 p-4">
               <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-[#17251D]">{student.firstName} {student.lastName}</p>
-                  <p className="mt-1 font-mono text-xs text-[#69766F]">{student.matricule}</p>
+                <div className="flex min-w-0 items-center gap-2.5">
+                  {student.avatarUrl ? <img src={student.avatarUrl} alt="" className="h-10 w-10 shrink-0 rounded-full border border-[#E8ECEA] object-cover" loading="lazy" /> : <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#E8ECEA] bg-[#EAF0EB] text-xs font-bold text-[#315C43]">{student.firstName?.[0]}{student.lastName?.[0]}</span>}
+                  <div className="min-w-0"><p className="truncate text-sm font-semibold text-[#17251D]">{student.firstName} {student.lastName}</p>
+                  <p className="mt-1 font-mono text-xs text-[#69766F]">{student.matricule}</p></div>
                 </div>
                 <span className="shrink-0 rounded-full bg-[#EAF7EF] px-2.5 py-1 text-[10px] font-semibold text-[#087C4B]">{statusLabel[student.status] || student.status}</span>
               </div>
@@ -291,10 +316,11 @@ export const StudentsManager: React.FC = () => {
                 <div><dt className="text-[#87928C]">Classe</dt><dd className="mt-1 font-medium text-[#26372E]">{student.className || 'Non affecté'}</dd></div>
                 <div><dt className="text-[#87928C]">Accès</dt><dd className="mt-1 font-medium text-[#26372E]">{student.userId ? 'Compte activé' : student.activationCode ? 'Activation en attente' : 'Code à générer'}</dd></div>
               </dl>
-              {canManageStudents && <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={() => openEdit(student)} className="mobile-action flex-1 border border-[#D8DED9] text-xs text-[#26372E]">Modifier</button>
-                {!student.userId && <button type="button" onClick={() => void renewCode(student)} className="mobile-action flex-1 border border-[#087C4B] text-xs text-[#087C4B]">{student.activationCode ? 'Renouveler code' : 'Générer code'}</button>}
-              </div>}
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => void openStudentSummary(student)} className="mobile-action flex-1 border border-[#0B3D2E] text-xs text-[#0B3D2E]">Voir la fiche</button>
+                {canManageStudents && <button type="button" onClick={() => openEdit(student)} className="mobile-action flex-1 border border-[#D8DED9] text-xs text-[#26372E]">Modifier</button>}
+                {canManageStudents && !student.userId && <button type="button" onClick={() => void renewCode(student)} className="mobile-action flex-1 border border-[#087C4B] text-xs text-[#087C4B]">{student.activationCode ? 'Renouveler code' : 'Générer code'}</button>}
+              </div>
             </article>
           ))}
           {students.length === 0 && <p className="p-8 text-center text-sm text-[#69766F]">{loading ? 'Chargement…' : 'Aucun élève.'}</p>}
@@ -308,6 +334,35 @@ export const StudentsManager: React.FC = () => {
         </div>
       </div>
 
+      {(summaryLoading || studentSummary) && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/55 p-3 sm:p-5" role="dialog" aria-modal="true" aria-labelledby="student-summary-title">
+          <section className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-[#E3EAE5] bg-white p-4 shadow-xl sm:p-6">
+            <header className="flex items-start justify-between gap-4">
+              <div><p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#0B3D2E]">Dossier scolaire</p><h2 id="student-summary-title" className="mt-1 text-xl font-bold text-[#14251C]">Fiche de l’élève</h2></div>
+              <button type="button" onClick={() => setStudentSummary(null)} aria-label="Fermer" className="rounded-lg border border-[#D8DED9] px-3 py-2 text-sm">Fermer</button>
+            </header>
+            {summaryLoading ? <p className="py-12 text-center text-sm text-[#69736D]">Chargement du dossier…</p> : studentSummary && <>
+              <div className="mt-5 flex flex-col gap-4 rounded-xl border border-[#E3EAE5] bg-[#F8FAF8] p-4 sm:flex-row sm:items-center">
+                {studentSummary.student.avatarUrl ? <img src={studentSummary.student.avatarUrl} alt="" className="h-20 w-20 rounded-full border border-[#D8E2DC] object-cover" /> : <span className="flex h-20 w-20 items-center justify-center rounded-full bg-[#EAF0EB] text-xl font-bold text-[#315C43]">{studentSummary.student.firstName?.[0]}{studentSummary.student.lastName?.[0]}</span>}
+                <div className="min-w-0 flex-1"><h3 className="text-lg font-bold text-[#14251C]">{studentSummary.student.firstName} {studentSummary.student.lastName}</h3><p className="mt-1 font-mono text-xs text-[#69736D]">{studentSummary.student.matricule}</p><div className="mt-2 flex flex-wrap gap-2"><span className="rounded-full bg-[#EAF7EF] px-2.5 py-1 text-[11px] font-semibold text-[#087C4B]">{statusLabel[studentSummary.student.status] || studentSummary.student.status}</span><span className="rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-[#46534B]">{studentSummary.student.className || 'Classe non affectée'}</span></div></div>
+              </div>
+              <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                <div className="rounded-lg border border-[#E3EAE5] p-3"><p className="text-[11px] text-[#69736D]">Date de naissance</p><p className="mt-1 text-sm font-semibold text-[#14251C]">{formatDateOnly(studentSummary.student.birthDate)}</p></div>
+                <div className="rounded-lg border border-[#E3EAE5] p-3"><p className="text-[11px] text-[#69736D]">Matricule</p><p className="mt-1 break-all font-mono text-sm font-semibold text-[#14251C]">{studentSummary.student.matricule}</p></div>
+                <div className="col-span-2 rounded-lg border border-[#E3EAE5] p-3 sm:col-span-1"><p className="text-[11px] text-[#69736D]">Moyenne publiée</p>{studentSummary.average === null ? <span className="mt-1 inline-flex rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800">{studentSummary.missingPublishedAssessments ? `Incomplète · ${studentSummary.missingPublishedAssessments} note(s) manquante(s)` : 'Non disponible'}</span> : <span className="mt-1 inline-flex rounded-full bg-[#EAF7EF] px-2.5 py-1 text-sm font-bold text-[#087C4B]">{studentSummary.average.toFixed(2)} / {studentSummary.averageScale}</span>}</div>
+              </div>
+              <section className="mt-5"><div className="flex items-center justify-between gap-3"><h3 className="text-sm font-bold text-[#14251C]">Évaluations et publication</h3><span className="rounded-full bg-[#EEF2EF] px-2.5 py-1 text-[11px] font-semibold text-[#46534B]">{studentSummary.evaluations.length} évaluation(s)</span></div>
+                {studentSummary.evaluations.length ? <div className="mt-3 space-y-2">{studentSummary.evaluations.map(item => {
+                  const statusLabels: Record<string, string> = { DRAFT: 'Brouillon', SUBMITTED: 'Soumise', APPROVED: 'Approuvée', PUBLISHED: 'Publiée', LOCKED: 'Verrouillée' };
+                  const statusClass = item.status === 'SUBMITTED' ? 'bg-amber-100 text-amber-800' : item.status === 'APPROVED' ? 'bg-blue-100 text-blue-800' : item.status === 'PUBLISHED' ? 'bg-emerald-100 text-emerald-800' : item.status === 'LOCKED' ? 'bg-slate-200 text-slate-700' : 'bg-slate-100 text-slate-700';
+                  return <article key={item.id} className="flex flex-col gap-2 rounded-lg border border-[#E3EAE5] p-3 sm:flex-row sm:items-center sm:justify-between"><div className="min-w-0"><p className="text-sm font-semibold text-[#14251C]">{item.subjectName} · {item.assessmentTitle}</p><p className="mt-1 text-xs text-[#69736D]">{item.termName} · {formatDateOnly(item.assessmentDate)} · Coefficient {item.weight}</p></div><div className="flex flex-wrap items-center gap-2"><span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${statusClass}`}>{statusLabels[item.status] || item.status}</span>{item.score === null || item.score === undefined ? <span className="rounded-full bg-amber-50 px-2 py-1 text-[10px] font-semibold text-amber-800">{item.status === 'DRAFT' ? 'À saisir' : 'Note manquante'}</span> : <strong className="whitespace-nowrap text-sm tabular-nums text-[#14251C]">{Number(item.score).toFixed(2)} / {Number(item.maxScore).toFixed(2)}</strong>}</div></article>;
+                })}</div> : <p className="mt-3 rounded-lg border border-dashed border-[#D8E2DC] p-6 text-center text-sm text-[#69736D]">Aucune évaluation enregistrée pour cet élève.</p>}
+              </section>
+            </>}
+          </section>
+        </div>
+      )}
+
       {modalOpen && canManageStudents && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="student-modal-title">
           <div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-xl border border-[#E8ECEA] bg-white p-5">
@@ -315,29 +370,41 @@ export const StudentsManager: React.FC = () => {
               <div><h3 id="student-modal-title" className="text-base font-bold">{editingId ? (ht ? 'Modifye dosye elèv la' : 'Modifier le dossier élève') : (ht ? 'Enskri yon elèv' : 'Inscrire un élève')}</h3><p className="mt-1 text-xs text-[#69736D]">{ht ? 'Pa gen okenn enfòmasyon lekòl oswa finans ki envante davans.' : 'Aucune donnée scolaire ou financière n’est préremplie artificiellement.'}</p></div>
               <button type="button" onClick={() => setModalOpen(false)} aria-label={ht ? 'Fèmen' : 'Fermer'} className="rounded-lg px-2 py-1 text-lg text-[#69736D] hover:bg-[#F7F8F7]">×</button>
             </div>
-            <form onSubmit={saveStudent} className="mt-4 space-y-3">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <label className="text-xs font-semibold">Prénom *
-                  <input required maxLength={100} value={form.firstName} onChange={(event) => setForm((current) => ({ ...current, firstName: event.target.value }))} className={inputClass} />
-                </label>
-                <label className="text-xs font-semibold">Nom *
-                  <input required maxLength={100} value={form.lastName} onChange={(event) => setForm((current) => ({ ...current, lastName: event.target.value }))} className={inputClass} />
-                </label>
-                <label className="text-xs font-semibold">Genre *
-                  <select value={form.gender} onChange={(event) => setForm((current) => ({ ...current, gender: event.target.value as 'F' | 'M' }))} className={inputClass}><option value="F">F</option><option value="M">M</option></select>
-                </label>
-                <label className="text-xs font-semibold">Date de naissance *
-                  <input required type="date" value={form.birthDate} onChange={(event) => setForm((current) => ({ ...current, birthDate: event.target.value }))} className={inputClass} />
-                </label>
-                {!editingId && <label className="text-xs font-semibold">Matricule (facultatif)
-                  <input maxLength={80} value={form.matricule} onChange={(event) => setForm((current) => ({ ...current, matricule: event.target.value }))} className={inputClass} />
-                </label>}
-                <label className="text-xs font-semibold">Classe
-                  <select value={form.classId} onChange={(event) => setForm((current) => ({ ...current, classId: event.target.value }))} className={inputClass}>
-                    <option value="">Sans affectation</option>
-                    {classes.map((schoolClass) => <option key={schoolClass.id} value={schoolClass.id}>{schoolClass.name}{schoolClass.level ? ` — ${schoolClass.level}` : ''}</option>)}
-                  </select>
-                </label>
+            <form onSubmit={saveStudent} className="mt-5 space-y-5">
+              <fieldset className="space-y-3">
+                <legend className="text-xs font-bold uppercase tracking-[0.12em] text-[#315C43]">{ht ? 'Idantite ak eta sivil' : 'Identité et état civil'}</legend>
+                <div className="grid grid-cols-1 gap-3 rounded-xl border border-[#E3EAE5] bg-[#FAFBFA] p-3 sm:grid-cols-2">
+                  <label className="text-xs font-semibold">{ht ? 'Prenon *' : 'Prénom *'}
+                    <input required maxLength={100} autoComplete="given-name" value={form.firstName} onChange={(event) => setForm((current) => ({ ...current, firstName: event.target.value }))} className={inputClass} />
+                  </label>
+                  <label className="text-xs font-semibold">{ht ? 'Siyati *' : 'Nom *'}
+                    <input required maxLength={100} autoComplete="family-name" value={form.lastName} onChange={(event) => setForm((current) => ({ ...current, lastName: event.target.value }))} className={inputClass} />
+                  </label>
+                  <label className="text-xs font-semibold">{ht ? 'Sèks *' : 'Genre *'}
+                    <select value={form.gender} onChange={(event) => setForm((current) => ({ ...current, gender: event.target.value as 'F' | 'M' }))} className={inputClass}><option value="F">{ht ? 'Fi' : 'Féminin'}</option><option value="M">{ht ? 'Gason' : 'Masculin'}</option></select>
+                  </label>
+                  <label className="text-xs font-semibold">{ht ? 'Dat nesans *' : 'Date de naissance *'}
+                    <input required type="date" max={new Date().toISOString().slice(0, 10)} value={form.birthDate} onChange={(event) => setForm((current) => ({ ...current, birthDate: event.target.value }))} className={inputClass} />
+                  </label>
+                </div>
+              </fieldset>
+              <fieldset className="space-y-3">
+                <legend className="text-xs font-bold uppercase tracking-[0.12em] text-[#315C43]">{ht ? 'Enskripsyon nan lekòl' : 'Inscription scolaire'}</legend>
+                <div className="grid grid-cols-1 gap-3 rounded-xl border border-[#E3EAE5] bg-[#FAFBFA] p-3 sm:grid-cols-2">
+                  {!editingId && <label className="text-xs font-semibold">{ht ? 'Matrikil (opsyonèl)' : 'Matricule (facultatif)'}
+                    <input maxLength={80} autoComplete="off" value={form.matricule} onChange={(event) => setForm((current) => ({ ...current, matricule: event.target.value }))} placeholder={ht ? 'Li ap jenere otomatikman si li vid' : 'Attribué automatiquement si vide'} className={inputClass} />
+                  </label>}
+                  <label className="text-xs font-semibold">{ht ? 'Klas' : 'Classe d’affectation'}
+                    <select value={form.classId} onChange={(event) => setForm((current) => ({ ...current, classId: event.target.value }))} className={inputClass}>
+                      <option value="">{ht ? 'Pa gen klas pou kounye a' : 'En attente d’affectation'}</option>
+                      {classes.map((schoolClass) => <option key={schoolClass.id} value={schoolClass.id}>{schoolClass.name}{schoolClass.level ? ` — ${schoolClass.level}` : ''}</option>)}
+                    </select>
+                  </label>
+                </div>
+              </fieldset>
+              <div className="flex items-start gap-3 rounded-xl border border-[#DCE8DF] bg-[#F3F8F4] p-3">
+                <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-[#315C43]"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 7h3l1.5-2h7L17 7h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="3.2"/></svg></span>
+                <div><p className="text-xs font-semibold text-[#26372E]">{ht ? 'Foto pwofil elèv la' : 'Photo de profil de l’élève'}</p><p className="mt-1 text-[11px] leading-5 text-[#69736D]">{ht ? 'Apre kont li aktive, elèv la ap kapab ajoute foto li nan paramèt kont li. Foto a ap parèt otomatikman nan lis yo, prezans yo, nòt yo ak dosye Direksyon an.' : 'Après l’activation de son compte, l’élève pourra ajouter sa photo depuis ses paramètres. Elle apparaîtra automatiquement dans les listes, les présences, les notes et son dossier à la Direction.'}</p></div>
               </div>
               <div className="flex justify-end gap-2 border-t border-[#E8ECEA] pt-3">
                 <button type="button" onClick={() => setModalOpen(false)} className="rounded-lg border border-[#D8DED9] px-4 py-2 text-xs font-semibold">{ht ? 'Anile' : 'Annuler'}</button>

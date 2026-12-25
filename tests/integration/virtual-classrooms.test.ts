@@ -3,8 +3,9 @@ import request from 'supertest';
 import { createExpressApp } from '../../server.ts';
 import { initDatabase, db } from '../../src/db/index.ts';
 import { createSession } from '../../src/server/auth.ts';
+import { seedDirectionPersonnelPermissions } from '../helpers/seedDirectionPersonnelPermissions.ts';
 import {
-  organizations, users, sessions, classes, subjects, teachers, courses, students,
+  organizations, users, personnel, personnelPermissions, sessions, classes, subjects, teachers, courses, students,
   virtualClassSessions, virtualClassAttendance, auditLogs,
 } from '../../src/db/schema.ts';
 import { eq } from 'drizzle-orm';
@@ -13,6 +14,7 @@ describe('Virtual classroom sessions and attendance', () => {
   let app: any;
   const orgId = 'org_virtual_class_test';
   const directionId = 'usr_virtual_direction';
+  const unprivilegedDirectionId = 'usr_virtual_direction_unprivileged';
   const studentUserId = 'usr_virtual_student';
   const outsiderUserId = 'usr_virtual_outsider';
   const classId = 'cls_virtual_test';
@@ -24,6 +26,7 @@ describe('Virtual classroom sessions and attendance', () => {
   const outsiderStudentId = 'std_virtual_outsider';
   const csrf = 'virtual_class_csrf_test_token';
   let directionToken: string;
+  let unprivilegedDirectionToken: string;
   let studentToken: string;
   let outsiderToken: string;
   let sessionId = '';
@@ -43,6 +46,11 @@ describe('Virtual classroom sessions and attendance', () => {
         role: 'DIRECTION', fullName: 'Direction Test Virtuel', phone: '', isActive: true,
       },
       {
+        id: unprivilegedDirectionId, organizationId: orgId, institutionalId: 'DIR-VCLASS-NOGRANT',
+        email: 'direction.unprivileged.virtual.test@example.invalid', passwordHash: 'not-used',
+        role: 'DIRECTION', fullName: 'Direction Sans Habilitation', phone: '', isActive: true,
+      },
+      {
         id: studentUserId, organizationId: orgId, institutionalId: 'ELV-VCLASS-TEST',
         email: 'student.virtual.test@example.invalid', passwordHash: 'not-used',
         role: 'ELEVE', fullName: 'Élève Test Virtuel', phone: '', isActive: true,
@@ -54,6 +62,13 @@ describe('Virtual classroom sessions and attendance', () => {
       },
     ]).onConflictDoNothing();
 
+    await seedDirectionPersonnelPermissions(orgId, directionId, ['academic.courses.read', 'academic.attendance.read', 'academic.courses.manage', 'academic.attendance.take']);
+    await seedDirectionPersonnelPermissions(orgId, unprivilegedDirectionId, []);
+    unprivilegedDirectionToken = await createSession({
+      id: unprivilegedDirectionId, organizationId: orgId, institutionalId: 'DIR-VCLASS-NOGRANT',
+      email: 'direction.unprivileged.virtual.test@example.invalid', role: 'DIRECTION',
+      fullName: 'Direction Sans Habilitation', phone: '', isActive: true,
+    } as any);
     directionToken = await createSession({
       id: directionId, organizationId: orgId, institutionalId: 'DIR-VCLASS-TEST',
       email: 'direction.virtual.test@example.invalid', role: 'DIRECTION',
@@ -128,6 +143,14 @@ describe('Virtual classroom sessions and attendance', () => {
     expect(leaveBeforeJoin.status).toBe(200);
     expect(leaveBeforeJoin.body.alreadyClosed).toBe(true);
 
+    const start = await request(app)
+      .patch('/api/courses/' + courseId + '/virtual-sessions/' + sessionId + '/status')
+      .set('Cookie', [`sh_session=${directionToken}`, `sh_csrf=${csrf}`])
+      .set('x-csrf-token', csrf)
+      .send({ status: 'IN_PROGRESS' });
+    expect(start.status).toBe(200);
+    expect(start.body.status).toBe('IN_PROGRESS');
+
     for (let attempt = 0; attempt < 2; attempt++) {
       const join = await request(app)
         .post('/api/courses/' + courseId + '/virtual-sessions/' + sessionId + '/join')
@@ -166,17 +189,51 @@ describe('Virtual classroom sessions and attendance', () => {
     expect(restorePresent.body.status).toBe('PRESENT');
   });
 
+  it('allows baseline course reads but denies virtual-class participation and attendance details without grants', async () => {
+    const deniedJoin = await request(app)
+      .post('/api/courses/' + courseId + '/virtual-sessions/' + sessionId + '/join')
+      .set('Cookie', [`sh_session=${unprivilegedDirectionToken}`, `sh_csrf=${csrf}`])
+      .set('x-csrf-token', csrf);
+    expect(deniedJoin.status).toBe(403);
+
+    const deniedLeave = await request(app)
+      .post('/api/courses/' + courseId + '/virtual-sessions/' + sessionId + '/leave')
+      .set('Cookie', [`sh_session=${unprivilegedDirectionToken}`, `sh_csrf=${csrf}`])
+      .set('x-csrf-token', csrf);
+    expect(deniedLeave.status).toBe(403);
+
+    const allowedCourses = await request(app)
+      .get('/api/courses')
+      .set('Cookie', [`sh_session=${unprivilegedDirectionToken}`]);
+    expect(allowedCourses.status).toBe(200);
+
+    const allowedSessions = await request(app)
+      .get('/api/courses/' + courseId + '/virtual-sessions')
+      .set('Cookie', [`sh_session=${unprivilegedDirectionToken}`]);
+    expect(allowedSessions.status).toBe(200);
+
+    const allowedLessons = await request(app)
+      .get('/api/courses/' + courseId + '/lessons')
+      .set('Cookie', [`sh_session=${unprivilegedDirectionToken}`]);
+    expect(allowedLessons.status).toBe(200);
+
+    const deniedSessionAttendance = await request(app)
+      .get('/api/courses/' + courseId + '/virtual-sessions/' + sessionId + '/attendance')
+      .set('Cookie', [`sh_session=${unprivilegedDirectionToken}`]);
+    expect(deniedSessionAttendance.status).toBe(403);
+  });
+
   it('denies a student from another class access to the course virtual room and attendance APIs', async () => {
     const sessionsList = await request(app)
       .get('/api/courses/' + courseId + '/virtual-sessions')
       .set('Cookie', [`sh_session=${outsiderToken}`]);
-    expect(sessionsList.status).toBe(403);
+    expect([403, 404]).toContain(sessionsList.status);
 
     const join = await request(app)
       .post('/api/courses/' + courseId + '/virtual-sessions/' + sessionId + '/join')
       .set('Cookie', [`sh_session=${outsiderToken}`, `sh_csrf=${csrf}`])
       .set('x-csrf-token', csrf);
-    expect(join.status).toBe(403);
+    expect([403, 404]).toContain(join.status);
   });
 
   it('prevents students from reading the full attendance register and rejects invalid schedule data', async () => {
@@ -201,6 +258,14 @@ describe('Virtual classroom sessions and attendance', () => {
   });
 
   it('allows the student to leave and the teacher-facing control to close the session', async () => {
+    const start = await request(app)
+      .patch('/api/courses/' + courseId + '/virtual-sessions/' + sessionId + '/status')
+      .set('Cookie', [`sh_session=${directionToken}`, `sh_csrf=${csrf}`])
+      .set('x-csrf-token', csrf)
+      .send({ status: 'IN_PROGRESS' });
+    expect(start.status).toBe(200);
+    expect(start.body.status).toBe('IN_PROGRESS');
+
     const leave = await request(app)
       .post('/api/courses/' + courseId + '/virtual-sessions/' + sessionId + '/leave')
       .set('Cookie', [`sh_session=${studentToken}`, `sh_csrf=${csrf}`])
@@ -219,6 +284,8 @@ describe('Virtual classroom sessions and attendance', () => {
 
   afterAll(async () => {
     await db.delete(virtualClassAttendance).where(eq(virtualClassAttendance.sessionId, sessionId || ''));
+    await db.delete(personnelPermissions).where(eq(personnelPermissions.organizationId, orgId));
+    await db.delete(personnel).where(eq(personnel.organizationId, orgId));
     await db.delete(virtualClassSessions).where(eq(virtualClassSessions.courseId, courseId));
     await db.delete(courses).where(eq(courses.id, courseId));
     await db.delete(students).where(eq(students.id, studentId));
@@ -227,7 +294,7 @@ describe('Virtual classroom sessions and attendance', () => {
     await db.delete(subjects).where(eq(subjects.id, subjectId));
     await db.delete(classes).where(eq(classes.id, classId));
     await db.delete(classes).where(eq(classes.id, outsiderClassId));
-    for (const userId of [directionId, studentUserId, outsiderUserId]) {
+    for (const userId of [directionId, unprivilegedDirectionId, studentUserId, outsiderUserId]) {
       await db.delete(sessions).where(eq(sessions.userId, userId));
       await db.delete(auditLogs).where(eq(auditLogs.userId, userId));
     }

@@ -12,6 +12,7 @@ type GradeRow = {
 type AttendanceRow = {
   id: string; studentId: string; studentFirstName: string; studentLastName: string;
   studentMatricule: string; className: string; subjectName?: string; date: string;
+  timetableId?: string | null; startTime?: string | null; endTime?: string | null; room?: string | null;
   status: 'PRESENT' | 'ABSENT' | 'RETARD' | 'EXCUSE'; note?: string;
 };
 
@@ -29,15 +30,26 @@ export const StudentAcademicRecords: React.FC<Props> = ({ initialView = 'grades'
 
   useEffect(() => {
     let active = true;
-    apiFetch<Child[]>('/students?limit=100')
-      .then(rows => {
+    async function loadChildren() {
+      try {
+        const available: Child[] = [];
+        let page = 1;
+        let hasMore = true;
+        while (hasMore) {
+          const result = await apiFetch<any>(`/students?limit=100&page=${page}&paginated=true`);
+          available.push(...(Array.isArray(result?.data) ? result.data : []));
+          hasMore = Boolean(result?.pagination?.hasMore);
+          page += 1;
+        }
         if (!active) return;
-        const available = rows || [];
         setChildren(available);
         if (user?.role === 'ELEVE') setSelectedStudentId(available[0]?.id || '');
         else setSelectedStudentId(current => current && available.some(item => item.id === current) ? current : '');
-      })
-      .catch((error: any) => { if (active) showToast(error.message || 'Impossible de charger les élèves liés au compte.', 'error'); });
+      } catch (error: any) {
+        if (active) showToast(error.message || 'Impossible de charger les élèves liés au compte.', 'error');
+      }
+    }
+    loadChildren();
     return () => { active = false; };
   }, [user?.role, showToast]);
 
@@ -49,7 +61,21 @@ export const StudentAcademicRecords: React.FC<Props> = ({ initialView = 'grades'
         const suffix = selectedStudentId ? `?studentId=${encodeURIComponent(selectedStudentId)}` : '';
         const [gradeRows, attendanceRows] = await Promise.all([
           apiFetch<GradeRow[]>(`/grades/my-results${suffix}`),
-          apiFetch<AttendanceRow[]>(`/attendance/my-records${suffix}`),
+          (async () => {
+            const allRows: AttendanceRow[] = [];
+            let page = 1;
+            let hasMore = true;
+            while (hasMore) {
+              const query = selectedStudentId ? `studentId=${encodeURIComponent(selectedStudentId)}&` : '';
+              const result = await apiFetch<{ data: AttendanceRow[]; pagination?: { hasMore?: boolean } }>(
+                `/attendance/my-records?${query}limit=200&page=${page}&paginated=true`,
+              );
+              allRows.push(...(Array.isArray(result?.data) ? result.data : []));
+              hasMore = Boolean(result?.pagination?.hasMore);
+              page += 1;
+            }
+            return allRows;
+          })(),
         ]);
         if (!active) return;
         setGrades(gradeRows || []);
@@ -111,7 +137,7 @@ export const StudentAcademicRecords: React.FC<Props> = ({ initialView = 'grades'
       ) : attendance.length === 0 ? <div className="rounded-xl border border-dashed border-[#C9D6CD] bg-white p-10 text-center"><h3 className="font-semibold text-[#14251C]">Aucun relevé de présence</h3><p className="mt-1 text-sm text-[#69736D]">Les appels enregistrés par l’établissement apparaîtront ici.</p></div> :
         <div className="overflow-hidden rounded-xl border border-[#E3EAE5] bg-white">
           <div className="divide-y divide-[#EDF1ED]">{attendance.map(row => <article key={row.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
-            <div><p className="font-semibold text-[#14251C]">{row.date}</p><p className="text-xs text-[#69736D]">{row.className}{row.subjectName ? ` · ${row.subjectName}` : ''}</p>{user?.role === 'PARENT' && <p className="text-xs text-[#69736D]">{row.studentFirstName} {row.studentLastName}</p>}{row.note && <p className="mt-1 text-xs text-[#46534B]">{row.note}</p>}</div>
+            <div><p className="font-semibold text-[#14251C]">{row.date}</p><p className="text-xs text-[#69736D]">{row.className}{row.subjectName ? ` · ${row.subjectName}` : ''}{row.startTime && row.endTime ? ` · ${row.startTime}–${row.endTime}` : ''}{row.room ? ` · ${row.room}` : ''}</p>{user?.role === 'PARENT' && <p className="text-xs text-[#69736D]">{row.studentFirstName} {row.studentLastName}</p>}{row.note && <p className="mt-1 text-xs text-[#46534B]">{row.note}</p>}</div>
             <span className={`rounded-full px-3 py-1 text-xs font-semibold ${row.status === 'PRESENT' ? 'bg-[#E7F3EA] text-[#17633D]' : row.status === 'ABSENT' ? 'bg-[#FBEDEC] text-[#A33E38]' : 'bg-[#EEF3FA] text-[#345A86]'}`}>{statusLabels[row.status] || row.status}</span>
           </article>)}</div>
         </div>

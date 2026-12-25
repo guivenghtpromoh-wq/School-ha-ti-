@@ -10,7 +10,7 @@ type ModuleConfig = { id: string; title: string; description: string; endpoint: 
 
 const modules: ModuleConfig[] = [
   { id: 'admissions', title: 'Admissions', description: 'Demandes, suivi des dossiers et décisions d’inscription.', endpoint: '/operations/admissions', icon: ClipboardList, summary: ['candidateFirstName', 'candidateLastName', 'parentPhone', 'status'], fields: [
-    { name: 'candidateFirstName', label: 'Prénom du candidat' }, { name: 'candidateLastName', label: 'Nom du candidat' }, { name: 'birthDate', label: 'Date de naissance', type: 'date' }, { name: 'gender', label: 'Sexe', type: 'select', options: [{ value: 'M', label: 'Masculin' }, { value: 'F', label: 'Féminin' }, { value: 'OTHER', label: 'Autre' }] }, { name: 'targetClassId', label: 'ID de la classe souhaitée', required: false }, { name: 'parentName', label: 'Nom du parent' }, { name: 'parentEmail', label: 'Courriel du parent', type: 'email' }, { name: 'parentPhone', label: 'Téléphone du parent' }, { name: 'notes', label: 'Notes', type: 'textarea', required: false },
+    { name: 'candidateFirstName', label: 'Prénom du candidat' }, { name: 'candidateLastName', label: 'Nom du candidat' }, { name: 'birthDate', label: 'Date de naissance', type: 'date' }, { name: 'gender', label: 'Sexe', type: 'select', options: [{ value: 'M', label: 'Masculin' }, { value: 'F', label: 'Féminin' }, { value: 'OTHER', label: 'Autre' }] }, { name: 'targetClassId', label: 'Classe souhaitée', required: false }, { name: 'parentName', label: 'Nom du parent' }, { name: 'parentEmail', label: 'Courriel du parent', type: 'email' }, { name: 'parentPhone', label: 'Téléphone du parent' }, { name: 'notes', label: 'Notes', type: 'textarea', required: false },
   ] },
   { id: 'library', title: 'Bibliothèque', description: 'Catalogue des livres et gestion des exemplaires.', endpoint: '/operations/library/books', icon: BookOpen, summary: ['title', 'author', 'category', 'availableCopies'], fields: [
     { name: 'title', label: 'Titre du livre' }, { name: 'author', label: 'Auteur' }, { name: 'category', label: 'Catégorie' }, { name: 'totalCopies', label: 'Nombre d’exemplaires', type: 'number' }, { name: 'isbn', label: 'ISBN', required: false }, { name: 'location', label: 'Emplacement', required: false },
@@ -22,7 +22,7 @@ const modules: ModuleConfig[] = [
     { name: 'code', label: 'Code de chambre' }, { name: 'name', label: 'Nom de la chambre' }, { name: 'building', label: 'Bâtiment', required: false }, { name: 'floor', label: 'Étage', required: false }, { name: 'capacity', label: 'Nombre de lits', type: 'number' }, { name: 'genderPolicy', label: 'Politique d’occupation', type: 'select', options: [{ value: 'MIXED', label: 'Mixte' }, { value: 'BOYS', label: 'Garçons' }, { value: 'GIRLS', label: 'Filles' }] }, { name: 'notes', label: 'Notes', type: 'textarea', required: false },
   ] },
   { id: 'boardingAssignments', title: 'Internat — Affectations', description: 'Attribuer un élève à une chambre et suivre les entrées et sorties.', endpoint: '/operations/boarding/assignments', icon: BedDouble, summary: ['studentFirstName', 'studentLastName', 'studentMatricule', 'roomCode', 'bedLabel', 'startDate', 'status'], fields: [
-    { name: 'studentId', label: 'Identifiant de l’élève' }, { name: 'roomId', label: 'Identifiant de la chambre' }, { name: 'bedLabel', label: 'Numéro du lit', required: false }, { name: 'startDate', label: 'Date d’entrée', type: 'date' }, { name: 'notes', label: 'Notes', type: 'textarea', required: false },
+    { name: 'studentId', label: 'Élève à héberger' }, { name: 'roomId', label: 'Chambre disponible' }, { name: 'bedLabel', label: 'Numéro du lit', required: false }, { name: 'startDate', label: 'Date d’entrée', type: 'date' }, { name: 'notes', label: 'Notes', type: 'textarea', required: false },
   ] },
   { id: 'canteen', title: 'Cantine', description: 'Menus hebdomadaires et informations sur les allergènes.', endpoint: '/operations/canteen/menus', icon: Utensils, summary: ['weekDate', 'dayOfWeek', 'mealDescription', 'allergens'], fields: [
     { name: 'weekDate', label: 'Début de semaine', type: 'date' }, { name: 'dayOfWeek', label: 'Jour', type: 'select', options: [{ value: '1', label: 'Lundi' }, { value: '2', label: 'Mardi' }, { value: '3', label: 'Mercredi' }, { value: '4', label: 'Jeudi' }, { value: '5', label: 'Vendredi' }] }, { name: 'mealDescription', label: 'Menu du jour', type: 'textarea' }, { name: 'allergens', label: 'Allergènes', required: false },
@@ -34,7 +34,7 @@ const modules: ModuleConfig[] = [
     { name: 'title', label: 'Objet de l’intervention' }, { name: 'description', label: 'Description', type: 'textarea' }, { name: 'asset', label: 'Nom de la salle ou de l’équipement' }, { name: 'assetType', label: 'Type de bien', type: 'select', options: [{ value: 'EQUIPMENT', label: 'Équipement' }, { value: 'ROOM', label: 'Salle / local' }, { value: 'BUILDING', label: 'Bâtiment' }, { value: 'OTHER', label: 'Autre' }] }, { name: 'priority', label: 'Priorité', type: 'select', options: [{ value: 'LOW', label: 'Faible' }, { value: 'MEDIUM', label: 'Moyenne' }, { value: 'HIGH', label: 'Élevée' }, { value: 'URGENT', label: 'Urgente' }] }, { name: 'assignedToUserId', label: 'Responsable du personnel', required: false }, { name: 'dueDate', label: 'Échéance souhaitée', type: 'date', required: false }, { name: 'cost', label: 'Coût estimé', type: 'number', required: false },
   ] },
   { id: 'hr', title: 'Ressources humaines', description: 'Dossiers du personnel, contrats, congés et paie.', endpoint: '/operations/hr/employees', icon: Users, summary: ['matricule', 'department', 'position', 'status'], fields: [
-    { name: 'userId', label: 'ID du compte utilisateur' }, { name: 'matricule', label: 'Matricule du personnel' }, { name: 'department', label: 'Service' }, { name: 'position', label: 'Fonction' }, { name: 'hireDate', label: 'Date d’embauche', type: 'date' }, { name: 'baseSalary', label: 'Salaire de base', type: 'number' },
+    { name: 'userId', label: 'Compte du membre du personnel' }, { name: 'matricule', label: 'Matricule du personnel' }, { name: 'department', label: 'Service' }, { name: 'position', label: 'Fonction' }, { name: 'hireDate', label: 'Date d’embauche', type: 'date' }, { name: 'baseSalary', label: 'Salaire de base', type: 'number' },
   ] },
   { id: 'health', title: 'Santé des élèves', description: 'Dossiers médicaux confidentiels, historique des modifications et vérification périodique.', endpoint: '/operations/health', icon: HeartPulse, summary: ['studentName', 'matricule', 'bloodGroup', 'hasAllergies', 'updatedAt', 'reviewedAt'], fields: [
     { name: 'studentId', label: 'Élève' },
@@ -63,7 +63,7 @@ const labels: Record<string, string> = {
   plateNumber: 'Plaque', model: 'Modèle', driverName: 'Chauffeur', capacity: 'Places', occupiedBeds: 'Lits occupés', availableBeds: 'Lits disponibles', roomCode: 'Chambre', bedLabel: 'Lit', startDate: 'Date d’entrée', studentFirstName: 'Prénom élève', studentLastName: 'Nom élève', studentMatricule: 'Matricule élève', routeName: 'Itinéraire',
   weekDate: 'Semaine', dayOfWeek: 'Jour', mealDescription: 'Menu', allergens: 'Allergènes',
   code: 'Code', name: 'Nom', quantity: 'Quantité', unit: 'Unité', minThreshold: 'Seuil minimum', unitValue: 'Valeur unitaire', lowStock: 'Alerte de stock', asset: 'Équipement', priority: 'Priorité',
-  matricule: 'Matricule', department: 'Service', position: 'Fonction', studentId: 'ID élève',
+  matricule: 'Matricule', department: 'Service', position: 'Fonction', studentId: 'Élève',
   bloodGroup: 'Groupe sanguin', allergies: 'Allergies', hasAllergies: 'Allergies déclarées', studentName: 'Élève', reviewedAt: 'Dernière vérification', incidentDate: 'Date', incidentType: 'Catégorie', severity: 'Gravité', assignedToUserId: 'Responsable du suivi',
   type: 'Type', isRead: 'Lu', createdAt: 'Créé le', updatedAt: 'Mis à jour',
   bookId: 'Livre', borrowerUserId: 'Compte emprunteur', borrowDate: 'Date d’emprunt', dueDate: 'Retour prévu',
@@ -72,6 +72,32 @@ const labels: Record<string, string> = {
   planType: 'Formule', validUntil: 'Valable jusqu’au', employeeId: 'Employé', employeeName: 'Employé', employeeMatricule: 'Matricule', contractType: 'Contrat',
   endDate: 'Fin', period: 'Période', baseSalary: 'Salaire de base', allowances: 'Indemnités',
   deductions: 'Déductions', netSalary: 'Net à payer', paymentDate: 'Date de paiement', leaveType: 'Type de congé', reason: 'Motif',
+};
+
+const formGuidance: Record<string, { title: string; description: string }> = {
+  admissions: { title: 'Construire un dossier de candidature', description: 'Saisissez l’identité du candidat et les coordonnées du responsable légal. La classe souhaitée sert à orienter l’étude du dossier ; elle ne confirme pas encore l’inscription.' },
+  library: { title: 'Enregistrer un ouvrage au catalogue', description: 'Décrivez le livre et le nombre d’exemplaires physiques. Les prêts seront ensuite suivis séparément par exemplaire et par emprunteur.' },
+  transport: { title: 'Enregistrer un véhicule scolaire', description: 'Renseignez l’identification, la capacité et le conducteur responsable. Seuls les véhicules actifs peuvent être affectés aux itinéraires.' },
+  boardingRooms: { title: 'Créer une chambre d’internat', description: 'Définissez le nombre de lits et la politique d’occupation. Les affectations ne pourront utiliser que les lits réellement disponibles.' },
+  boardingAssignments: { title: 'Affecter un élève à l’internat', description: 'Choisissez l’élève, puis une chambre compatible avec sa politique d’occupation et disposant d’un lit libre.' },
+  canteen: { title: 'Publier un menu journalier', description: 'Décrivez le repas du jour et indiquez précisément les allergènes pour permettre aux familles et aux services scolaires de vérifier le menu.' },
+  inventory: { title: 'Créer une fiche d’article', description: 'Identifiez le matériel, son unité de suivi, son stock initial et le seuil qui déclenchera une alerte de réapprovisionnement.' },
+  maintenance: { title: 'Ouvrir une intervention de maintenance', description: 'Décrivez le problème constaté, son emplacement, son urgence et la personne chargée du suivi. Le coût indiqué est une estimation initiale.' },
+  hr: { title: 'Créer un dossier professionnel', description: 'Reliez le dossier à un compte existant, puis renseignez le matricule, le service, la fonction, la date d’embauche et la rémunération de base.' },
+  health: { title: 'Mettre à jour un dossier médical confidentiel', description: 'Ces informations sont sensibles. Ne saisissez que les éléments utiles à la sécurité de l’élève et aux interventions d’urgence.' },
+  discipline: { title: 'Consigner un incident de vie scolaire', description: 'Décrivez des faits observables, sans jugement personnel. Le responsable du suivi et la mesure prise pourront être documentés dans l’historique.' },
+  notifications: { title: 'Préparer une communication ciblée', description: 'Rédigez un message compréhensible et choisissez précisément les destinataires. Laisser la cible vide diffuse l’annonce à tout l’établissement.' },
+};
+
+const workflowGuidance: Record<string, { title: string; description: string }> = {
+  'library:loans': { title: 'Enregistrer un prêt', description: 'Sélectionnez un ouvrage disponible et la personne qui l’emprunte. La date de retour doit être postérieure ou égale à la date d’emprunt.' },
+  'transport:routes': { title: 'Définir un itinéraire', description: 'Saisissez les arrêts dans leur ordre de passage, l’horaire de service et, si nécessaire, le véhicule affecté.' },
+  'transport:assignments': { title: 'Inscrire un élève sur un itinéraire', description: 'L’affectation relie un élève inscrit à un itinéraire actif. Vérifiez la disponibilité avant de confirmer.' },
+  'canteen:subscriptions': { title: 'Activer un abonnement de cantine', description: 'Choisissez l’élève, la formule et sa date de fin de validité pour encadrer l’accès aux repas.' },
+  'inventory:transactions': { title: 'Tracer un mouvement de stock', description: 'Une entrée augmente le stock, une sortie le diminue et un ajustement remplace le stock par la quantité réellement constatée.' },
+  'hr:contracts': { title: 'Établir un contrat de travail', description: 'Reliez le contrat à un dossier employé actif et définissez les dates ainsi que les conditions applicables.' },
+  'hr:leaves': { title: 'Enregistrer une demande de congé', description: 'Choisissez le type de congé, les dates et le motif. La Direction pourra ensuite approuver ou refuser la demande.' },
+  'hr:payroll': { title: 'Préparer une fiche de paie', description: 'Sélectionnez l’employé et la période. Le net estimé est calculé à partir du salaire de base, des indemnités et des déductions.' },
 };
 
 const moduleReadPermissions: Record<string, string> = {
@@ -86,6 +112,7 @@ const moduleReadPermissions: Record<string, string> = {
   hr: 'hr.records.read',
   health: 'student.health.read',
   discipline: 'student.discipline.read',
+  notifications: 'notifications.manage',
 };
 
 const moduleManagePermissions: Record<string, string[]> = {
@@ -100,37 +127,38 @@ const moduleManagePermissions: Record<string, string[]> = {
   hr: ['hr.records.manage'],
   health: ['student.health.manage'],
   discipline: ['student.discipline.manage'],
+  notifications: ['notifications.manage'],
 };
 
 
 type WorkflowConfig = { id: string; title: string; endpoint: string; fields: Field[]; summary: string[] };
 const workflows: Record<string, WorkflowConfig[]> = {
   library: [{ id: 'loans', title: 'Prêts et retours', endpoint: '/operations/library/loans', summary: ['bookId', 'borrowerUserId', 'borrowDate', 'dueDate', 'status'], fields: [
-    { name: 'bookId', label: 'Identifiant du livre' }, { name: 'borrowerUserId', label: 'Identifiant du compte emprunteur' }, { name: 'borrowDate', label: 'Date d’emprunt', type: 'date', required: false }, { name: 'dueDate', label: 'Date de retour prévue', type: 'date' },
+    { name: 'bookId', label: 'Livre à emprunter' }, { name: 'borrowerUserId', label: 'Emprunteur' }, { name: 'borrowDate', label: 'Date d’emprunt', type: 'date', required: false }, { name: 'dueDate', label: 'Date de retour prévue', type: 'date' },
   ] }],
   transport: [
     { id: 'routes', title: 'Itinéraires', endpoint: '/operations/transport/routes', summary: ['name', 'stops', 'scheduleTime', 'vehicleId'], fields: [
-      { name: 'name', label: 'Nom de l’itinéraire' }, { name: 'stops', label: 'Arrêts (ordre de passage)', type: 'textarea' }, { name: 'scheduleTime', label: 'Horaire' }, { name: 'vehicleId', label: 'Identifiant du véhicule', required: false },
+      { name: 'name', label: 'Nom de l’itinéraire' }, { name: 'stops', label: 'Arrêts (ordre de passage)', type: 'textarea' }, { name: 'scheduleTime', label: 'Horaire' }, { name: 'vehicleId', label: 'Véhicule associé', required: false },
     ] },
     { id: 'assignments', title: 'Affectations des élèves', endpoint: '/operations/transport/assignments', summary: ['studentFirstName', 'studentLastName', 'studentMatricule', 'routeName', 'status'], fields: [
-      { name: 'studentId', label: 'Identifiant de l’élève' }, { name: 'routeId', label: 'Identifiant de l’itinéraire' },
+      { name: 'studentId', label: 'Élève concerné' }, { name: 'routeId', label: 'Itinéraire à attribuer' },
     ] },
   ],
   canteen: [{ id: 'subscriptions', title: 'Abonnements cantine', endpoint: '/operations/canteen/subscriptions', summary: ['studentId', 'planType', 'validUntil', 'status'], fields: [
-    { name: 'studentId', label: 'Identifiant de l’élève' }, { name: 'planType', label: 'Formule', type: 'select', options: [{ value: 'DAILY', label: 'Journalière' }, { value: 'MONTHLY', label: 'Mensuelle' }, { value: 'ANNUAL', label: 'Annuelle' }] }, { name: 'validUntil', label: 'Valable jusqu’au', type: 'date' },
+    { name: 'studentId', label: 'Élève concerné' }, { name: 'planType', label: 'Formule', type: 'select', options: [{ value: 'DAILY', label: 'Journalière' }, { value: 'MONTHLY', label: 'Mensuelle' }, { value: 'ANNUAL', label: 'Annuelle' }] }, { name: 'validUntil', label: 'Valable jusqu’au', type: 'date' },
   ] }],
   inventory: [{ id: 'transactions', title: 'Mouvements de stock', endpoint: '/operations/inventory/transactions', summary: ['itemName', 'transactionType', 'quantity', 'date', 'reference', 'notes'], fields: [
     { name: 'itemId', label: 'Article' }, { name: 'transactionType', label: 'Type de mouvement', type: 'select', options: [{ value: 'ENTRY', label: 'Entrée' }, { value: 'EXIT', label: 'Sortie' }, { value: 'ADJUSTMENT', label: 'Ajustement du stock' }] }, { name: 'quantity', label: 'Quantité', type: 'number' }, { name: 'date', label: 'Date', type: 'date', required: false }, { name: 'reference', label: 'Référence', required: false }, { name: 'notes', label: 'Notes', type: 'textarea', required: false },
   ] }],
   hr: [
     { id: 'contracts', title: 'Contrats', endpoint: '/operations/hr/contracts', summary: ['employeeName', 'employeeMatricule', 'contractType', 'startDate', 'endDate', 'status'], fields: [
-      { name: 'employeeId', label: 'Identifiant du dossier employé' }, { name: 'contractType', label: 'Type de contrat', type: 'select', options: [{ value: 'CDI', label: 'CDI' }, { value: 'CDD', label: 'CDD' }, { value: 'VACATION', label: 'Vacation' }] }, { name: 'startDate', label: 'Date de début', type: 'date' }, { name: 'endDate', label: 'Date de fin', type: 'date', required: false }, { name: 'terms', label: 'Conditions', type: 'textarea', required: false },
+      { name: 'employeeId', label: 'Employé concerné' }, { name: 'contractType', label: 'Type de contrat', type: 'select', options: [{ value: 'CDI', label: 'CDI' }, { value: 'CDD', label: 'CDD' }, { value: 'VACATION', label: 'Vacation' }] }, { name: 'startDate', label: 'Date de début', type: 'date' }, { name: 'endDate', label: 'Date de fin', type: 'date', required: false }, { name: 'terms', label: 'Conditions', type: 'textarea', required: false },
     ] },
     { id: 'leaves', title: 'Congés', endpoint: '/operations/hr/leaves', summary: ['employeeName', 'employeeMatricule', 'leaveType', 'startDate', 'endDate', 'status'], fields: [
-      { name: 'employeeId', label: 'Identifiant du dossier employé' }, { name: 'leaveType', label: 'Type de congé', type: 'select', options: [{ value: 'ANNUAL', label: 'Annuel' }, { value: 'SICK', label: 'Maladie' }, { value: 'MATERNITY', label: 'Maternité' }, { value: 'SPECIAL', label: 'Spécial' }] }, { name: 'startDate', label: 'Début', type: 'date' }, { name: 'endDate', label: 'Fin', type: 'date' }, { name: 'reason', label: 'Motif', type: 'textarea' },
+      { name: 'employeeId', label: 'Employé concerné' }, { name: 'leaveType', label: 'Type de congé', type: 'select', options: [{ value: 'ANNUAL', label: 'Annuel' }, { value: 'SICK', label: 'Maladie' }, { value: 'MATERNITY', label: 'Maternité' }, { value: 'SPECIAL', label: 'Spécial' }] }, { name: 'startDate', label: 'Début', type: 'date' }, { name: 'endDate', label: 'Fin', type: 'date' }, { name: 'reason', label: 'Motif', type: 'textarea' },
     ] },
     { id: 'payroll', title: 'Paie', endpoint: '/operations/hr/payroll', summary: ['employeeName', 'employeeMatricule', 'period', 'baseSalary', 'allowances', 'deductions', 'netSalary', 'status', 'paymentDate'], fields: [
-      { name: 'employeeId', label: 'Identifiant du dossier employé' }, { name: 'period', label: 'Période (AAAA-MM)' }, { name: 'baseSalary', label: 'Salaire de base', type: 'number', required: false }, { name: 'allowances', label: 'Indemnités', type: 'number', required: false }, { name: 'deductions', label: 'Déductions', type: 'number', required: false },
+      { name: 'employeeId', label: 'Employé concerné' }, { name: 'period', label: 'Période (AAAA-MM)' }, { name: 'baseSalary', label: 'Salaire de base', type: 'number', required: false }, { name: 'allowances', label: 'Indemnités', type: 'number', required: false }, { name: 'deductions', label: 'Déductions', type: 'number', required: false },
     ] },
   ],
 };
@@ -138,7 +166,7 @@ const workflows: Record<string, WorkflowConfig[]> = {
 const SchoolOperations: React.FC<{ initialModuleId?: string }> = ({ initialModuleId }) => {
   const { showToast } = useToast();
   const { language } = useLanguage();
-  const { user } = useAuth();
+  const { user, organization } = useAuth();
   const [activeId, setActiveId] = useState(initialModuleId || 'admissions');
   const [permissions, setPermissions] = useState<string[]>([]);
   const [permissionsLoaded, setPermissionsLoaded] = useState(false);
@@ -168,6 +196,7 @@ const SchoolOperations: React.FC<{ initialModuleId?: string }> = ({ initialModul
   const [disciplineEvents, setDisciplineEvents] = useState<Record<string, any[]>>({});
   const [disciplineResolutionDrafts, setDisciplineResolutionDrafts] = useState<Record<string, string>>({});
   const [hrUsers, setHrUsers] = useState<any[]>([]);
+  const [payrollEmployees, setPayrollEmployees] = useState<any[]>([]);
   const [maintenanceStaff, setMaintenanceStaff] = useState<any[]>([]);
   const [maintenanceCostDrafts, setMaintenanceCostDrafts] = useState<Record<string, string>>({});
   const [maintenanceEvents, setMaintenanceEvents] = useState<Record<string, any[]>>({});
@@ -176,20 +205,33 @@ const SchoolOperations: React.FC<{ initialModuleId?: string }> = ({ initialModul
 
   const activeWorkflows = (workflows[activeId] || []).filter(item => item.id !== 'payroll' || permissions.includes('hr.payroll.read'));
   const activeWorkflow = activeWorkflows.find(item => item.id === workflowId) || activeWorkflows[0];
+  const selectedBoardingStudent = boardingStudents.find(student => student.id === form.studentId);
+  const compatibleBoardingRooms = boardingRooms.filter(room =>
+    room.genderPolicy === 'MIXED' ||
+    (selectedBoardingStudent?.gender === 'M' && room.genderPolicy === 'BOYS') ||
+    (selectedBoardingStudent?.gender === 'F' && room.genderPolicy === 'GIRLS')
+  );
+  const selectedInventoryItem = rows.find(item => item.id === workflowForm.itemId);
+  const inventoryQuantity = Number(workflowForm.quantity) || 0;
+  const inventoryAfter = workflowForm.transactionType === 'ENTRY'
+    ? Number(selectedInventoryItem?.quantity || 0) + inventoryQuantity
+    : workflowForm.transactionType === 'EXIT'
+      ? Number(selectedInventoryItem?.quantity || 0) - inventoryQuantity
+      : inventoryQuantity;
+  const inventoryExitExceedsStock = activeId === 'inventory' && activeWorkflow?.id === 'transactions' &&
+    workflowForm.transactionType === 'EXIT' && inventoryQuantity > Number(selectedInventoryItem?.quantity || 0);
+  const payrollNetPreview = (Number(workflowForm.baseSalary) || 0) + (Number(workflowForm.allowances) || 0) - (Number(workflowForm.deductions) || 0);
   const visibleModules = useMemo(
     () => modules.filter((module) => {
-      const sensitiveModules = ['hr', 'health', 'discipline'];
-      if (user?.role === 'DIRECTION' && !sensitiveModules.includes(module.id)) return true;
       const required = moduleReadPermissions[module.id];
       return Boolean(required && permissions.includes(required));
     }),
-    [permissions, user?.role],
+    [permissions],
   );
   const active = useMemo(() => visibleModules.find(m => m.id === activeId) || visibleModules[0], [activeId, visibleModules]);
-  const sensitiveModules = ['hr', 'health', 'discipline'];
   const canManage = Boolean(active && (
-    (user?.role === 'DIRECTION' && !sensitiveModules.includes(active.id)) ||
-    (moduleManagePermissions[active.id] && moduleManagePermissions[active.id].every((permission) => permissions.includes(permission)))
+    moduleManagePermissions[active.id] &&
+    moduleManagePermissions[active.id].every((permission) => permissions.includes(permission))
   ));
   const canManageWorkflow = Boolean(activeWorkflow && (activeWorkflow.id === 'payroll' ? permissions.includes('hr.payroll.manage') : canManage));
 
@@ -275,8 +317,14 @@ const SchoolOperations: React.FC<{ initialModuleId?: string }> = ({ initialModul
             setDisciplineStaff(Array.isArray(staffData) ? staffData : []);
           }
         } else if (activeId === 'hr') {
-          const data = await apiFetch<any[]>('/operations/hr/users');
-          if (!cancelled) setHrUsers(Array.isArray(data) ? data : []);
+          const [data, payrollData] = await Promise.all([
+            apiFetch<any[]>('/operations/hr/users'),
+            permissions.includes('hr.payroll.read') ? apiFetch<any[]>('/operations/hr/payroll/employees') : Promise.resolve([]),
+          ]);
+          if (!cancelled) {
+            setHrUsers(Array.isArray(data) ? data : []);
+            setPayrollEmployees(Array.isArray(payrollData) ? payrollData : []);
+          }
         } else if (activeId === 'maintenance') {
           const data = await apiFetch<any[]>('/operations/maintenance/personnel');
           if (!cancelled) setMaintenanceStaff(Array.isArray(data) ? data : []);
@@ -287,7 +335,7 @@ const SchoolOperations: React.FC<{ initialModuleId?: string }> = ({ initialModul
     };
     void loadLookups();
     return () => { cancelled = true; };
-  }, [activeId, showToast]);
+  }, [activeId, permissions, showToast]);
 
   const loadWorkflow = useCallback(async () => {
     if (!activeWorkflow) { setWorkflowRows([]); return; }
@@ -596,6 +644,7 @@ const SchoolOperations: React.FC<{ initialModuleId?: string }> = ({ initialModul
 
         {showForm && canManage && <form onSubmit={submit} className="p-4 bg-[#F7F8F7] rounded-xl border border-[#E8ECEA] space-y-3">
           <div className="flex items-center justify-between"><h4 className="text-xs font-bold text-[#0B3D2E]">{active.title} — {activeId === 'health' && form.studentId && rows.some(row => row.studentId === form.studentId) ? 'modifier le dossier' : 'nouvel enregistrement'}</h4><button type="button" onClick={() => setShowForm(false)} className="text-xs text-[#69736D]">Fermer</button></div>
+          {formGuidance[activeId] && <div className="rounded-lg border border-[#DCE8DF] bg-white p-3"><p className="text-xs font-bold text-[#26372E]">{formGuidance[activeId].title}</p><p className="mt-1 text-[11px] leading-5 text-[#69736D]">{formGuidance[activeId].description}</p></div>}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {active.fields.map(field => <label key={field.name} className={field.type === 'textarea' ? 'sm:col-span-2 lg:col-span-3 space-y-1' : 'space-y-1'}>
               <span className="text-[11px] font-semibold text-[#46534B]">{field.label}{field.required === false ? ' (facultatif)' : ' *'}</span>
@@ -605,10 +654,10 @@ const SchoolOperations: React.FC<{ initialModuleId?: string }> = ({ initialModul
               field.name === 'studentId' && activeId === 'health' ? <select required disabled={Boolean(form.studentId && rows.some(row => row.studentId === form.studentId))} value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]"><option value="">Choisir un élève...</option>{healthStudents.map(student => <option key={student.id} value={student.id}>{student.lastName} {student.firstName} — {student.matricule}</option>)}</select> :
               field.name === 'studentId' && activeId === 'discipline' ? <select required value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]"><option value="">Choisir un élève...</option>{disciplineStudents.map(student => <option key={student.id} value={student.id}>{student.lastName} {student.firstName} — {student.matricule}</option>)}</select> :
               field.name === 'assignedToUserId' && activeId === 'discipline' ? <select value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs"><option value="">Aucun responsable</option>{disciplineStaff.map(person => <option key={person.id} value={person.id}>{person.fullName} — {person.role}</option>)}</select> :
-              field.name === 'studentId' && activeId === 'boardingAssignments' ? <select required value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]"><option value="">Choisir un élève...</option>{boardingStudents.map(student => <option key={student.id} value={student.id}>{student.lastName} {student.firstName} — {student.matricule}</option>)}</select> :
-              field.name === 'roomId' && activeId === 'boardingAssignments' ? <select required value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]"><option value="">Choisir une chambre...</option>{boardingRooms.map(room => <option key={room.id} value={room.id}>{room.code} — {room.name} ({room.availableBeds} lit(s) disponible(s))</option>)}</select> :
+              field.name === 'studentId' && activeId === 'boardingAssignments' ? <select required value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, studentId: e.target.value, roomId: '' }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]"><option value="">Choisir un élève...</option>{boardingStudents.map(student => <option key={student.id} value={student.id}>{student.lastName} {student.firstName} — {student.matricule}</option>)}</select> :
+              field.name === 'roomId' && activeId === 'boardingAssignments' ? <select required disabled={!form.studentId} value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]"><option value="">{form.studentId ? 'Choisir une chambre compatible...' : 'Sélectionner d’abord un élève'}</option>{compatibleBoardingRooms.map(room => <option key={room.id} value={room.id}>{room.code} — {room.name} ({room.availableBeds} lit(s) disponible(s))</option>)}</select> :
               field.type === 'select' ? <select required={field.required !== false} value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]"><option value="">Choisir...</option>{field.options?.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select> :
-              <input required={field.required !== false} type={field.type || 'text'} min={activeId === 'inventory' && field.name === 'quantity' ? 0 : undefined} max={activeId === 'inventory' && field.name === 'quantity' ? 1000000 : undefined} step={activeId === 'inventory' && field.name === 'unitValue' ? '0.01' : undefined} value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]" />}
+              <input required={field.required !== false} type={field.type || 'text'} min={activeId === 'inventory' && ['quantity', 'minThreshold', 'unitValue'].includes(field.name) ? 0 : ['capacity', 'totalCopies'].includes(field.name) ? 1 : activeId === 'hr' && field.name === 'baseSalary' ? 0 : activeId === 'maintenance' && field.name === 'cost' ? 0 : undefined} max={activeId === 'inventory' && field.name === 'quantity' ? 1000000 : field.name === 'birthDate' || (activeId === 'discipline' && field.name === 'incidentDate') ? new Date().toISOString().slice(0, 10) : undefined} step={['unitValue', 'baseSalary', 'cost'].includes(field.name) ? '0.01' : undefined} value={form[field.name] || ''} onChange={e => setForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white rounded-lg text-xs outline-none focus:border-[#18A66A]" />}
             </label>)}
           </div>
           <div className="flex justify-end"><button type="submit" disabled={saving} className="px-5 py-2.5 bg-[#0B3D2E] text-white text-xs font-bold rounded-lg disabled:opacity-50">{saving ? 'Enregistrement...' : 'Enregistrer'}</button></div>
@@ -621,23 +670,41 @@ const SchoolOperations: React.FC<{ initialModuleId?: string }> = ({ initialModul
           </div>
           {activeWorkflow && <>
             <div className="flex items-center justify-between gap-2"><div><h4 className="text-sm font-bold text-[#0B3D2E]">{activeWorkflow.title}</h4><p className="text-[11px] text-[#69736D]">Gestion reliée aux opérations serveur de cet établissement.</p></div><button type="button" onClick={loadWorkflow} disabled={workflowLoading} className="px-3 py-2 border border-[#DCE5DF] bg-white text-xs">Actualiser</button></div>
-            {canManageWorkflow && <form onSubmit={submitWorkflow} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 border-y border-[#E8ECEA] py-3">
+            {canManageWorkflow && <>
+              {workflowGuidance[`${activeId}:${activeWorkflow.id}`] && <div className="rounded-lg border border-[#DCE8DF] bg-white p-3"><p className="text-xs font-bold text-[#26372E]">{workflowGuidance[`${activeId}:${activeWorkflow.id}`].title}</p><p className="mt-1 text-[11px] leading-5 text-[#69736D]">{workflowGuidance[`${activeId}:${activeWorkflow.id}`].description}</p></div>}
+              <form onSubmit={submitWorkflow} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 border-y border-[#E8ECEA] py-3">
               {activeWorkflow.fields.map(field => <label key={field.name} className={field.type === 'textarea' ? 'sm:col-span-2 lg:col-span-3 space-y-1' : 'space-y-1'}>
                 <span className="text-[11px] font-semibold text-[#46534B]">{activeId === 'inventory' && activeWorkflow?.id === 'transactions' && field.name === 'quantity' && workflowForm.transactionType === 'ADJUSTMENT' ? 'Stock réel constaté après inventaire' : field.label}{field.required === false ? ' (facultatif)' : ' *'}</span>
                 {field.name === 'assignedToUserId' && activeId === 'maintenance' ? <select value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs"><option value="">Non attribué</option>{maintenanceStaff.map(person => <option key={person.id} value={person.id}>{person.fullName} — {person.role}</option>)}</select> : field.name === 'itemId' && activeId === 'inventory' ? <select required value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs"><option value="">Choisir un article...</option>{rows.map(item => <option key={item.id} value={item.id}>{item.name} — {item.quantity} en stock</option>)}</select> :
                 field.name === 'bookId' && activeId === 'library' ? <select required value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs"><option value="">Choisir un livre...</option>{rows.map(book => <option key={book.id} value={book.id}>{book.title} — {book.author} ({book.availableCopies} disponible(s))</option>)}</select> :
                 field.name === 'borrowerUserId' && activeId === 'library' ? <select required value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs"><option value="">Choisir un emprunteur...</option>{libraryBorrowers.map(item => <option key={item.id} value={item.id}>{item.fullName} — {item.role}</option>)}</select> :
-                field.name === 'employeeId' && activeId === 'hr' ? <select required value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs"><option value="">Choisir un dossier actif...</option>{rows.filter(employee => employee.status === 'ACTIVE').map(employee => <option key={employee.id} value={employee.id}>{employee.employeeName} — {employee.matricule} — {employee.position}</option>)}</select> :
+                field.name === 'employeeId' && activeId === 'hr' ? <select required value={workflowForm[field.name] || ''} onChange={e => { const employee = (activeWorkflow.id === 'payroll' ? payrollEmployees : rows).find(item => item.id === e.target.value); setWorkflowForm(v => ({ ...v, employeeId: e.target.value, ...(activeWorkflow.id === 'payroll' ? { baseSalary: employee?.baseSalary != null ? String(employee.baseSalary) : '' } : {}) })); }} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs"><option value="">Choisir un dossier actif...</option>{(activeWorkflow.id === 'payroll' ? payrollEmployees : rows.filter(employee => employee.status === 'ACTIVE')).map(employee => <option key={employee.id} value={employee.id}>{employee.employeeName} — {employee.matricule} — {employee.position}</option>)}</select> :
                 field.name === 'studentId' && activeId === 'transport' ? <select required value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs"><option value="">Choisir un élève...</option>{transportStudents.map(student => <option key={student.id} value={student.id}>{student.lastName} {student.firstName} — {student.matricule}</option>)}</select> :
                 field.name === 'studentId' && activeId === 'canteen' ? <select required value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs"><option value="">Choisir un élève...</option>{canteenStudents.map(student => <option key={student.id} value={student.id}>{student.lastName} {student.firstName} — {student.matricule}</option>)}</select> :
                 field.name === 'routeId' && activeId === 'transport' ? <select required value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs"><option value="">Choisir un itinéraire...</option>{transportRoutes.map(route => <option key={route.id} value={route.id}>{route.name} — {route.scheduleTime}</option>)}</select> :
                 field.name === 'vehicleId' && activeId === 'transport' ? <select value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs"><option value="">Aucun véhicule</option>{rows.map(vehicle => <option key={vehicle.id} value={vehicle.id}>{vehicle.plateNumber} — {vehicle.model}</option>)}</select> :
                 field.type === 'textarea' ? <textarea required={field.required !== false} value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} rows={2} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs" /> :
                 field.type === 'select' ? <select required={field.required !== false} value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs"><option value="">Choisir...</option>{field.options?.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select> :
-                <input required={field.required !== false} type={field.type || 'text'} min={activeId === 'inventory' && field.name === 'quantity' ? (workflowForm.transactionType === 'ADJUSTMENT' ? 0 : 1) : undefined} max={activeId === 'inventory' && field.name === 'quantity' ? 1000000 : undefined} value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs" />}
+                <input required={field.required !== false} type={field.type || 'text'} min={activeId === 'inventory' && field.name === 'quantity' ? (workflowForm.transactionType === 'ADJUSTMENT' ? 0 : 1) : activeId === 'hr' && field.name === 'endDate' ? workflowForm.startDate || undefined : activeId === 'hr' && activeWorkflow.id === 'contracts' && field.name === 'endDate' ? workflowForm.startDate || undefined : activeId === 'library' && field.name === 'dueDate' ? workflowForm.borrowDate || undefined : undefined} max={activeId === 'inventory' && field.name === 'quantity' ? 1000000 : undefined} step={activeId === 'hr' && ['baseSalary', 'allowances', 'deductions'].includes(field.name) ? '0.01' : undefined} value={workflowForm[field.name] || ''} onChange={e => setWorkflowForm(v => ({ ...v, [field.name]: e.target.value }))} className="w-full px-3 py-2 border border-[#E8ECEA] bg-white text-xs" />}
               </label>)}
-              <div className="sm:col-span-2 lg:col-span-3 flex justify-end"><button type="submit" disabled={workflowSaving} className="px-4 py-2 bg-[#0B3D2E] text-white text-xs font-bold disabled:opacity-50">{workflowSaving ? 'Enregistrement...' : 'Enregistrer'}</button></div>
-            </form>}
+              {activeId === 'hr' && activeWorkflow.id === 'payroll' && <div className="sm:col-span-2 lg:col-span-3 rounded-xl border border-[#DCE8DF] bg-white p-3">
+                <p className="text-xs font-bold text-[#26372E]">Simulation de la fiche de paie</p>
+                <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-4 text-xs">
+                  <div><p className="text-[10px] text-[#69736D]">Salaire de base</p><p className="mt-1 font-semibold tabular-nums">{(Number(workflowForm.baseSalary) || 0).toFixed(2)} {organization?.currency || 'HTG'}</p></div>
+                  <div><p className="text-[10px] text-[#69736D]">Indemnités</p><p className="mt-1 font-semibold tabular-nums">{(Number(workflowForm.allowances) || 0).toFixed(2)} {organization?.currency || 'HTG'}</p></div>
+                  <div><p className="text-[10px] text-[#69736D]">Déductions</p><p className="mt-1 font-semibold tabular-nums">{(Number(workflowForm.deductions) || 0).toFixed(2)} {organization?.currency || 'HTG'}</p></div>
+                  <div><p className="text-[10px] text-[#69736D]">Net estimé</p><p className={`mt-1 font-bold tabular-nums ${payrollNetPreview < 0 ? 'text-red-700' : 'text-[#0B3D2E]'}`}>{payrollNetPreview.toFixed(2)} {organization?.currency || 'HTG'}</p></div>
+                </div>
+                {payrollNetPreview < 0 && <p role="alert" className="mt-2 text-[11px] font-semibold text-red-700">Les déductions dépassent le total du salaire et des indemnités.</p>}
+              </div>}
+              {activeId === 'inventory' && activeWorkflow.id === 'transactions' && selectedInventoryItem && <div className="sm:col-span-2 lg:col-span-3 rounded-xl border border-[#DCE8DF] bg-white p-3">
+                <p className="text-xs font-bold text-[#26372E]">Contrôle du stock — {selectedInventoryItem.name}</p>
+                <div className="mt-2 grid grid-cols-2 gap-3 text-xs"><div><p className="text-[10px] text-[#69736D]">Stock actuel</p><p className="mt-1 font-semibold tabular-nums">{Number(selectedInventoryItem.quantity).toLocaleString('fr-FR')} {selectedInventoryItem.unit || ''}</p></div><div><p className="text-[10px] text-[#69736D]">Stock après mouvement</p><p className={`mt-1 font-bold tabular-nums ${inventoryAfter < 0 ? 'text-red-700' : 'text-[#0B3D2E]'}`}>{inventoryAfter.toLocaleString('fr-FR')} {selectedInventoryItem.unit || ''}</p></div></div>
+                {inventoryExitExceedsStock && <p role="alert" className="mt-2 text-[11px] font-semibold text-red-700">La sortie demandée dépasse le stock disponible.</p>}
+              </div>}
+              <div className="sm:col-span-2 lg:col-span-3 flex justify-end"><button type="submit" disabled={workflowSaving || inventoryExitExceedsStock || (activeId === 'hr' && activeWorkflow.id === 'payroll' && payrollNetPreview < 0)} className="px-4 py-2 bg-[#0B3D2E] text-white text-xs font-bold disabled:opacity-50">{workflowSaving ? 'Enregistrement...' : 'Enregistrer'}</button></div>
+              </form>
+            </>}
             <div className="hidden overflow-x-auto rounded-lg border border-[#E8ECEA] md:block"><table className="w-full min-w-[560px] text-left text-xs"><thead className="bg-[#F4F7F4]"><tr className="border-b border-[#E8ECEA] text-[#69736D]">{activeWorkflow.summary.map(key => <th key={key} className="px-3 py-3 font-semibold">{labels[key] || key}</th>)}{(activeWorkflow.id === 'loans' || activeWorkflow.id === 'leaves' || activeWorkflow.id === 'payroll' || activeWorkflow.id === 'contracts' || activeWorkflow.id === 'routes' || activeWorkflow.id === 'assignments' || activeWorkflow.id === 'subscriptions') && <th className="px-3 py-3">Action</th>}</tr></thead><tbody>
               {workflowRows.map((row, index) => <tr key={row.id || index} className="border-b border-[#F0F2F0] last:border-0 hover:bg-[#F8FAF8]">{activeWorkflow.summary.map(key => <td key={key} className="px-3 py-3 text-[#34423A]">{formatValue(row[key])}</td>)}{(activeWorkflow.id === 'loans' || activeWorkflow.id === 'leaves' || activeWorkflow.id === 'payroll' || activeWorkflow.id === 'contracts') && <td className="px-3 py-3">{activeWorkflow.id === 'loans' ? (row.status !== 'RETURNED' && canManageWorkflow ? <button type="button" onClick={() => returnLibraryLoan(row.id)} className="min-h-9 rounded-md border border-[#DCE5DF] px-2.5 text-[11px] font-semibold text-[#0B3D2E]">Enregistrer le retour</button> : '—') : activeWorkflow.id === 'leaves' ? (row.status === 'PENDING' && canManageWorkflow ? <div className="flex gap-1"><button type="button" onClick={() => decideLeave(row.id, 'APPROVED')} className="min-h-9 rounded-md border border-[#DCE5DF] px-2 text-[11px] text-[#0B3D2E]">Approuver</button><button type="button" onClick={() => decideLeave(row.id, 'REJECTED')} className="min-h-9 rounded-md border border-[#E8D7D7] px-2 text-[11px] text-[#9B2C2C]">Refuser</button></div> : '—') : activeWorkflow.id === 'contracts' ? (row.status === 'ACTIVE' && canManageWorkflow ? <div className="flex flex-wrap gap-1"><button type="button" onClick={() => closeHrContract(row.id, 'TERMINATED')} className="min-h-9 rounded-md border border-[#DCE5DF] px-2 text-[11px]">Clôturer</button><button type="button" onClick={() => closeHrContract(row.id, 'EXPIRED')} className="min-h-9 rounded-md border border-[#DCE5DF] px-2 text-[11px]">Expiré</button></div> : '—') : (row.status === 'DRAFT' && canManageWorkflow && row.createdByUserId && row.createdByUserId !== user?.id ? <button type="button" onClick={() => approvePayroll(row.id)} className="min-h-9 rounded-md border border-[#DCE5DF] px-2.5 text-[11px] font-semibold text-[#0B3D2E]">Approuver la paie</button> : row.status === 'APPROVED' && canManageWorkflow ? <button type="button" onClick={() => payPayroll(row.id)} className="min-h-9 rounded-md border border-[#DCE5DF] px-2.5 text-[11px] font-semibold text-[#0B3D2E]">Enregistrer le paiement</button> : row.status === 'DRAFT' && !row.createdByUserId ? 'À régulariser' : row.createdByUserId === user?.id && row.status === 'DRAFT' ? 'Créateur : approbation interdite' : '—')}</td>}{(activeWorkflow.id === 'routes' || activeWorkflow.id === 'assignments' || activeWorkflow.id === 'subscriptions') && <td className="px-3 py-3">{canManageWorkflow ? (activeWorkflow.id === 'subscriptions' ? <div className="flex flex-wrap gap-1">{row.status === 'ACTIVE' ? <><button type="button" onClick={() => changeCanteenStatus('subscriptions', row.id, 'SUSPENDED')} className="min-h-9 rounded-md border border-[#DCE5DF] px-2 text-[11px]">Suspendre</button><button type="button" onClick={() => changeCanteenStatus('subscriptions', row.id, 'ENDED')} className="min-h-9 rounded-md border border-[#DCE5DF] px-2 text-[11px]">Terminer</button></> : row.status === 'SUSPENDED' ? <button type="button" onClick={() => changeCanteenStatus('subscriptions', row.id, 'ACTIVE')} className="min-h-9 rounded-md border border-[#DCE5DF] px-2 text-[11px]">Réactiver</button> : '—'}</div> : activeWorkflow.id === 'routes' ? <button type="button" onClick={() => changeTransportStatus('routes', row.id, row.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE')} className="min-h-9 rounded-md border border-[#DCE5DF] px-2.5 text-[11px] font-semibold text-[#0B3D2E]">{row.status === 'ACTIVE' ? 'Désactiver' : 'Activer'}</button> : <div className="flex flex-wrap gap-1">{row.status === 'ACTIVE' ? <><button type="button" onClick={() => changeTransportStatus('assignments', row.id, 'SUSPENDED')} className="min-h-9 rounded-md border border-[#DCE5DF] px-2 text-[11px]">Suspendre</button><button type="button" onClick={() => changeTransportStatus('assignments', row.id, 'ENDED')} className="min-h-9 rounded-md border border-[#DCE5DF] px-2 text-[11px]">Terminer</button></> : row.status === 'SUSPENDED' ? <button type="button" onClick={() => changeTransportStatus('assignments', row.id, 'ACTIVE')} className="min-h-9 rounded-md border border-[#DCE5DF] px-2 text-[11px]">Réactiver</button> : '—'}</div>) : '—'}</td>}</tr>)}
               {!workflowRows.length && <tr><td colSpan={activeWorkflow.summary.length + ((activeWorkflow.id === 'loans' || activeWorkflow.id === 'leaves' || activeWorkflow.id === 'payroll' || activeWorkflow.id === 'contracts' || activeWorkflow.id === 'routes' || activeWorkflow.id === 'assignments' || activeWorkflow.id === 'subscriptions') ? 1 : 0)} className="px-3 py-8 text-center text-[#69736D]">{workflowLoading ? 'Chargement...' : 'Aucun enregistrement.'}</td></tr>}

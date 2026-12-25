@@ -86,3 +86,15 @@
     forced-color-adjust: auto;
   }
 }
+
+
+/* School receipt: print only the fixed, institution-neutral accounting document. */
+@page { size: A4 portrait; margin: 14mm; }
+@media print {
+  html, body, #root { min-height: 0 !important; background: #fff !important; }
+  body * { visibility: hidden !important; }
+  #school-haiti-receipt-print, #school-haiti-receipt-print * { visibility: visible !important; }
+  #school-haiti-receipt-print { position: absolute !important; inset: 0 auto auto 0 !important; width: 100% !important; max-width: none !important; margin: 0 !important; padding: 0 !important; border: 0 !important; box-shadow: none !important; color: #17251D !important; background: #fff !important; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  #school-haiti-receipt-print table { width: 100% !important; border-collapse: collapse !important; }
+  #school-haiti-receipt-print tr, #school-haiti-receipt-print section, #school-haiti-receipt-print footer { break-inside: avoid; }
+}
