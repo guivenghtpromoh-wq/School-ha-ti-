@@ -5,6 +5,7 @@ import { createExpressApp } from '../../server.ts';
 import { db, initDatabase } from '../../src/db/index.ts';
 import {
   academicYears,
+  documents,
   assignments,
   assessments,
   attendanceRecords,
@@ -192,6 +193,69 @@ describe('Academic role access with isolated school records', () => {
       .set('Authorization', `Bearer ${directionToken}`);
     expect(response.status).toBe(200);
     expect(response.body.map((teacher: any) => teacher.id)).toContain(ids.teacher);
+  });
+
+  it('document directory hides withdrawn students from parents, teachers, and the student account', async () => {
+    const enrolledDocumentId = 'academic_roles_doc_enrolled';
+    const withdrawnDocumentId = 'academic_roles_doc_withdrawn';
+    await db.insert(documents).values([
+      {
+        id: enrolledDocumentId, organizationId: ids.org, title: 'Document élève inscrit',
+        category: 'CERTIFICAT', fileUrl: '/documents/enrolled.pdf', studentId: ids.studentB,
+        uploadedByUserId: ids.direction,
+      },
+      {
+        id: withdrawnDocumentId, organizationId: ids.org, title: 'Document élève désinscrit',
+        category: 'CERTIFICAT', fileUrl: '/documents/withdrawn.pdf', studentId: ids.studentA,
+        uploadedByUserId: ids.direction,
+      },
+    ]).onConflictDoNothing();
+
+    await db.update(students).set({ status: 'WITHDRAWN' }).where(eq(students.id, ids.studentA));
+    try {
+      const parentDirectory = await request(app)
+        .get('/api/documents')
+        .set('Authorization', 'Bearer ' + parentToken);
+      expect(parentDirectory.status).toBe(200);
+      expect(parentDirectory.body.map((document: any) => document.id)).toContain(enrolledDocumentId);
+      expect(parentDirectory.body.map((document: any) => document.id)).not.toContain(withdrawnDocumentId);
+
+      const teacherDirectory = await request(app)
+        .get('/api/documents')
+        .set('Authorization', 'Bearer ' + teacherToken);
+      expect(teacherDirectory.status).toBe(200);
+      expect(teacherDirectory.body.map((document: any) => document.id)).toContain(enrolledDocumentId);
+      expect(teacherDirectory.body.map((document: any) => document.id)).not.toContain(withdrawnDocumentId);
+
+      const withdrawnStudentDirectory = await request(app)
+        .get('/api/documents')
+        .set('Authorization', 'Bearer ' + studentToken);
+      expect(withdrawnStudentDirectory.status).toBe(200);
+      expect(withdrawnStudentDirectory.body).toHaveLength(0);
+
+      const parentDirectLookup = await request(app)
+        .get('/api/documents?studentId=' + ids.studentA)
+        .set('Authorization', 'Bearer ' + parentToken);
+      expect(parentDirectLookup.status).toBe(403);
+
+      const parentDownload = await request(app)
+        .get('/api/documents/' + withdrawnDocumentId + '/download')
+        .set('Authorization', 'Bearer ' + parentToken);
+      expect(parentDownload.status).toBe(403);
+
+      const teacherDownload = await request(app)
+        .get('/api/documents/' + withdrawnDocumentId + '/download')
+        .set('Authorization', 'Bearer ' + teacherToken);
+      expect(teacherDownload.status).toBe(403);
+
+      const withdrawnStudentDownload = await request(app)
+        .get('/api/documents/' + withdrawnDocumentId + '/download')
+        .set('Authorization', 'Bearer ' + studentToken);
+      expect(withdrawnStudentDownload.status).toBe(403);
+    } finally {
+      await db.update(students).set({ status: 'ENROLLED' }).where(eq(students.id, ids.studentA));
+      await db.delete(documents).where(inArray(documents.id, [enrolledDocumentId, withdrawnDocumentId]));
+    }
   });
 
   it('teacher can see their assigned academic records but cannot inspect an unassigned class', async () => {

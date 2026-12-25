@@ -99,6 +99,20 @@
       "when": 1798156800000,
       "tag": "0079_attendance_timetable_slot",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798243200000,
+      "tag": "0080_finance_payment_payer",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798329600000,
+      "tag": "0081_class_based_fee_installments",
+      "breakpoints": true
     }
   ]
 }

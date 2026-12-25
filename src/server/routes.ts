@@ -3,6 +3,7 @@ import express, { Router, Response, NextFunction } from 'express';
 import crypto from 'crypto';
 import { z } from 'zod';
 import { db } from '../db/index.ts';
+import { calculateInvoiceAmountAdjustment, getFeeInstallmentName } from '../domain/feeInstallments.ts';
 import {
   organizations,
   academicYears,
@@ -69,6 +70,7 @@ import {
   messagingCommunityConversations,
   messagingClassChannels,
   invoices,
+  feeInstallments,
   cashRegisters,
   cashSessions,
   payments,
@@ -3019,7 +3021,37 @@ apiRouter.put('/students/:id', requireAuth, requireRole(['DIRECTION', 'ADMINISTR
     if (status) updateData.status = status;
     if (birthDate) updateData.birthDate = birthDate;
 
-    await db.update(students).set(updateData).where(and(eq(students.id, studentId), eq(students.organizationId, orgId)));
+    await db.transaction(async (tx: any) => {
+      await tx.update(students).set(updateData).where(and(eq(students.id, studentId), eq(students.organizationId, orgId)));
+      const targetClassId = classId !== undefined ? (classId || null) : existing[0].classId;
+      const targetStatus = status || existing[0].status;
+      const becameEnrolled = targetStatus === 'ENROLLED' && existing[0].status !== 'ENROLLED';
+      if (targetClassId && targetStatus === 'ENROLLED' && (targetClassId !== existing[0].classId || becameEnrolled)) {
+        const plansResult: any = await tx.execute(sql`
+          SELECT fi.id, fi.name, fi.amount, fi.currency, fi.due_date
+          FROM fee_installments fi
+          INNER JOIN academic_years ay ON ay.id = fi.academic_year_id
+          WHERE fi.organization_id = ${orgId} AND fi.class_id = ${targetClassId}
+            AND fi.is_active = TRUE AND ay.is_current = TRUE
+        `);
+        for (const plan of (plansResult.rows || plansResult)) {
+          const alreadyAssigned: any = await tx.execute(sql`
+            SELECT id FROM student_fee_installments
+            WHERE organization_id = ${orgId} AND student_id = ${studentId} AND fee_installment_id = ${plan.id} LIMIT 1
+          `);
+          if ((alreadyAssigned.rows || alreadyAssigned).length) continue;
+          const invoiceId = 'inv_' + crypto.randomUUID();
+          await tx.execute(sql`
+            INSERT INTO invoices (id, organization_id, student_id, title, amount, balance, due_date, status, currency)
+            VALUES (${invoiceId}, ${orgId}, ${studentId}, ${plan.name}, ${plan.amount}, ${plan.amount}, ${plan.due_date}, 'PENDING', ${plan.currency})
+          `);
+          await tx.execute(sql`
+            INSERT INTO student_fee_installments (id, organization_id, student_id, fee_installment_id, invoice_id)
+            VALUES (${'sfi_' + crypto.randomUUID()}, ${orgId}, ${studentId}, ${plan.id}, ${invoiceId})
+          `);
+        }
+      }
+    });
 
     await logAudit({
       organizationId: orgId,
@@ -3113,7 +3145,7 @@ apiRouter.post('/students', requireAuth, requireRole(['DIRECTION', 'ADMINISTRATI
         SELECT fi.id, fi.name, fi.amount, fi.currency, fi.due_date
         FROM fee_installments fi
         INNER JOIN academic_years ay ON ay.id = fi.academic_year_id
-        WHERE fi.organization_id = ${orgId} AND fi.is_active = TRUE AND ay.is_current = TRUE
+        WHERE fi.organization_id = ${orgId} AND fi.class_id = ${classId || null} AND fi.is_active = TRUE AND ay.is_current = TRUE
       `);
       const activePlans = activePlansResult.rows || activePlansResult;
       for (const plan of activePlans) {
@@ -3209,7 +3241,7 @@ apiRouter.post('/students/bulk-import', requireAuth, requireRole(['DIRECTION']),
           SELECT fi.id, fi.name, fi.amount, fi.currency, fi.due_date
           FROM fee_installments fi
           INNER JOIN academic_years ay ON ay.id = fi.academic_year_id
-          WHERE fi.organization_id = ${orgId} AND fi.is_active = TRUE AND ay.is_current = TRUE
+          WHERE fi.organization_id = ${orgId} AND fi.class_id = ${row.classId} AND fi.is_active = TRUE AND ay.is_current = TRUE
         `);
         const activePlans = activePlansResult.rows || activePlansResult;
         for (const plan of activePlans) {
@@ -5890,16 +5922,18 @@ apiRouter.get('/report-cards/:id/avatar', requireAuth, requireDirectionPersonnel
 apiRouter.get('/finance/installment-context', requireAuth, requireRole(['DIRECTION']), requireFinanceStaffPermission('finance.invoices.read'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const orgId = req.user!.organizationId;
-    const [academicYearRows, enrolledCountRows, organizationRows] = await Promise.all([
+    const [academicYearRows, enrolledCountRows, organizationRows, classRows] = await Promise.all([
       db.select({ id: academicYears.id, name: academicYears.name, isCurrent: academicYears.isCurrent })
         .from(academicYears).where(eq(academicYears.organizationId, orgId)),
       db.select({ count: count() }).from(students)
         .where(and(eq(students.organizationId, orgId), eq(students.status, 'ENROLLED'))),
       db.select({ currency: organizations.currency }).from(organizations)
         .where(eq(organizations.id, orgId)).limit(1),
+      db.execute(sql`SELECT c.id, c.name, c.level, c.section, COUNT(st.id)::int AS \"enrolledCount\" FROM classes c LEFT JOIN students st ON st.class_id = c.id AND st.organization_id = c.organization_id AND st.status = 'ENROLLED' WHERE c.organization_id = ${orgId} GROUP BY c.id ORDER BY c.level, c.name`),
     ]);
     return res.json({
       academicYears: academicYearRows,
+      classes: classRows.rows || classRows,
       enrolledStudentsCount: Number(enrolledCountRows[0]?.count || 0),
       currency: organizationRows[0]?.currency || 'HTG',
     });
@@ -5911,12 +5945,13 @@ apiRouter.get('/finance/installments', requireAuth, requireRole(['DIRECTION', 'C
   try {
     const orgId = req.user!.organizationId;
     const result: any = await db.execute(sql`
-      SELECT fi.id, fi.academic_year_id AS "academicYearId", fi.name,
+      SELECT fi.id, fi.academic_year_id AS "academicYearId", fi.class_id AS "classId", c.name AS "className", fi.name,
         fi.installment_number AS "installmentNumber", fi.amount, fi.currency,
         fi.due_date AS "dueDate", fi.is_required_for_report_card AS "requiredForReportCard",
         fi.is_active AS "isActive", COUNT(sfi.id)::int AS "assignedStudents"
       FROM fee_installments fi
-      LEFT JOIN student_fee_installments sfi ON sfi.fee_installment_id = fi.id
+      INNER JOIN classes c ON c.id = fi.class_id AND c.organization_id = fi.organization_id
+      LEFT JOIN student_fee_installments sfi ON sfi.fee_installment_id = fi.id AND sfi.organization_id = fi.organization_id
       WHERE fi.organization_id = ${orgId}
       GROUP BY fi.id
       ORDER BY fi.academic_year_id DESC, fi.installment_number ASC
@@ -5929,8 +5964,8 @@ apiRouter.post('/finance/installments', requireAuth, requireRole(['DIRECTION']),
   try {
     const input = z.object({
       academicYearId: z.string().min(1),
-      name: z.string().trim().min(1).max(120),
-      installmentNumber: z.number().int().positive().max(30),
+      classId: z.string().min(1),
+      installmentNumber: z.number().int().min(1).max(3),
       amount: z.coerce.number().finite().positive().max(100000000),
       currency: z.enum(['USD', 'HTG']).default('HTG'),
       dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -5938,29 +5973,34 @@ apiRouter.post('/finance/installments', requireAuth, requireRole(['DIRECTION']),
     }).parse(req.body);
     const orgId = req.user!.organizationId;
     if (!orgId) return res.status(403).json({ error: 'Établissement requis.' });
-    const [year] = await db.select({ id: academicYears.id }).from(academicYears)
+    const [year] = await db.select({ id: academicYears.id, isCurrent: academicYears.isCurrent }).from(academicYears)
       .where(and(eq(academicYears.id, input.academicYearId), eq(academicYears.organizationId, orgId))).limit(1);
     if (!year) return res.status(400).json({ error: 'Année scolaire invalide pour cet établissement.' });
+    const [targetClass] = await db.select({ id: classes.id }).from(classes).where(and(eq(classes.id, input.classId), eq(classes.organizationId, orgId))).limit(1);
+    if (!targetClass) return res.status(400).json({ error: 'Classe invalide pour cet établissement.' });
+    const installmentName = getFeeInstallmentName(input.installmentNumber);
+    if (!installmentName) return res.status(400).json({ error: 'Le numéro de versement doit être compris entre 1 et 3.' });
+    const [duplicate] = await db.select({ id: feeInstallments.id }).from(feeInstallments).where(and(eq(feeInstallments.organizationId, orgId), eq(feeInstallments.academicYearId, input.academicYearId), eq(feeInstallments.classId, input.classId), eq(feeInstallments.installmentNumber, input.installmentNumber))).limit(1);
+    if (duplicate) return res.status(409).json({ error: 'Ce versement est déjà configuré pour cette classe et cette année scolaire.' });
     const amount = input.amount.toFixed(2);
     const installmentId = 'fee_' + crypto.randomUUID();
-    const enrolled = await db.select({ id: students.id }).from(students)
-      .where(and(eq(students.organizationId, orgId), eq(students.status, 'ENROLLED')));
-    if (!enrolled.length) {
-      return res.status(409).json({ error: 'Aucun élève actuellement inscrit dans cet établissement. Le versement ne peut pas générer de factures.' });
-    }
+    const enrolled = year.isCurrent
+      ? await db.select({ id: students.id }).from(students)
+          .where(and(eq(students.organizationId, orgId), eq(students.classId, input.classId), eq(students.status, 'ENROLLED')))
+      : [];
     let assigned = 0;
     await db.transaction(async (tx: any) => {
       await tx.execute(sql`
         INSERT INTO fee_installments
-          (id, organization_id, academic_year_id, name, installment_number, amount, currency, due_date, is_required_for_report_card, is_active, created_by)
+          (id, organization_id, academic_year_id, class_id, name, installment_number, amount, currency, due_date, is_required_for_report_card, is_active, created_by)
         VALUES
-          (${installmentId}, ${orgId}, ${input.academicYearId}, ${input.name}, ${input.installmentNumber}, ${amount}, ${input.currency}, ${input.dueDate}, ${input.requiredForReportCard}, TRUE, ${req.user!.id})
+          (${installmentId}, ${orgId}, ${input.academicYearId}, ${input.classId}, ${installmentName}, ${input.installmentNumber}, ${amount}, ${input.currency}, ${input.dueDate}, ${input.requiredForReportCard}, TRUE, ${req.user!.id})
       `);
       for (const student of enrolled) {
         const invoiceId = 'inv_' + crypto.randomUUID();
         await tx.execute(sql`
           INSERT INTO invoices (id, organization_id, student_id, title, amount, balance, due_date, status, currency)
-          VALUES (${invoiceId}, ${orgId}, ${student.id}, ${input.name}, ${amount}, ${amount}, ${input.dueDate}, 'PENDING', ${input.currency})
+          VALUES (${invoiceId}, ${orgId}, ${student.id}, ${installmentName}, ${amount}, ${amount}, ${input.dueDate}, 'PENDING', ${input.currency})
         `);
         await tx.execute(sql`
           INSERT INTO student_fee_installments (id, organization_id, student_id, fee_installment_id, invoice_id)
@@ -5972,15 +6012,57 @@ apiRouter.post('/finance/installments', requireAuth, requireRole(['DIRECTION']),
     await logAudit({
       organizationId: orgId, userId: req.user!.id, action: 'CREATE_FEE_INSTALLMENT',
       entity: 'FEE_INSTALLMENT', entityId: installmentId,
-      details: 'Versement ' + input.installmentNumber + ' configuré (' + amount + ' ' + input.currency + '), factures créées pour ' + assigned + ' élèves.',
+      details: installmentName + ' configuré pour la classe ' + input.classId + ' (' + amount + ' ' + input.currency + '), factures créées pour ' + assigned + ' élèves.',
     });
-    return res.status(201).json({ success: true, installmentId, assignedStudents: assigned, amount, currency: input.currency });
+    return res.status(201).json({ success: true, installmentId, classId: input.classId, installmentName, assignedStudents: assigned, amount, currency: input.currency });
   } catch (err: any) { return sendError(res, err, req, 'CREATE_FEE_INSTALLMENT'); }
 });
 
-// ============================================================
-// 4. CASH FINANCE: CASH REGISTERS, INVOICES, PAYMENTS & DOUBLE-ENTRY
-// ============================================================
+// Update a class/year installment without rewriting completed payment history.
+apiRouter.put('/finance/installments/:id', requireAuth, requireRole(['DIRECTION']), requireFinanceStaffPermission('finance.invoices.manage'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const input = z.object({
+      amount: z.coerce.number().finite().positive().max(100000000),
+      dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      requiredForReportCard: z.boolean(),
+    }).parse(req.body);
+    const orgId = req.user!.organizationId;
+    const installmentId = req.params.id;
+    const [plan] = await db.select({ id: feeInstallments.id, name: feeInstallments.name, classId: feeInstallments.classId, academicYearId: feeInstallments.academicYearId, academicYearIsCurrent: academicYears.isCurrent })
+      .from(feeInstallments).innerJoin(academicYears, and(eq(academicYears.id, feeInstallments.academicYearId), eq(academicYears.organizationId, feeInstallments.organizationId))).where(and(eq(feeInstallments.id, installmentId), eq(feeInstallments.organizationId, orgId))).limit(1);
+    if (!plan || !plan.classId) return res.status(404).json({ error: 'Versement de classe introuvable.' });
+    const nextAmount = input.amount.toFixed(2);
+    await db.transaction(async (tx: any) => {
+      const linkedResult: any = plan.academicYearIsCurrent ? await tx.execute(sql`
+        SELECT i.id, i.amount, i.balance, i.status
+        FROM student_fee_installments sfi
+        INNER JOIN invoices i ON i.id = sfi.invoice_id AND i.organization_id = sfi.organization_id
+        WHERE sfi.organization_id = ${orgId} AND sfi.fee_installment_id = ${installmentId}
+        FOR UPDATE OF i
+      `) : { rows: [] };
+      const linked = linkedResult.rows || linkedResult;
+      const adjustments = linked.map((invoice: any) => ({ invoice, adjustment: calculateInvoiceAmountAdjustment(Number(invoice.amount), Number(invoice.balance), input.amount) }));
+      await tx.execute(sql`
+        UPDATE fee_installments SET amount = ${nextAmount}, due_date = ${input.dueDate},
+          is_required_for_report_card = ${input.requiredForReportCard}
+        WHERE id = ${installmentId} AND organization_id = ${orgId}
+      `);
+      for (const { invoice, adjustment } of adjustments) {
+        if (!adjustment) continue;
+        await tx.execute(sql`
+          UPDATE invoices SET amount = ${adjustment.amount}, balance = ${adjustment.balance},
+            due_date = ${input.dueDate}, status = ${adjustment.status}
+          WHERE id = ${invoice.id} AND organization_id = ${orgId}
+        `);
+      }
+    });
+    await logAudit({ organizationId: orgId, userId: req.user!.id, action: 'UPDATE_FEE_INSTALLMENT', entity: 'FEE_INSTALLMENT', entityId: installmentId, details: `Montant du ${plan.name} ajusté à ${nextAmount}. Les encaissements déjà réalisés sont conservés.` });
+    return res.json({ success: true, amount: nextAmount, preservedPayments: true });
+  } catch (err: any) {
+    if (err?.message?.includes('inférieur au montant déjà encaissé')) return res.status(409).json({ error: err.message });
+    return sendError(res, err, req, 'UPDATE_FEE_INSTALLMENT');
+  }
+});
 
 // ============================================================
 // 4. CASH FINANCE: CASH REGISTERS, INVOICES, PAYMENTS & DOUBLE-ENTRY
@@ -6332,7 +6414,7 @@ apiRouter.post('/finance/invoices', requireAuth, requireRole(['DIRECTION', 'COMP
 // Process Cash Payment & Generate Strict Official Receipt + Double-Entry Journal (With Idempotency Key)
 apiRouter.post('/finance/payments', requireAuth, requireRole(['DIRECTION', 'COMPTABILITE']), requireFinanceStaffPermission('finance.payments.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const { invoiceId, amountReceived, cashSessionId } = paymentCreateSchema.parse(req.body);
+    const { invoiceId, amountReceived, cashSessionId, payerName } = paymentCreateSchema.parse(req.body);
     const idempotencyKey = ((req.headers['idempotency-key'] as string) || req.body?.idempotencyKey || '').trim();
     const orgId = req.user!.organizationId;
     const amt = typeof amountReceived === 'number' ? amountReceived : parseFloat(amountReceived);
@@ -6451,6 +6533,7 @@ apiRouter.post('/finance/payments', requireAuth, requireRole(['DIRECTION', 'COMP
         studentId: invoice.student_id,
         cashSessionId: cashSessionId || null,
         cashierId: req.user!.id,
+        payerName,
         amountReceived: (amountReceivedCents / 100).toFixed(2),
         currency: invoice.currency || 'HTG',
         paymentMethod: 'CASH',
@@ -6468,6 +6551,7 @@ apiRouter.post('/finance/payments', requireAuth, requireRole(['DIRECTION', 'COMP
         amount: (amountReceivedCents / 100).toFixed(2),
         currency: invoice.currency || 'HTG',
         cashierName: req.user!.fullName,
+        payerName,
         invoiceTitle: invoice.title,
         balanceRemaining: newBalance.toFixed(2),
       });
@@ -6618,7 +6702,7 @@ apiRouter.get('/finance/refunds', requireAuth, requireRole(['DIRECTION', 'COMPTA
         createdAt: paymentRefunds.createdAt,
         receiptNumber: payments.receiptNumber,
       }).from(paymentRefunds)
-        .innerJoin(payments, eq(payments.id, paymentRefunds.paymentId))
+        .innerJoin(payments, and(eq(payments.id, paymentRefunds.paymentId), eq(payments.organizationId, organizationId)))
         .where(conditions)
         .orderBy(desc(paymentRefunds.createdAt))
         .limit(limit)
@@ -6817,7 +6901,7 @@ apiRouter.get('/finance/payments', requireAuth, requireFinanceStaffPermission('f
       db
         .select({ count: count() })
         .from(payments)
-        .innerJoin(students, eq(students.id, payments.studentId))
+        .innerJoin(students, and(eq(students.id, payments.studentId), eq(students.organizationId, orgId)))
         .where(and(...paymentConditions)),
       db
         .select({
@@ -6840,10 +6924,10 @@ apiRouter.get('/finance/payments', requireAuth, requireFinanceStaffPermission('f
           cashierName: users.fullName,
         })
         .from(payments)
-        .innerJoin(students, eq(students.id, payments.studentId))
+        .innerJoin(students, and(eq(students.id, payments.studentId), eq(students.organizationId, orgId)))
         .leftJoin(classes, and(eq(classes.id, students.classId), eq(classes.organizationId, orgId)))
-        .innerJoin(invoices, eq(invoices.id, payments.invoiceId))
-        .leftJoin(users, eq(users.id, payments.cashierId))
+        .innerJoin(invoices, and(eq(invoices.id, payments.invoiceId), eq(invoices.organizationId, orgId)))
+        .leftJoin(users, and(eq(users.id, payments.cashierId), eq(users.organizationId, orgId)))
         .where(and(...paymentConditions))
         .orderBy(desc(payments.createdAt))
         .limit(limit)
@@ -6903,7 +6987,7 @@ apiRouter.get('/finance/receipts', requireAuth, requireFinanceStaffPermission('f
     const [countResult, list] = await Promise.all([
       db.select({ count: count() })
         .from(receipts)
-        .innerJoin(payments, eq(payments.id, receipts.paymentId))
+        .innerJoin(payments, and(eq(payments.id, receipts.paymentId), eq(payments.organizationId, orgId)))
         .where(and(...receiptConditions)),
       db.select({
         id: receipts.id,
@@ -6914,12 +6998,13 @@ apiRouter.get('/finance/receipts', requireAuth, requireFinanceStaffPermission('f
         amount: receipts.amount,
         currency: receipts.currency,
         cashierName: receipts.cashierName,
+        payerName: receipts.payerName,
         invoiceTitle: receipts.invoiceTitle,
         balanceRemaining: receipts.balanceRemaining,
         createdAt: receipts.createdAt,
       })
         .from(receipts)
-        .innerJoin(payments, eq(payments.id, receipts.paymentId))
+        .innerJoin(payments, and(eq(payments.id, receipts.paymentId), eq(payments.organizationId, orgId)))
         .where(and(...receiptConditions))
         .orderBy(desc(receipts.createdAt))
         .limit(limit)
@@ -6957,12 +7042,21 @@ apiRouter.get('/finance/receipts/:receiptNumber', requireAuth, requireFinanceSta
         amount: receipts.amount,
         currency: receipts.currency,
         cashierName: receipts.cashierName,
+        payerName: receipts.payerName,
         invoiceTitle: receipts.invoiceTitle,
         balanceRemaining: receipts.balanceRemaining,
         createdAt: receipts.createdAt,
+        paymentMethod: payments.paymentMethod,
+        invoiceAmount: invoices.amount,
+        organizationName: organizations.name,
+        organizationAddress: organizations.address,
+        organizationPhone: organizations.phone,
+        organizationEmail: organizations.email,
       })
       .from(receipts)
-      .innerJoin(payments, eq(payments.id, receipts.paymentId))
+      .innerJoin(payments, and(eq(payments.id, receipts.paymentId), eq(payments.organizationId, orgId)))
+      .innerJoin(invoices, and(eq(invoices.id, payments.invoiceId), eq(invoices.organizationId, orgId)))
+      .innerJoin(organizations, eq(organizations.id, payments.organizationId))
       .where(and(eq(receipts.receiptNumber, rcptNumber), eq(payments.organizationId, orgId)))
       .limit(1);
 
@@ -10746,7 +10840,7 @@ apiRouter.get('/documents', requireAuth, requireDocumentDirectoryPermission('doc
         const classStudents = await db
           .select({ id: students.id })
           .from(students)
-          .where(and(inArray(students.classId, assignedClassIds), eq(students.organizationId, orgId)));
+          .where(and(inArray(students.classId, assignedClassIds), eq(students.organizationId, orgId), eq(students.status, 'ENROLLED')));
         allowedStudentIds = classStudents.map((s: { id: string }) => s.id);
       }
 
@@ -10760,13 +10854,21 @@ apiRouter.get('/documents', requireAuth, requireDocumentDirectoryPermission('doc
       baseDocConditions.push(or(...profConditions));
     } else if (user.role === 'ELEVE') {
       const student = await getStudentForUser(user.id, orgId);
-      if (!student) {
+      if (!student || student.status !== 'ENROLLED') {
         res.setHeader('X-Total-Count', 0);
         return res.json(req.query.paginated === 'true' ? { data: [], pagination: { total: 0, page, limit, totalPages: 0, hasMore: false } } : []);
       }
       baseDocConditions.push(eq(documents.studentId, student.id));
     } else if (user.role === 'PARENT') {
-      const childrenIds = await getGuardianChildrenIds(user.id, orgId);
+      const guardianChildIds = await getGuardianChildrenIds(user.id, orgId);
+      const enrolledChildren = guardianChildIds.length > 0
+        ? await db.select({ id: students.id }).from(students).where(and(
+            inArray(students.id, guardianChildIds),
+            eq(students.organizationId, orgId),
+            eq(students.status, 'ENROLLED'),
+          ))
+        : [];
+      const childrenIds = enrolledChildren.map((student) => student.id);
       if (childrenIds.length === 0) {
         res.setHeader('X-Total-Count', 0);
         return res.json(req.query.paginated === 'true' ? { data: [], pagination: { total: 0, page, limit, totalPages: 0, hasMore: false } } : []);
@@ -10974,7 +11076,11 @@ apiRouter.get('/documents/local/:filename', requireAuth, async (req: Authenticat
           return res.status(403).json({ error: 'Une habilitation explicite est requise pour cette catégorie de document.' });
         }
       }
-      const allowed = schoolDoc.studentId ? await requireStudentAccess(user, schoolDoc.studentId) : await requireDocumentAccess(user, schoolDoc.id);
+      const allowed = user.role === 'ADMINISTRATION'
+        ? true
+        : schoolDoc.studentId
+          ? await requireStudentAccess(user, schoolDoc.studentId)
+          : await requireDocumentAccess(user, schoolDoc.id);
       if (!allowed) return res.status(403).json({ error: 'Accès refusé à ce document.' });
       await logAudit({ organizationId: orgId, userId: user.id, action: 'DOWNLOAD_DOCUMENT', entity: 'DOCUMENT', entityId: schoolDoc.id, details: 'Téléchargement d’un document scolaire.' });
     } else {

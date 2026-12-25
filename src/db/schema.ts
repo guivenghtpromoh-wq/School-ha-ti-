@@ -693,6 +693,7 @@ export const feeInstallments = pgTable('fee_installments', {
   id: text('id').primaryKey(),
   organizationId: text('organization_id').references(() => organizations.id).notNull(),
   academicYearId: text('academic_year_id').references(() => academicYears.id).notNull(),
+  classId: text('class_id').references(() => classes.id),
   name: text('name').notNull(),
   installmentNumber: integer('installment_number').notNull(),
   amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
@@ -703,7 +704,7 @@ export const feeInstallments = pgTable('fee_installments', {
   createdBy: text('created_by').references(() => users.id).notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 }, (table) => ({
-  organizationYearNumberUnique: unique('fee_installments_org_year_number_unique').on(table.organizationId, table.academicYearId, table.installmentNumber),
+  organizationYearClassNumberUnique: uniqueIndex('fee_installments_org_year_class_number_uq').on(table.organizationId, table.academicYearId, table.classId, table.installmentNumber).where(sql`${table.classId} IS NOT NULL`),
 }));
 
 export const studentFeeInstallments = pgTable('student_fee_installments', {
@@ -749,6 +750,7 @@ export const payments = pgTable('payments', {
   studentId: text('student_id').references(() => students.id).notNull(),
   cashSessionId: text('cash_session_id').references(() => cashSessions.id),
   cashierId: text('cashier_id').references(() => users.id).notNull(),
+  payerName: text('payer_name').default('Non renseigné').notNull(),
   amountReceived: numeric('amount_received', { precision: 12, scale: 2 }).notNull(),
   currency: text('currency').default('HTG').notNull(),
   paymentMethod: text('payment_method').default('CASH').notNull(), // STRICTLY CASH ONLY
@@ -766,6 +768,7 @@ export const receipts = pgTable('receipts', {
   amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
   currency: text('currency').default('HTG').notNull(),
   cashierName: text('cashier_name').notNull(),
+  payerName: text('payer_name').default('Non renseigné').notNull(),
   invoiceTitle: text('invoice_title').notNull(),
   balanceRemaining: numeric('balance_remaining', { precision: 12, scale: 2 }).notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),

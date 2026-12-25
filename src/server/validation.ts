@@ -185,6 +185,7 @@ export const invoiceCreateSchema = z.object({
 
 export const paymentCreateSchema = z.object({
   invoiceId: z.string().min(1, 'Facture requise.'),
+  payerName: z.string().trim().min(2, 'Le nom du payeur est requis.').max(160, 'Le nom du payeur est trop long.'),
   amountReceived: z.coerce.number().positive('Le montant reçu doit être supérieur à zéro.'),
   cashSessionId: z.string().optional().nullable(),
   idempotencyKey: z.string().optional(),
