@@ -87,7 +87,7 @@ studentLifecycleRouter.post('/students/:studentId/lifecycle',...manageLifecycle,
 studentLifecycleRouter.post('/students/:studentId/re-enroll',...manageLifecycle,async(req:AuthenticatedRequest,res:Response)=>{
  const org=req.user!.organizationId!,actor=req.user!.id;
  try{
-  const yearId=String(req.body?.academicYearId||'').trim(),classId=typeof req.body?.classId==='string'&&req.body.classId.trim()?req.body.classId.trim():null;
+  const yearId=String(req.body?.academicYearId||'').trim(),classId=typeof req.body?.classId==='string'&&req.body.classId.trim()?req.body.classId.trim():null,hasClassChange=Object.prototype.hasOwnProperty.call(req.body||{},'classId');
   const startDate=dateOnly(req.body?.startDate),reason=reasonText(req.body?.reason);if(!yearId)throw new Error('Année scolaire obligatoire.');
   const outcome=await db.transaction(async tx=>{
    const locked:any=await tx.execute(sql`SELECT id,status FROM students WHERE id=${req.params.studentId} AND organization_id=${org} FOR UPDATE`);
@@ -96,16 +96,17 @@ studentLifecycleRouter.post('/students/:studentId/re-enroll',...manageLifecycle,
    const [year]=await tx.select({id:academicYears.id}).from(academicYears).where(and(eq(academicYears.id,yearId),eq(academicYears.organizationId,org))).limit(1);
    if(!year)throw new Error('Année scolaire introuvable dans cet établissement.');
    if(classId){const [cl]=await tx.select({id:classes.id}).from(classes).where(and(eq(classes.id,classId),eq(classes.organizationId,org))).limit(1);if(!cl)throw new Error('Classe introuvable dans cet établissement.');}
+   const nextClassId=hasClassChange?classId:student.classId;
    const [existing]=await tx.select({id:studentEnrollments.id}).from(studentEnrollments).where(and(eq(studentEnrollments.organizationId,org),eq(studentEnrollments.studentId,student.id),eq(studentEnrollments.academicYearId,yearId))).limit(1);
    if(existing)throw new Error('Cet élève possède déjà une inscription pour cette année scolaire.');
    await tx.update(studentEnrollments).set({status:'COMPLETED',endDate:startDate}).where(and(eq(studentEnrollments.organizationId,org),eq(studentEnrollments.studentId,student.id),eq(studentEnrollments.status,'ACTIVE')));
-   await tx.insert(studentEnrollments).values({id:'sen_'+crypto.randomUUID(),organizationId:org,studentId:student.id,academicYearId:yearId,classId,status:'ACTIVE',startDate,endDate:'',createdByUserId:actor});
+   await tx.insert(studentEnrollments).values({id:'sen_'+crypto.randomUUID(),organizationId:org,studentId:student.id,academicYearId:yearId,classId:nextClassId,status:'ACTIVE',startDate,endDate:'',createdByUserId:actor});
    const from=String(student.status),to='ACTIVE';
-   await tx.update(students).set({status:to,classId}).where(and(eq(students.id,student.id),eq(students.organizationId,org)));
-   if (classId && classId !== student.classId) await tx.insert(studentClassHistory).values({ id:'sch_'+crypto.randomUUID(), organizationId:org, studentId:student.id, academicYearId:yearId, fromClassId:student.classId || null, toClassId:classId, effectiveDate:startDate, reason, changedByUserId:actor });
+   await tx.update(students).set({status:to,classId:nextClassId}).where(and(eq(students.id,student.id),eq(students.organizationId,org)));
+   if (nextClassId !== student.classId) await tx.insert(studentClassHistory).values({ id:'sch_'+crypto.randomUUID(), organizationId:org, studentId:student.id, academicYearId:yearId, fromClassId:student.classId || null, toClassId:nextClassId || null, effectiveDate:startDate, reason, changedByUserId:actor });
    await tx.execute(sql`INSERT INTO student_lifecycle_events(id,organization_id,student_id,event_type,from_status,to_status,reason,effective_date,actor_user_id,metadata)
-    VALUES(${'sle_'+crypto.randomUUID()},${org},${student.id},'REENROLLED',${from},${to},${reason},${startDate},${actor},${JSON.stringify({academicYearId:yearId,classId})}::jsonb)`);
-   return {studentId:student.id,academicYearId:yearId,classId,status:to,effectiveDate:startDate};
+    VALUES(${'sle_'+crypto.randomUUID()},${org},${student.id},'REENROLLED',${from},${to},${reason},${startDate},${actor},${JSON.stringify({academicYearId:yearId,classId:nextClassId})}::jsonb)`);
+   return {studentId:student.id,academicYearId:yearId,classId:nextClassId,status:to,effectiveDate:startDate};
   });
   if(!outcome)return res.status(404).json({error:'Dossier élève introuvable.'});
   return res.status(201).json(outcome);
