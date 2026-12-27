@@ -214,15 +214,33 @@ schoolOperationsRouter.post('/public/admissions/status/:trackingCode/documents',
       organizationId, category: 'STUDENT_ADMISSION_' + category,
     });
     uploadedFileUrl = stored.fileUrl;
-    const [document] = await db.insert(admissionDocuments).values({
-      id: 'adm_doc_' + crypto.randomUUID(),
-      organizationId, admissionId: admission.id, category,
-      fileName: safeFileName, contentType: verifiedMime, fileSize: buffer.length,
-      storageKey: stored.storageKey, storageType: stored.storageType,
-    }).returning({
-      id: admissionDocuments.id, category: admissionDocuments.category,
-      fileName: admissionDocuments.fileName, fileSize: admissionDocuments.fileSize,
-      createdAt: admissionDocuments.createdAt,
+    const document = await db.transaction(async (tx) => {
+      const [lockedAdmission] = await tx.select({ status: admissions.status }).from(admissions)
+        .where(and(eq(admissions.id, admission.id), eq(admissions.organizationId, organizationId!)))
+        .for('update').limit(1);
+      if (!lockedAdmission || ['REJECTED', 'WITHDRAWN', 'ENROLLED'].includes(lockedAdmission.status)) {
+        throw new Error('Le dépôt de pièces est fermé pour cette demande.');
+      }
+      const existingDocuments = await tx.select({ fileSize: admissionDocuments.fileSize })
+        .from(admissionDocuments).where(and(
+          eq(admissionDocuments.organizationId, organizationId!),
+          eq(admissionDocuments.admissionId, admission.id),
+        ));
+      const totalBytes = existingDocuments.reduce((sum, item) => sum + item.fileSize, 0);
+      if (existingDocuments.length >= 10 || totalBytes + buffer.length > 20 * 1024 * 1024) {
+        throw new Error('Cette demande a atteint la limite de 10 pièces ou 20 Mo au total.');
+      }
+      const [row] = await tx.insert(admissionDocuments).values({
+        id: 'adm_doc_' + crypto.randomUUID(),
+        organizationId: organizationId!, admissionId: admission.id, category,
+        fileName: safeFileName, contentType: verifiedMime, fileSize: buffer.length,
+        storageKey: stored.storageKey, storageType: stored.storageType,
+      }).returning({
+        id: admissionDocuments.id, category: admissionDocuments.category,
+        fileName: admissionDocuments.fileName, fileSize: admissionDocuments.fileSize,
+        createdAt: admissionDocuments.createdAt,
+      });
+      return row;
     });
     uploadedFileUrl = null;
     return res.status(201).json(document);
@@ -245,6 +263,7 @@ schoolOperationsRouter.get('/public/admissions/status/:trackingCode', publicAdmi
       updatedAt: admissions.updatedAt,
     }).from(admissions).where(eq(admissions.trackingCodeHash, trackingCodeHash)).limit(1);
     if (!admission) return res.status(404).json({ error: 'Code de suivi invalide.' });
+    res.setHeader('Cache-Control', 'private, no-store');
     return res.json({
       status: admission.status,
       message: admission.status === 'NEEDS_INFORMATION'
@@ -400,6 +419,7 @@ schoolOperationsRouter.get('/operations/admissions/:id/documents', ...admissions
     const [admission] = await db.select({ id: admissions.id }).from(admissions)
       .where(and(eq(admissions.id, req.params.id), eq(admissions.organizationId, org))).limit(1);
     if (!admission) return res.status(404).json({ error: 'Demande d’admission introuvable.' });
+    res.setHeader('Cache-Control', 'private, no-store');
     const rows = await db.select({
       id: admissionDocuments.id, category: admissionDocuments.category,
       fileName: admissionDocuments.fileName, contentType: admissionDocuments.contentType,
@@ -422,6 +442,7 @@ schoolOperationsRouter.get('/operations/admissions/:id/documents/:documentId/dow
     )).limit(1);
     if (!document) return res.status(404).json({ error: 'Pièce justificative introuvable.' });
     const buffer = await readStoredFile(document.storageKey, document.storageType as any, org);
+    res.setHeader('Cache-Control', 'private, no-store');
     const safeName = document.fileName.replace(/[^a-zA-Z0-9._-]/g, '_');
     res.setHeader('Content-Type', document.contentType);
     res.setHeader('Content-Length', buffer.length);
