@@ -517,6 +517,24 @@ describe('Institutional Setup & API Flow Integration', () => {
     })).rejects.toThrow(/immutable/i);
   });
 
+  it('should export an administrative archive only to authorized users and without private storage URLs', async () => {
+    const authorized = await request(app).get(`/api/students/${phase3StudentId}/archive-export`)
+      .set('Authorization', `Bearer ${tenantADirectionToken}`);
+    expect(authorized.status).toBe(200);
+    expect(authorized.headers['content-disposition']).toContain('student-');
+    expect(authorized.body.schemaVersion).toBe(1);
+    expect(authorized.body.student.id).toBe(phase3StudentId);
+    expect(authorized.body).toHaveProperty('family');
+    expect(authorized.body).toHaveProperty('enrollments');
+    expect(authorized.body).toHaveProperty('classHistory');
+    expect(authorized.body).toHaveProperty('lifecycleEvents');
+    expect(JSON.stringify(authorized.body)).not.toContain('fileUrl');
+
+    const foreign = await request(app).get(`/api/students/${phase3StudentId}/archive-export`)
+      .set('Authorization', `Bearer ${tenantBDirectionToken}`);
+    expect(foreign.status).toBe(403);
+  });
+
   afterAll(async () => {
     const [testAdmission] = await db.select({ id: admissions.id, convertedStudentId: admissions.convertedStudentId })
       .from(admissions).where(eq(admissions.parentEmail, 'responsable.admission@test.ht')).limit(1);
