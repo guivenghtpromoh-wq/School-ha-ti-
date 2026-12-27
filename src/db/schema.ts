@@ -333,6 +333,21 @@ export const admissions = pgTable('admissions', {
   uniqueIndex('admissions_converted_student_id_uq').on(table.convertedStudentId),
 ]);
 
+export const admissionDocuments = pgTable('admission_documents', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  admissionId: text('admission_id').references(() => admissions.id).notNull(),
+  category: text('category').notNull(),
+  fileName: text('file_name').notNull(),
+  contentType: text('content_type').notNull(),
+  fileSize: integer('file_size').notNull(),
+  storageKey: text('storage_key').notNull(),
+  storageType: text('storage_type').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => [
+  index('admission_documents_org_admission_created_idx').on(table.organizationId, table.admissionId, table.createdAt),
+]);
+
 // 21. ASSIGNMENTS (Devoirs)
 export const assignments = pgTable('assignments', {
   id: text('id').primaryKey(),
