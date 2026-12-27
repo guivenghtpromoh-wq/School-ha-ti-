@@ -2,7 +2,7 @@
 
 **Branche :** `feat/direction-permissions-governance`  
 **PR unique :** #122  
-**Statut :** Phase 1 validée par CI complète ; Phase 2 en cours ; Phases 3 à 5 non commencées.
+**Statut :** Phases 1 et 2 validées par CI complète ; Phase 3 en cours ; Phases 4 et 5 non commencées.
 
 ## Objectif
 
@@ -95,4 +95,21 @@ Travaux déjà intégrés dans la branche :
 - Ajout du formulaire public, du suivi de demande, du dépôt de pièces et des actions Direction.
 - Ajout de tests d'intégration du parcours public, des transitions, de l'absence d'exposition des données personnelles et de la conversion idempotente.
 
-**Restant avant validation de la Phase 2 :** exécuter la CI complète sur l'ensemble des changements, corriger tous les échecs, vérifier les migrations PostgreSQL et les tests d'isolation/permissions, puis confirmer que le parcours fonctionne de bout en bout. La Phase 2 reste non validée tant que ces contrôles ne sont pas tous réussis.
+**Validation Phase 2 :** CI Push, CI Pull Request et les deux scans de secrets ont réussi sur le commit `5cddde66fb95a763a540f2dda65c4ad90b05884f`. La Phase 2 est validée ; le PR reste ouvert, en brouillon et non fusionné.
+
+## Avancement Phase 3 — en cours
+
+Travaux intégrés dans la branche :
+
+- Ajout d'un modèle d'inscription annuelle distinct du dossier permanent, avec unicité élève/année scolaire et index de recherche par année/classe.
+- Ajout d'un historique append-only des affectations de classe, avec classe précédente, classe cible, année scolaire, date d'effet, motif et auteur.
+- Toute modification de classe via la route existante exige désormais un motif et une année scolaire courante ; la réaffectation met à jour l'inscription annuelle et conserve l'événement précédent.
+- Une réaffectation de classe ne déclenche plus de création automatique de facture ; les effets financiers restent séparés de la mutation administrative.
+- La création d'un dossier élève et la conversion d'une admission créent une inscription annuelle et une première affectation historisée lorsque l'établissement possède une année courante configurée.
+- Le lien parent/enfant porte désormais sa propre relation familiale, indépendante de la relation générale du responsable.
+- Ajout d'une route de gestion du lien familial par élève, avec contrôle tenant, choix du responsable principal, financier et d'urgence.
+- Ajout d'un endpoint de dossier administratif regroupant les données de l'élève, les liens familiaux, les inscriptions annuelles et l'historique des classes ; accès réservé à Direction/Administration.
+- Migration `0085_student_family_annual_enrollment.sql` : précontrôle des doublons familiaux, ajout de la relation sur le lien, contrainte d'unicité, tables d'inscription annuelle et d'historique.
+- Ajout de tests d'intégration couvrant création, inscription annuelle, relation familiale, réaffectation motivée, historique et isolation inter-établissements.
+
+**Restant avant validation de la Phase 3 :** vérifier la migration PostgreSQL, TypeScript, les tests d'intégration et la CI complète sur la PR ; corriger les échecs éventuels. Les historiques existants ne sont pas rétro-remplis avec des dates inventées.
