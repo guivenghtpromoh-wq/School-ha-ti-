@@ -5,7 +5,7 @@ import { createRedisRateLimitStore } from './rate-limit-store.ts';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '../db/index.ts';
 import {
-  admissions, admissionDocuments, classes, students, users, organizations, activationCodes,
+  admissions, admissionDocuments, classes, students, studentEnrollments, studentClassHistory, academicYears, users, organizations, activationCodes,
   libraryBooks, libraryLoans,
   transportVehicles, transportRoutes, transportAssignments,
   canteenMenus, canteenSubscriptions,
@@ -545,6 +545,27 @@ schoolOperationsRouter.post('/operations/admissions/:id/enroll', ...admissionsMa
         firstName: current.candidateFirstName, lastName: current.candidateLastName,
         gender, birthDate: current.birthDate, classId, status: 'ENROLLED',
       }).returning({ id: students.id, matricule: students.matricule, firstName: students.firstName, lastName: students.lastName, status: students.status });
+      const [currentYear] = await tx.select({ id: academicYears.id }).from(academicYears)
+        .where(and(eq(academicYears.organizationId, org), eq(academicYears.isCurrent, true))).limit(1);
+      if (currentYear) {
+        const effectiveDate = new Date().toISOString().slice(0, 10);
+        await tx.insert(studentEnrollments).values({
+          id: 'student_enrollment_' + crypto.randomUUID(),
+          organizationId: org, studentId, academicYearId: currentYear.id,
+          classId, status: 'ACTIVE', startDate: effectiveDate, endDate: '',
+          createdByUserId: req.user!.id,
+        });
+        if (classId) {
+          await tx.insert(studentClassHistory).values({
+            id: 'student_class_' + crypto.randomUUID(),
+            organizationId: org, studentId, academicYearId: currentYear.id,
+            fromClassId: null, toClassId: classId, effectiveDate,
+            reason: 'Affectation initiale lors de la conversion de la demande d’admission.',
+            changedByUserId: req.user!.id,
+          });
+        }
+      }
+
       await tx.insert(activationCodes).values({
         id: 'act_' + crypto.randomUUID(), organizationId: org,
         codeHash: activation.codeHash, codeMasked: activation.codeMasked,
