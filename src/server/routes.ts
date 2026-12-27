@@ -3789,10 +3789,18 @@ apiRouter.post('/guardians/bulk-import', requireAuth, requireRole(['DIRECTION'])
         const passwordHash = await hashPassword(crypto.randomBytes(32).toString('hex'));
         await tx.insert(users).values({ id: userId, organizationId: orgId, institutionalId, email: row.email, passwordHash, role: 'PARENT', fullName: row.fullName, phone: row.phone, isActive: true });
         await tx.insert(guardians).values({ id: guardianId, organizationId: orgId, userId, relationship: row.relationship });
-        for (const studentId of row.studentIds) await tx.insert(studentGuardians).values({
-          id: 'sg_' + crypto.randomUUID(), organizationId: orgId, studentId, guardianId,
-          isPrimary: row.isPrimary, isFinancial: row.isFinancial, emergencyContact: row.emergencyContact,
-        });
+        for (const studentId of row.studentIds) {
+          if (row.isPrimary) {
+            await tx.update(studentGuardians).set({ isPrimary: false }).where(and(
+              eq(studentGuardians.organizationId, orgId), eq(studentGuardians.studentId, studentId),
+            ));
+          }
+          await tx.insert(studentGuardians).values({
+            id: 'sg_' + crypto.randomUUID(), organizationId: orgId, studentId, guardianId,
+            isPrimary: row.isPrimary, isFinancial: row.isFinancial,
+            emergencyContact: row.emergencyContact, relationship: row.relationship,
+          });
+        }
         await tx.insert(activationCodes).values({
           id: 'act_' + crypto.randomUUID(), organizationId: orgId, codeHash: activation.codeHash, codeMasked: activation.codeMasked,
           role: 'PARENT', targetIdentifier: guardianId, targetName: row.fullName, expiresAt: activation.expiresAt, isRevoked: false, isUsed: false,
