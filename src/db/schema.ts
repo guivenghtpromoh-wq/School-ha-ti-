@@ -329,8 +329,8 @@ export const admissions = pgTable('admissions', {
   submittedAt: timestamp('submitted_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 }, (table) => [
-  uniqueIndex('admissions_tracking_code_hash_uq').on(table.trackingCodeHash),
-  uniqueIndex('admissions_converted_student_id_uq').on(table.convertedStudentId),
+  uniqueIndex('admissions_tracking_code_hash_uq').on(table.trackingCodeHash).where(sql`${table.trackingCodeHash} IS NOT NULL`),
+  uniqueIndex('admissions_converted_student_id_uq').on(table.convertedStudentId).where(sql`${table.convertedStudentId} IS NOT NULL`),
 ]);
 
 export const admissionDocuments = pgTable('admission_documents', {
@@ -346,6 +346,7 @@ export const admissionDocuments = pgTable('admission_documents', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
 }, (table) => [
   index('admission_documents_org_admission_created_idx').on(table.organizationId, table.admissionId, table.createdAt),
+  check('admission_documents_file_size_check', sql`${table.fileSize} > 0 AND ${table.fileSize} <= 2097152`),
 ]);
 
 // 21. ASSIGNMENTS (Devoirs)
