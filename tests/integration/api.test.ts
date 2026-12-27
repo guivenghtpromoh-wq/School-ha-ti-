@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import { createExpressApp } from '../../server.ts';
-import { initDatabase, db } from '../../src/db/index.ts';
+import { initDatabase, db, client } from '../../src/db/index.ts';
 import { organizations, schoolRequests, virtualClassSessions, virtualClassAttendance, users, personnel, personnelPermissions, documents, sessions, admissions, admissionDocuments, students, activationCodes, auditLogs } from '../../src/db/schema.ts';
 import { and, eq } from 'drizzle-orm';
 import { deleteFile } from '../../src/server/storage.ts';
@@ -218,17 +218,17 @@ describe('Institutional Setup & API Flow Integration', () => {
     expect(enrolled.body.student.matricule).toMatch(/^ELV-\d{4}-[A-F0-9]{8}$/);
     expect(enrolled.body.activationCode).toMatch(/^ACT-ELV-/);
 
+    // Exercise the PostgreSQL constraint directly, bypassing application-level checks.
     let duplicateMatriculeError: any = null;
     try {
-      await db.insert(students).values({
-        id: 'std_duplicate_admission_matricule',
-        organizationId: 'org_test_1',
-        matricule: enrolled.body.student.matricule,
-        firstName: 'Doublon', lastName: 'Matricule', gender: 'F',
-        birthDate: '2013-01-01', status: 'ENROLLED',
-      });
+      await client.query(
+        `INSERT INTO students (id, organization_id, matricule, first_name, last_name, gender, birth_date, status)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        ['std_duplicate_admission_matricule', 'org_test_1', enrolled.body.student.matricule,
+          'Doublon', 'Matricule', 'F', '2013-01-01', 'ENROLLED'],
+      );
     } catch (error) { duplicateMatriculeError = error; }
-    expect(duplicateMatriculeError?.code).toBe('23505');
+    expect(duplicateMatriculeError).toMatchObject({ code: '23505' });
 
     const repeated = await request(app)
       .post('/api/operations/admissions/' + submitted.body.admissionId + '/enroll')
