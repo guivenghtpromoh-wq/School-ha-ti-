@@ -163,6 +163,7 @@ Points restant avant validation :
 
 - Tester les révocations de sessions et de codes d'activation sur les transitions de sortie.
 - Vérifier que les endpoints pédagogiques, financiers, documentaires et de messagerie n'offrent aucun accès résiduel aux comptes sortis.
+- Audit complémentaire : le contrôle `requireFinanceAccess` permettait encore à un élève de consulter ses propres factures après changement de statut. Le contrôle exige désormais un statut `ENROLLED` ou `ACTIVE` ; les tests IDOR couvrent la suspension, le transfert, la diplomation et l'archivage pour les accès dossier, finances et évaluations.
 - Définir une politique de conservation par catégorie documentaire et un processus de purge approuvé, sans supprimer automatiquement les archives légales.
 - Ajouter/valider les contrôles de restauration en environnement isolé et la matrice multi-rôles / multi-établissements.
 - Exécuter migrations, TypeScript, tests, audits, builds frontend et conteneur de production, puis corriger tout échec.
