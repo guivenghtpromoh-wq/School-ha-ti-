@@ -3146,6 +3146,9 @@ apiRouter.put('/students/:id', requireAuth, requireRole(['DIRECTION', 'ADMINISTR
     }
 
     const { firstName, lastName, gender, classId, status, birthDate } = req.body;
+    if (status !== undefined) {
+      return res.status(400).json({ error: 'Le statut administratif doit être modifié via le parcours de cycle de vie dédié.' });
+    }
 
     if (classId) {
       const cls = await db.select().from(classes).where(and(eq(classes.id, classId), eq(classes.organizationId, orgId))).limit(1);
