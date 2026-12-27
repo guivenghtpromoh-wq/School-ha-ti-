@@ -439,6 +439,17 @@ describe('Institutional Setup & API Flow Integration', () => {
     }
   });
 
+  it('should require authentication for student lifecycle mutations', async () => {
+    const status = await request(app).post('/api/students/nonexistent/lifecycle').send({
+      status: 'ACTIVE', reason: 'Test reason', effectiveDate: '2026-12-27',
+    });
+    const reenroll = await request(app).post('/api/students/nonexistent/re-enroll').send({
+      academicYearId: 'missing-year', startDate: '2026-12-27', reason: 'Test reason',
+    });
+    expect(status.status).toBe(401);
+    expect(reenroll.status).toBe(401);
+  });
+
   it('should reject unauthenticated access to WebRTC ICE servers endpoint', async () => {
     const res = await request(app).get('/api/webrtc/ice-servers');
     expect(res.status).toBe(401);
