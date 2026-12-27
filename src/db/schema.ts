@@ -188,7 +188,9 @@ export const students = pgTable('students', {
   classId: text('class_id').references(() => classes.id),
   status: text('status').default('ENROLLED').notNull(), // 'ENROLLED' | 'SUSPENDED' | 'TRANSFERRED'
   createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+}, (table) => [
+  uniqueIndex('students_org_matricule_uq').on(table.organizationId, table.matricule),
+]);
 
 // 14. GUARDIANS (Parents/Tuteurs)
 export const guardians = pgTable('guardians', {
