@@ -11,6 +11,7 @@ import { seedDirectionPersonnelPermissions } from '../helpers/seedDirectionPerso
 describe('Institutional Setup & API Flow Integration', () => {
   let app: any;
   let tenantADirectionToken: string;
+  let tenantBDirectionToken: string;
   let teacherAcademicToken: string;
   let studentAcademicToken: string;
   let parentAcademicToken: string;
@@ -40,8 +41,11 @@ describe('Institutional Setup & API Flow Integration', () => {
       { id: 'usr_doc_tenant_b', organizationId: 'org_test_2', institutionalId: 'DIR-DOC-B', email: 'direction.doc.b@test.ht', passwordHash: 'test_hash', role: 'DIRECTION', fullName: 'Direction B', phone: '', isActive: true },
     ]).onConflictDoNothing();
     await seedDirectionPersonnelPermissions('org_test_1', 'usr_doc_tenant_a', ['academic.report_cards.manage', 'admissions.read', 'admissions.manage']);
+    await seedDirectionPersonnelPermissions('org_test_2', 'usr_doc_tenant_b', ['admissions.read']);
     const [tenantAUser] = await db.select().from(users).where(eq(users.id, 'usr_doc_tenant_a')).limit(1);
     tenantADirectionToken = await createSession(tenantAUser);
+    const [tenantBUser] = await db.select().from(users).where(eq(users.id, 'usr_doc_tenant_b')).limit(1);
+    tenantBDirectionToken = await createSession(tenantBUser);
     await db.insert(users).values([
       { id: 'usr_teacher_academic', organizationId: 'org_test_1', institutionalId: 'PROF-ACA-A', email: 'teacher.academic@test.ht', passwordHash: 'test_hash', role: 'PROFESSEUR', fullName: 'Professeur Test', phone: '', isActive: true },
       { id: 'usr_student_academic', organizationId: 'org_test_1', institutionalId: 'ELE-ACA-A', email: 'student.academic@test.ht', passwordHash: 'test_hash', role: 'ELEVE', fullName: 'Élève Test', phone: '', isActive: true },
@@ -158,6 +162,10 @@ describe('Institutional Setup & API Flow Integration', () => {
     expect(privateDocuments.status).toBe(200);
     expect(privateDocuments.body).toHaveLength(1);
     expect(privateDocuments.body[0].id).toBe(validDocument.body.id);
+    const crossTenantDocuments = await request(app)
+      .get('/api/operations/admissions/' + submitted.body.admissionId + '/documents')
+      .set('Authorization', `Bearer ${tenantBDirectionToken}`);
+    expect(crossTenantDocuments.status).toBe(404);
     const privateDownload = await request(app)
       .get('/api/operations/admissions/' + submitted.body.admissionId + '/documents/' + validDocument.body.id + '/download')
       .set('Authorization', `Bearer ${tenantADirectionToken}`);
@@ -366,8 +374,11 @@ describe('Institutional Setup & API Flow Integration', () => {
     await db.delete(auditLogs).where(eq(auditLogs.organizationId, 'org_test_1'));
     await db.delete(documents).where(eq(documents.id, 'doc_private_tenant_b'));
     await db.delete(personnelPermissions).where(eq(personnelPermissions.organizationId, 'org_test_1'));
+    await db.delete(personnelPermissions).where(eq(personnelPermissions.organizationId, 'org_test_2'));
     await db.delete(personnel).where(eq(personnel.organizationId, 'org_test_1'));
+    await db.delete(personnel).where(eq(personnel.organizationId, 'org_test_2'));
     await db.delete(sessions).where(eq(sessions.userId, 'usr_doc_tenant_a'));
+    await db.delete(sessions).where(eq(sessions.userId, 'usr_doc_tenant_b'));
     await db.delete(users).where(eq(users.id, 'usr_doc_tenant_a'));
     await db.delete(users).where(eq(users.id, 'usr_doc_tenant_b'));
     await db.delete(sessions).where(eq(sessions.userId, 'usr_teacher_academic'));
