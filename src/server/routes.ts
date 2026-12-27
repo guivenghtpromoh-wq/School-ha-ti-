@@ -3146,6 +3146,21 @@ apiRouter.put('/students/:id', requireAuth, requireRole(['DIRECTION', 'ADMINISTR
       }
     }
 
+    const classChanged = classId !== undefined && (classId || null) !== existing[0].classId;
+    let currentAcademicYear: { id: string } | undefined;
+    let classChangeReason = '';
+    if (classChanged) {
+      classChangeReason = typeof req.body.classChangeReason === 'string' ? req.body.classChangeReason.trim() : '';
+      if (classChangeReason.length < 3 || classChangeReason.length > 500) {
+        return res.status(400).json({ error: 'Un motif de 3 à 500 caractères est obligatoire pour tout changement de classe.' });
+      }
+      [currentAcademicYear] = await db.select({ id: academicYears.id }).from(academicYears)
+        .where(and(eq(academicYears.organizationId, orgId), eq(academicYears.isCurrent, true))).limit(1);
+      if (!currentAcademicYear) {
+        return res.status(409).json({ error: 'Aucune année scolaire courante n’est configurée. Le changement de classe est refusé.' });
+      }
+    }
+
     const updateData: any = {};
     if (firstName) updateData.firstName = firstName;
     if (lastName) updateData.lastName = lastName;
@@ -3155,6 +3170,44 @@ apiRouter.put('/students/:id', requireAuth, requireRole(['DIRECTION', 'ADMINISTR
     if (birthDate) updateData.birthDate = birthDate;
 
     await db.transaction(async (tx: any) => {
+      if (classChanged && currentAcademicYear) {
+        const effectiveDate = new Date().toISOString().slice(0, 10);
+        await tx.insert(studentClassHistory).values({
+          id: 'student_class_' + crypto.randomUUID(),
+          organizationId: orgId,
+          studentId,
+          academicYearId: currentAcademicYear.id,
+          fromClassId: existing[0].classId,
+          toClassId: classId || null,
+          effectiveDate,
+          reason: classChangeReason,
+          changedByUserId: req.user!.id,
+        });
+
+        const [annualEnrollment] = await tx.select({ id: studentEnrollments.id }).from(studentEnrollments)
+          .where(and(
+            eq(studentEnrollments.organizationId, orgId),
+            eq(studentEnrollments.studentId, studentId),
+            eq(studentEnrollments.academicYearId, currentAcademicYear.id),
+          )).for('update').limit(1);
+        if (annualEnrollment) {
+          await tx.update(studentEnrollments).set({ classId: classId || null, status: 'ACTIVE' })
+            .where(and(eq(studentEnrollments.id, annualEnrollment.id), eq(studentEnrollments.organizationId, orgId)));
+        } else {
+          await tx.insert(studentEnrollments).values({
+            id: 'student_enrollment_' + crypto.randomUUID(),
+            organizationId: orgId,
+            studentId,
+            academicYearId: currentAcademicYear.id,
+            classId: classId || null,
+            status: 'ACTIVE',
+            startDate: effectiveDate,
+            endDate: '',
+            createdByUserId: req.user!.id,
+          });
+        }
+      }
+
       await tx.update(students).set(updateData).where(and(eq(students.id, studentId), eq(students.organizationId, orgId)));
       const targetClassId = classId !== undefined ? (classId || null) : existing[0].classId;
       const targetStatus = status || existing[0].status;
