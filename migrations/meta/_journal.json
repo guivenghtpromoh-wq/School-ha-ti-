@@ -141,6 +141,13 @@
       "when": 1798589400000,
       "tag": "0085_student_family_annual_enrollment",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1798675800000,
+      "tag": "0086_student_lifecycle_events",
+      "breakpoints": true
     }
   ]
 }
