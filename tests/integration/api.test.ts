@@ -119,16 +119,16 @@ describe('Institutional Setup & API Flow Integration', () => {
     expect(submitted.body.trackingCode).toBeTruthy();
     expect(submitted.body.admissionId).toBeTruthy();
 
-    const trackingUrl = '/api/public/admissions/status/' + encodeURIComponent(submitted.body.trackingCode);
-    const pending = await request(app).get(trackingUrl);
+    const checkTracking = () => request(app).post('/api/public/admissions/status').send({ trackingCode: submitted.body.trackingCode });
+    const pending = await checkTracking();
     expect(pending.status).toBe(200);
     expect(pending.body.status).toBe('PENDING');
     expect(pending.body).not.toHaveProperty('candidateFirstName');
     expect(pending.body).not.toHaveProperty('parentEmail');
 
     const invalidDocument = await request(app)
-      .post(trackingUrl + '/documents')
-      .send({ category: 'IDENTITY', fileName: 'invalid.pdf', fileData: 'data:application/pdf;base64,SGVsbG8=' });
+      .post('/api/public/admissions/documents')
+      .send({ trackingCode: submitted.body.trackingCode, category: 'IDENTITY', fileName: 'invalid.pdf', fileData: 'data:application/pdf;base64,SGVsbG8=' });
     expect(invalidDocument.status).toBe(400);
 
     const list = await request(app)
@@ -192,7 +192,7 @@ describe('Institutional Setup & API Flow Integration', () => {
     expect(repeated.body.alreadyEnrolled).toBe(true);
     expect(repeated.body).not.toHaveProperty('activationCode');
 
-    const finalStatus = await request(app).get(trackingUrl);
+    const finalStatus = await checkTracking();
     expect(finalStatus.status).toBe(200);
     expect(finalStatus.body.status).toBe('ENROLLED');
   });
