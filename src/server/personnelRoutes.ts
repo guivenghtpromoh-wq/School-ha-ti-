@@ -959,7 +959,17 @@ personnelRouter.get('/direction/permissions', requireAuth, requireRole(['DIRECTI
         isNull(personnelPermissions.revokedAt),
         or(isNull(personnelPermissions.expiresAt), gt(personnelPermissions.expiresAt, new Date())),
       ));
-    return res.json({ permissions: Array.from(new Set(grants.map((grant) => grant.permission))) });
+    const permissions = new Set(grants.map((grant) => grant.permission));
+    // These are baseline Director capabilities, not temporary permission requests.
+    permissions.add('personnel.read');
+    permissions.add('personnel.create');
+    permissions.add('students.manage');
+    permissions.add('guardians.manage');
+    permissions.add('academic.structure.manage');
+    permissions.add('academic.timetables.manage');
+    permissions.add('maintenance.read');
+    permissions.add('maintenance.manage');
+    return res.json({ permissions: Array.from(permissions) });
   } catch (error) {
     console.error('[DIRECTION_ACTIVE_PERMISSIONS] Failed:', error);
     return res.status(500).json({ error: 'Impossible de charger les habilitations actives.' });
