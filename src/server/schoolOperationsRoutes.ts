@@ -328,7 +328,7 @@ schoolOperationsRouter.get('/operations/boarding/students', ...boardingRead, asy
     return res.json(await db.select({
       id: students.id, firstName: students.firstName, lastName: students.lastName,
       matricule: students.matricule, gender: students.gender,
-    }).from(students).where(and(eq(students.organizationId, org), eq(students.status, 'ENROLLED'))).orderBy(students.lastName, students.firstName));
+    }).from(students).where(and(eq(students.organizationId, org), inArray(students.status, ['ENROLLED', 'ACTIVE']))).orderBy(students.lastName, students.firstName));
   } catch { return res.status(500).json({ error: 'Impossible de charger la liste des élèves.' }); }
 });
 
@@ -368,7 +368,7 @@ schoolOperationsRouter.post('/operations/boarding/assignments', ...boardingManag
         .for('update').limit(1);
       if (!room) throw new Error('Chambre active introuvable dans cet établissement.');
       const [student] = await tx.select({ id: students.id, gender: students.gender }).from(students)
-        .where(and(eq(students.id, studentId), eq(students.organizationId, org), eq(students.status, 'ENROLLED'))).limit(1);
+        .where(and(eq(students.id, studentId), eq(students.organizationId, org), inArray(students.status, ['ENROLLED', 'ACTIVE']))).limit(1);
       if (!student) throw new Error('Élève actif introuvable dans cet établissement.');
       if ((room.genderPolicy === 'BOYS' && student.gender !== 'M') || (room.genderPolicy === 'GIRLS' && student.gender !== 'F')) {
         throw new Error('Cet élève ne correspond pas à la politique d’occupation de la chambre.');
@@ -831,7 +831,7 @@ schoolOperationsRouter.get('/operations/transport/students', ...transportRead, a
   const org = orgId(req, res); if (!org) return;
   try {
     const rows = await db.select({ id: students.id, firstName: students.firstName, lastName: students.lastName, matricule: students.matricule })
-      .from(students).where(and(eq(students.organizationId, org), eq(students.status, 'ENROLLED')));
+      .from(students).where(and(eq(students.organizationId, org), inArray(students.status, ['ENROLLED', 'ACTIVE'])));
     return res.json(rows);
   } catch { return res.status(500).json({ error: 'Impossible de charger les élèves pour le transport.' }); }
 });
@@ -859,7 +859,7 @@ schoolOperationsRouter.post('/operations/transport/assignments', ...transportMan
     const row = await db.transaction(async (tx) => {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${org}), hashtext(${studentId}))`);
       const [student] = await tx.select({ id: students.id }).from(students)
-        .where(and(eq(students.id, studentId), eq(students.organizationId, org), eq(students.status, 'ENROLLED'))).limit(1);
+        .where(and(eq(students.id, studentId), eq(students.organizationId, org), inArray(students.status, ['ENROLLED', 'ACTIVE']))).limit(1);
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${org}), hashtext(${routeId}))`);
       const [route] = await tx.select({
         id: transportRoutes.id, vehicleId: transportRoutes.vehicleId, status: transportRoutes.status,
@@ -909,7 +909,7 @@ schoolOperationsRouter.patch('/operations/transport/assignments/:id/status', ...
       if (status === 'ACTIVE' && assignment.status !== 'ACTIVE') {
         await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${org}), hashtext(${assignment.studentId}))`);
         const [student] = await tx.select({ id: students.id }).from(students)
-          .where(and(eq(students.id, assignment.studentId), eq(students.organizationId, org), eq(students.status, 'ENROLLED'))).limit(1);
+          .where(and(eq(students.id, assignment.studentId), eq(students.organizationId, org), inArray(students.status, ['ENROLLED', 'ACTIVE']))).limit(1);
         await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${org}), hashtext(${assignment.routeId}))`);
         const [route] = await tx.select({ id: transportRoutes.id, vehicleId: transportRoutes.vehicleId, status: transportRoutes.status })
           .from(transportRoutes).where(and(eq(transportRoutes.id, assignment.routeId), eq(transportRoutes.organizationId, org))).limit(1);
@@ -977,7 +977,7 @@ schoolOperationsRouter.get('/operations/canteen/students', ...canteenRead, async
   const org = orgId(req, res); if (!org) return;
   try {
     const rows = await db.select({ id: students.id, firstName: students.firstName, lastName: students.lastName, matricule: students.matricule })
-      .from(students).where(and(eq(students.organizationId, org), eq(students.status, 'ENROLLED')));
+      .from(students).where(and(eq(students.organizationId, org), inArray(students.status, ['ENROLLED', 'ACTIVE'])));
     return res.json(rows);
   } catch { return res.status(500).json({ error: 'Impossible de charger les élèves pour la cantine.' }); }
 });
@@ -991,7 +991,7 @@ schoolOperationsRouter.post('/operations/canteen/subscriptions', ...canteenManag
   const org = orgId(req, res); if (!org) return;
   try {
     const b = req.body || {}; const studentId = requiredText(b.studentId, 'Élève', 100);
-    const [student] = await db.select({ id: students.id }).from(students).where(and(eq(students.id, studentId), eq(students.organizationId, org), eq(students.status, 'ENROLLED'))).limit(1);
+    const [student] = await db.select({ id: students.id }).from(students).where(and(eq(students.id, studentId), eq(students.organizationId, org), inArray(students.status, ['ENROLLED', 'ACTIVE']))).limit(1);
     if (!student) throw new Error('Élève inscrit introuvable dans cet établissement.');
     const planType = String(b.planType || '');
     if (!['DAILY', 'MONTHLY', 'ANNUAL'].includes(planType)) throw new Error('Type d’abonnement invalide.');
@@ -1026,7 +1026,7 @@ schoolOperationsRouter.patch('/operations/canteen/subscriptions/:id/status', ...
           .where(and(eq(canteenSubscriptions.organizationId, org), eq(canteenSubscriptions.studentId, subscription.studentId), eq(canteenSubscriptions.status, 'ACTIVE'), sql`${canteenSubscriptions.id} <> ${subscription.id}`)).limit(1);
         if (other) throw new Error('Cet élève possède déjà un autre abonnement actif.');
         const [student] = await tx.select({ id: students.id }).from(students)
-          .where(and(eq(students.id, subscription.studentId), eq(students.organizationId, org), eq(students.status, 'ENROLLED'))).limit(1);
+          .where(and(eq(students.id, subscription.studentId), eq(students.organizationId, org), inArray(students.status, ['ENROLLED', 'ACTIVE']))).limit(1);
         if (!student || subscription.validUntil < new Date().toISOString().slice(0, 10)) throw new Error('L’élève ou la période de validité n’est plus admissible.');
       }
       const [result] = await tx.update(canteenSubscriptions).set({ status })
@@ -1685,7 +1685,7 @@ schoolOperationsRouter.get('/operations/health/students', ...healthRead, async (
   res.setHeader('Pragma', 'no-cache');
   try {
     const rows = await db.select({ id: students.id, firstName: students.firstName, lastName: students.lastName, matricule: students.matricule })
-      .from(students).where(and(eq(students.organizationId, org), eq(students.status, 'ENROLLED')));
+      .from(students).where(and(eq(students.organizationId, org), inArray(students.status, ['ENROLLED', 'ACTIVE'])));
     return res.json(rows);
   } catch { return res.status(500).json({ error: 'Impossible de charger les élèves pour les dossiers de santé.' }); }
 });
@@ -1868,7 +1868,7 @@ schoolOperationsRouter.get('/operations/discipline/students', ...disciplineRead,
   disciplineNoStore(res);
   try {
     const rows = await db.select({ id: students.id, firstName: students.firstName, lastName: students.lastName, matricule: students.matricule })
-      .from(students).where(and(eq(students.organizationId, org), eq(students.status, 'ENROLLED')));
+      .from(students).where(and(eq(students.organizationId, org), inArray(students.status, ['ENROLLED', 'ACTIVE'])));
     return res.json(rows);
   } catch { return res.status(500).json({ error: 'Impossible de charger les élèves pour la discipline.' }); }
 });
@@ -1961,7 +1961,7 @@ schoolOperationsRouter.post('/operations/discipline', ...disciplineManage, async
     if (!['MINOR', 'MODERATE', 'MAJOR', 'CRITICAL'].includes(severity)) throw new Error('Niveau de gravité invalide.');
     if (!['BEHAVIOR', 'ATTENDANCE', 'SAFETY', 'PROPERTY', 'ACADEMIC', 'OTHER'].includes(incidentType)) throw new Error('Type d’incident invalide.');
     const [student] = await db.select({ id: students.id }).from(students)
-      .where(and(eq(students.id, studentId), eq(students.organizationId, org), eq(students.status, 'ENROLLED'))).limit(1);
+      .where(and(eq(students.id, studentId), eq(students.organizationId, org), inArray(students.status, ['ENROLLED', 'ACTIVE']))).limit(1);
     if (!student) throw new Error('Élève inscrit introuvable dans cet établissement.');
     let assignedToUserId: string | null = null;
     if (b.assignedToUserId) {
