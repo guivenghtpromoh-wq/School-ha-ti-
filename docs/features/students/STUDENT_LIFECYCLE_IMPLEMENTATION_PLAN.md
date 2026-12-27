@@ -2,7 +2,7 @@
 
 **Branche :** `feat/direction-permissions-governance`  
 **PR unique :** #122  
-**Statut :** Phases 1, 2, 3 et 4 validées par CI complète ; Phase 5 non commencée.
+**Statut :** Phases 1, 2, 3 et 4 validées par CI complète ; Phase 5 en cours.
 
 ## Objectif
 
@@ -138,3 +138,32 @@ Travaux intégrés dans la branche :
 **Validation CI :** commit `41635886390d35ae52094188031901f2712d6349` — CI Push et CI Pull Request réussies, scans de secrets Push/PR réussis, migrations PostgreSQL, TypeScript, tests automatisés, build frontend et build du conteneur de production réussis.
 
 La Phase 4 est validée. Le PR reste ouvert, en brouillon et non fusionné.
+
+
+## Avancement Phase 5 — en cours
+
+Audit du périmètre de sortie et d'archivage :
+
+- Les statuts `TRANSFERRED`, `GRADUATED` et `ARCHIVED` existent déjà dans la machine à états de la Phase 4 ; ils ne doivent pas être réimplémentés.
+- Les élèves, parents et professeurs ne peuvent déjà consulter que les dossiers `ENROLLED` ou `ACTIVE` via le contrôle central `requireStudentAccess`. L'accès Direction au dossier archivé est conservé pour les obligations administratives et d'audit.
+- Les codes d'activation sont hashés et disposent d'un indicateur de révocation ; les sessions sont persistées et révocables.
+- Le stockage distant expose des opérations de suppression explicites, mais aucune politique universelle de rétention ni procédure automatique de purge des dossiers scolaires n'est présumée.
+- La sauvegarde et la restauration de production ne peuvent pas être déclarées vérifiées par un simple test applicatif ; elles exigent une restauration contrôlée dans un environnement isolé.
+
+Travaux Phase 5 déjà intégrés, validation en attente :
+
+- Lors d'une suspension, les sessions scolaires de l'élève sont révoquées.
+- Lors d'un transfert, d'une diplomation ou d'un archivage, les sessions sont révoquées, le compte élève lié est désactivé et les codes d'activation non utilisés associés au matricule sont révoqués.
+- Lors d'une réactivation depuis l'état suspendu, le compte élève lié est réactivé ; une nouvelle authentification est nécessaire puisque les anciennes sessions ont été révoquées.
+- Ajout d'un export JSON du dossier administratif, des liens familiaux et des historiques. L'export est réservé aux rôles et permissions de gestion des élèves, est journalisé et ne contient aucun lien privé de stockage.
+- Ajout de tests d'accès IDOR après archivage et de contrôle d'autorisation de l'export, avec conservation de l'accès historique de Direction.
+
+Points restant avant validation :
+
+- Tester les révocations de sessions et de codes d'activation sur les transitions de sortie.
+- Vérifier que les endpoints pédagogiques, financiers, documentaires et de messagerie n'offrent aucun accès résiduel aux comptes sortis.
+- Définir une politique de conservation par catégorie documentaire et un processus de purge approuvé, sans supprimer automatiquement les archives légales.
+- Ajouter/valider les contrôles de restauration en environnement isolé et la matrice multi-rôles / multi-établissements.
+- Exécuter migrations, TypeScript, tests, audits, builds frontend et conteneur de production, puis corriger tout échec.
+
+La Phase 5 n'est pas considérée comme terminée avant réussite de la CI complète et validation des limites opérationnelles de sauvegarde/restauration.
