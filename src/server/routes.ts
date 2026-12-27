@@ -5974,7 +5974,7 @@ apiRouter.get('/finance/installments', requireAuth, requireRole(['DIRECTION', 'C
       INNER JOIN classes c ON c.id = fi.class_id AND c.organization_id = fi.organization_id
       LEFT JOIN student_fee_installments sfi ON sfi.fee_installment_id = fi.id AND sfi.organization_id = fi.organization_id
       WHERE fi.organization_id = ${orgId}
-      GROUP BY fi.id
+      GROUP BY fi.id, c.name
       ORDER BY fi.academic_year_id DESC, fi.installment_number ASC
     `);
     return res.json(result.rows || result);
