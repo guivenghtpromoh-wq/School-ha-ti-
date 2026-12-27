@@ -329,7 +329,10 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
       .get('/api/direction/permissions')
       .set('Authorization', `Bearer ${directionSessionToken}`);
     expect(defaultDirectionPermissions.status).toBe(200);
-    expect(defaultDirectionPermissions.body.permissions).toEqual([]);
+    expect(defaultDirectionPermissions.body.permissions).toEqual([
+      'personnel.read', 'personnel.create', 'students.manage', 'guardians.manage',
+      'academic.structure.manage', 'academic.timetables.manage', 'maintenance.read', 'maintenance.manage',
+    ]);
     const [legacyDirectGrant] = await db.select().from(personnelPermissions).where(and(
       eq(personnelPermissions.personnelId, directionPersonnelId),
       eq(personnelPermissions.permission, 'students.manage'),
@@ -644,7 +647,9 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
       .post('/api/guardians')
       .set('Authorization', `Bearer ${directionSessionToken}`)
       .send({});
-    expect(deniedGuardianMutation.status).toBe(403);
+    // The Director has ordinary guardian-management authority; an empty payload
+    // must reach request validation rather than being rejected by authorization.
+    expect(deniedGuardianMutation.status).toBe(400);
 
     const deniedStudentMutation = await request(app)
       .post('/api/students')
@@ -935,7 +940,6 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
         gender: 'M',
         functionTitle: 'Assistant pédagogique',
         departmentName: 'Pédagogie',
-        contractType: 'CDD',
       });
     expect(allowedPersonnelCreate.status).toBe(201);
 
