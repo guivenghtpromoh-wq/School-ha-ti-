@@ -410,6 +410,7 @@ describe('Institutional Setup & API Flow Integration', () => {
       '/api/operations/health/students',
       '/api/operations/discipline/students',
       '/api/operations/admissions/classes',
+      '/api/students/nonexistent/lifecycle-events',
       '/api/operations/inventory/transactions',
       '/api/operations/hr/users',
       '/api/grades/my-results',
