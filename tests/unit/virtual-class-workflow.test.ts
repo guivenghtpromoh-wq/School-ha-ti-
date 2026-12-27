@@ -27,6 +27,7 @@ describe('virtual classroom session lifecycle', () => {
 describe('virtual classroom student room authorization', () => {
   it('allows only enrolled students in the matching class of a published course', () => {
     expect(canStudentAccessVirtualClassRoom('PUBLISHED', 'class-a', 'class-a', 'ENROLLED', 'class-a')).toBe(true);
+    expect(canStudentAccessVirtualClassRoom('PUBLISHED', 'class-a', 'class-a', 'ACTIVE', 'class-a')).toBe(true);
   });
 
   it('denies students when the course is not published', () => {
