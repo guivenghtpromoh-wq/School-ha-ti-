@@ -29,6 +29,19 @@ function fail(res:Response,e:unknown){
   return res.status(400).json({error:e instanceof Error?e.message:'Opération impossible.'});
 }
 
+studentLifecycleRouter.get('/students/:studentId/lifecycle-options',...readLifecycle,async(req:AuthenticatedRequest,res:Response)=>{
+ const org=req.user!.organizationId!;
+ try{
+  const [student]=await db.select({id:students.id}).from(students).where(and(eq(students.id,req.params.studentId),eq(students.organizationId,org))).limit(1);
+  if(!student)return res.status(404).json({error:'Dossier élève introuvable.'});
+  const [academicYearsRows,classRows]=await Promise.all([
+   db.select({id:academicYears.id,name:academicYears.name,isCurrent:academicYears.isCurrent}).from(academicYears).where(eq(academicYears.organizationId,org)),
+   db.select({id:classes.id,name:classes.name,level:classes.level}).from(classes).where(eq(classes.organizationId,org)).orderBy(classes.name),
+  ]);
+  res.setHeader('Cache-Control','private, no-store');return res.json({academicYears:academicYearsRows,classes:classRows});
+ }catch(e){return fail(res,e);}
+});
+
 studentLifecycleRouter.get('/students/:studentId/lifecycle-events',...readLifecycle,async(req:AuthenticatedRequest,res:Response)=>{
  const org=req.user!.organizationId!;
  try{
