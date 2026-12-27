@@ -184,6 +184,18 @@ describe('Institutional Setup & API Flow Integration', () => {
     expect(enrolled.body.student.matricule).toMatch(/^ELV-\d{4}-[A-F0-9]{8}$/);
     expect(enrolled.body.activationCode).toMatch(/^ACT-ELV-/);
 
+    let duplicateMatriculeError: any = null;
+    try {
+      await db.insert(students).values({
+        id: 'std_duplicate_admission_matricule',
+        organizationId: 'org_test_1',
+        matricule: enrolled.body.student.matricule,
+        firstName: 'Doublon', lastName: 'Matricule', gender: 'F',
+        birthDate: '2013-01-01', status: 'ENROLLED',
+      });
+    } catch (error) { duplicateMatriculeError = error; }
+    expect(duplicateMatriculeError?.code).toBe('23505');
+
     const repeated = await request(app)
       .post('/api/operations/admissions/' + submitted.body.admissionId + '/enroll')
       .set('Authorization', `Bearer ${tenantADirectionToken}`)
