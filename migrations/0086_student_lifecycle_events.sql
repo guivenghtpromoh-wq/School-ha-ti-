@@ -1,7 +1,7 @@
 -- Phase 4: controlled administrative lifecycle and immutable business events.
 DO $$
 BEGIN
-  IF EXISTS (SELECT 1 FROM students WHERE status NOT IN ('ENROLLED','ACTIVE','SUSPENDED','TRANSFERRED','GRADUATED','ARCHIVED')) THEN
+  IF EXISTS (SELECT 1 FROM students WHERE status NOT IN ('ENROLLED','ACTIVE','SUSPENDED','TRANSFERRED','GRADUATED','ARCHIVED','WITHDRAWN')) THEN
     RAISE EXCEPTION 'Student lifecycle migration blocked: unsupported legacy student statuses exist. Reconcile them before retrying.';
   END IF;
 END $$;
