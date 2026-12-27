@@ -3150,6 +3150,9 @@ apiRouter.put('/students/:id', requireAuth, requireRole(['DIRECTION', 'ADMINISTR
     let currentAcademicYear: { id: string } | undefined;
     let classChangeReason = '';
     if (classChanged) {
+      if (existing[0].status !== 'ENROLLED') {
+        return res.status(409).json({ error: 'Seuls les élèves actuellement inscrits peuvent être réaffectés à une classe.' });
+      }
       classChangeReason = typeof req.body.classChangeReason === 'string' ? req.body.classChangeReason.trim() : '';
       if (classChangeReason.length < 3 || classChangeReason.length > 500) {
         return res.status(400).json({ error: 'Un motif de 3 à 500 caractères est obligatoire pour tout changement de classe.' });
@@ -3212,7 +3215,7 @@ apiRouter.put('/students/:id', requireAuth, requireRole(['DIRECTION', 'ADMINISTR
       const targetClassId = classId !== undefined ? (classId || null) : existing[0].classId;
       const targetStatus = status || existing[0].status;
       const becameEnrolled = targetStatus === 'ENROLLED' && existing[0].status !== 'ENROLLED';
-      if (targetClassId && targetStatus === 'ENROLLED' && (targetClassId !== existing[0].classId || becameEnrolled)) {
+      if (targetClassId && targetStatus === 'ENROLLED' && becameEnrolled) {
         const plansResult: any = await tx.execute(sql`
           SELECT fi.id, fi.name, fi.amount, fi.currency, fi.due_date
           FROM fee_installments fi
@@ -3687,6 +3690,11 @@ apiRouter.post('/guardians', requireAuth, requireRole(['DIRECTION', 'ADMINISTRAT
 
       // 3. Create Student-Guardian Links
       for (const sId of studentIds) {
+        if (isPrimary) {
+          await tx.update(studentGuardians).set({ isPrimary: false }).where(and(
+            eq(studentGuardians.organizationId, orgId), eq(studentGuardians.studentId, sId),
+          ));
+        }
         await tx.insert(studentGuardians).values({
           id: 'sg_' + crypto.randomUUID(),
           organizationId: orgId,
