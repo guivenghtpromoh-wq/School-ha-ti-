@@ -154,7 +154,7 @@ describe('Institutional Setup & API Flow Integration', () => {
       .send({});
     expect(enrolled.status).toBe(201);
     expect(enrolled.body.student.status).toBe('ENROLLED');
-    expect(enrolled.body.student.matricule).toMatch(/^ELV-\\d{4}-[A-F0-9]{8}$/);
+    expect(enrolled.body.student.matricule).toMatch(/^ELV-\d{4}-[A-F0-9]{8}$/);
     expect(enrolled.body.activationCode).toMatch(/^ACT-ELV-/);
 
     const repeated = await request(app)
