@@ -271,7 +271,16 @@ personnelRouter.post(['/direction/personnel', '/personnel'], requireAuth, requir
     const orgId = req.user!.organizationId;
     const data = personnelCreateSchema.parse(req.body);
     const hasHrRecordsManage = await hasActivePersonnelPermission(orgId, req.user!.id, 'hr.records.manage');
-    const sensitiveCreateFields = [data.nationalId, data.address, data.contractStartDate, data.contractEndDate, data.notes];
+    const sensitiveCreateFields = [
+      data.nationalId,
+      data.address,
+      data.contractStartDate,
+      data.contractEndDate,
+      data.notes,
+      // A supplied contract type is a contractual decision, even when the schema
+      // also provides a default for ordinary personnel records.
+      req.body?.contractType !== undefined ? data.contractType : '',
+    ];
     if (!hasHrRecordsManage && sensitiveCreateFields.some((value) => String(value || '').trim().length > 0)) {
       return res.status(403).json({ error: 'L’habilitation RH est requise pour les données contractuelles et personnelles sensibles.' });
     }
