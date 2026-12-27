@@ -496,6 +496,12 @@ describe('Institutional Setup & API Flow Integration', () => {
       .send({ status: 'TRANSFERRED', reason: 'Motif de test', effectiveDate: '2026-12-27' });
     expect(transition.status).toBe(400);
 
+    const bypass = await request(app).put(`/api/students/${phase3StudentId}`)
+      .set('Authorization', `Bearer ${tenantADirectionToken}`)
+      .send({ status: 'TRANSFERRED' });
+    expect(bypass.status).toBe(400);
+    expect(bypass.body.error).toMatch(/cycle de vie dédié/i);
+
     const reenroll = await request(app).post(`/api/students/${phase3StudentId}/re-enroll`)
       .set('Authorization', `Bearer ${tenantADirectionToken}`)
       .send({ academicYearId: 'year_other_tenant', startDate: '2026-12-27', reason: 'Motif de test' });
