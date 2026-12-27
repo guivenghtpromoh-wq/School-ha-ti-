@@ -2,7 +2,7 @@ import { Router, type Response } from 'express';
 import crypto from 'crypto';
 import { and, eq, sql } from 'drizzle-orm';
 import { db } from '../db/index.ts';
-import { students, academicYears, classes, studentEnrollments, studentClassHistory, notifications, studentGuardians, guardians } from '../db/schema.ts';
+import { students, academicYears, classes, studentEnrollments, studentClassHistory, notifications, studentGuardians, guardians, activationCodes, sessions, users } from '../db/schema.ts';
 import { type AuthenticatedRequest, requireAuth, requireRole, requireOperationalPermission } from './auth.ts';
 
 export const studentLifecycleRouter = Router();
@@ -61,10 +61,24 @@ studentLifecycleRouter.post('/students/:studentId/lifecycle',...manageLifecycle,
  try{
   const reason=reasonText(req.body?.reason),effectiveDate=dateOnly(req.body?.effectiveDate);
   const outcome=await db.transaction(async tx=>{
-   const locked:any=await tx.execute(sql`SELECT id,status,class_id AS "classId" FROM students WHERE id=${req.params.studentId} AND organization_id=${org} FOR UPDATE`);
+   const locked:any=await tx.execute(sql`SELECT id,status,class_id AS "classId",user_id AS "userId",matricule FROM students WHERE id=${req.params.studentId} AND organization_id=${org} FOR UPDATE`);
    const [student]=rowsOf(locked);if(!student)return null;
    const from=String(student.status);if(!(studentLifecycleTransitions[from]||[]).includes(target))throw new Error(`Transition administrative interdite : ${from} → ${target}.`);
    await tx.update(students).set({status:target}).where(and(eq(students.id,student.id),eq(students.organizationId,org)));
+   // A suspension immediately invalidates active sessions. Final exits also
+   // disable the linked account and revoke every unused activation code.
+   if (target === 'SUSPENDED' || ['TRANSFERRED','GRADUATED','ARCHIVED'].includes(target)) {
+    await tx.update(sessions).set({isRevoked:true}).where(and(eq(sessions.organizationId,org),eq(sessions.userId,student.userId || '')));
+   }
+   if (['TRANSFERRED','GRADUATED','ARCHIVED'].includes(target)) {
+    await tx.update(activationCodes).set({isRevoked:true}).where(and(
+     eq(activationCodes.organizationId,org),eq(activationCodes.targetIdentifier,student.matricule),eq(activationCodes.isUsed,false),
+    ));
+    if (student.userId) await tx.update(users).set({isActive:false}).where(and(eq(users.id,student.userId),eq(users.organizationId,org)));
+   }
+   if (target === 'ACTIVE' && from === 'SUSPENDED' && student.userId) {
+    await tx.update(users).set({isActive:true}).where(and(eq(users.id,student.userId),eq(users.organizationId,org)));
+   }
    if(target==='TRANSFERRED') await tx.update(studentEnrollments).set({status:'WITHDRAWN',endDate:effectiveDate}).where(and(eq(studentEnrollments.organizationId,org),eq(studentEnrollments.studentId,student.id),eq(studentEnrollments.status,'ACTIVE')));
    if(target==='GRADUATED'||target==='ARCHIVED') await tx.update(studentEnrollments).set({status:'COMPLETED',endDate:effectiveDate}).where(and(eq(studentEnrollments.organizationId,org),eq(studentEnrollments.studentId,student.id),eq(studentEnrollments.status,'ACTIVE')));
    const type=target==='SUSPENDED'?'SUSPENDED':target==='ACTIVE'&&from==='SUSPENDED'?'REACTIVATED':['TRANSFERRED','GRADUATED','ARCHIVED'].includes(target)?target:'STATUS_CHANGED';
