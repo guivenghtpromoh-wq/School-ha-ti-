@@ -3448,6 +3448,8 @@ apiRouter.post('/students/bulk-import', requireAuth, requireRole(['DIRECTION']),
 
     const created: Array<{ id: string; matricule: string; activationCode: string; studentName: string }> = [];
     await db.transaction(async (tx: any) => {
+      const [currentYear] = await tx.select({ id: academicYears.id }).from(academicYears)
+        .where(and(eq(academicYears.organizationId, orgId), eq(academicYears.isCurrent, true))).limit(1);
       for (const row of prepared) {
         const id = 'std_' + crypto.randomUUID();
         const activation = generateActivationCode('ACT-ELV');
@@ -3456,6 +3458,22 @@ apiRouter.post('/students/bulk-import', requireAuth, requireRole(['DIRECTION']),
           firstName: row.firstName, lastName: row.lastName, gender: row.gender,
           birthDate: row.birthDate, classId: row.classId, status: 'ENROLLED',
         });
+        if (currentYear) {
+          const effectiveDate = new Date().toISOString().slice(0, 10);
+          await tx.insert(studentEnrollments).values({
+            id: 'student_enrollment_' + crypto.randomUUID(),
+            organizationId: orgId, studentId: id, academicYearId: currentYear.id,
+            classId: row.classId, status: 'ACTIVE', startDate: effectiveDate, endDate: '',
+            createdByUserId: req.user!.id,
+          });
+          await tx.insert(studentClassHistory).values({
+            id: 'student_class_' + crypto.randomUUID(),
+            organizationId: orgId, studentId: id, academicYearId: currentYear.id,
+            fromClassId: null, toClassId: row.classId, effectiveDate,
+            reason: 'Affectation initiale lors de l’importation du dossier élève.',
+            changedByUserId: req.user!.id,
+          });
+        }
         await tx.insert(activationCodes).values({
           id: 'act_' + crypto.randomUUID(), organizationId: orgId,
           codeHash: activation.codeHash, codeMasked: activation.codeMasked,
