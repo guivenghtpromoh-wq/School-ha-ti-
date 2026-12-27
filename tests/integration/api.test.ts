@@ -38,7 +38,7 @@ describe('Institutional Setup & API Flow Integration', () => {
       { id: 'usr_doc_tenant_a', organizationId: 'org_test_1', institutionalId: 'DIR-DOC-A', email: 'direction.doc.a@test.ht', passwordHash: 'test_hash', role: 'DIRECTION', fullName: 'Direction A', phone: '', isActive: true },
       { id: 'usr_doc_tenant_b', organizationId: 'org_test_2', institutionalId: 'DIR-DOC-B', email: 'direction.doc.b@test.ht', passwordHash: 'test_hash', role: 'DIRECTION', fullName: 'Direction B', phone: '', isActive: true },
     ]).onConflictDoNothing();
-    await seedDirectionPersonnelPermissions('org_test_1', 'usr_doc_tenant_a', ['academic.report_cards.manage']);
+    await seedDirectionPersonnelPermissions('org_test_1', 'usr_doc_tenant_a', ['academic.report_cards.manage', 'admissions.read', 'admissions.manage']);
     const [tenantAUser] = await db.select().from(users).where(eq(users.id, 'usr_doc_tenant_a')).limit(1);
     tenantADirectionToken = await createSession(tenantAUser);
     await db.insert(users).values([
@@ -96,6 +96,78 @@ describe('Institutional Setup & API Flow Integration', () => {
     expect(res.status).toBe(201);
     expect(res.body.success).toBe(true);
     expect(res.body).toHaveProperty('requestId');
+  });
+
+  it('should accept public student pre-registration and convert an accepted request exactly once', async () => {
+    const submitted = await request(app)
+      .post('/api/public/admissions')
+      .send({
+        organizationCode: 'LNT',
+        candidateFirstName: 'Candidat',
+        candidateLastName: 'Admission',
+        birthDate: '2012-04-18',
+        gender: 'F',
+        parentName: 'Responsable Test',
+        parentEmail: 'responsable.admission@test.ht',
+        parentPhone: '+50937001122',
+      });
+    expect(submitted.status).toBe(201);
+    expect(submitted.body.trackingCode).toBeTruthy();
+    expect(submitted.body.admissionId).toBeTruthy();
+
+    const trackingUrl = '/api/public/admissions/status/' + encodeURIComponent(submitted.body.trackingCode);
+    const pending = await request(app).get(trackingUrl);
+    expect(pending.status).toBe(200);
+    expect(pending.body.status).toBe('PENDING');
+    expect(pending.body).not.toHaveProperty('candidateFirstName');
+    expect(pending.body).not.toHaveProperty('parentEmail');
+
+    const list = await request(app)
+      .get('/api/operations/admissions')
+      .set('Authorization', `Bearer ${tenantADirectionToken}`);
+    expect(list.status).toBe(200);
+    const stored = list.body.find((item: any) => item.id === submitted.body.admissionId);
+    expect(stored).toBeTruthy();
+    expect(stored).not.toHaveProperty('trackingCodeHash');
+
+    const review = await request(app)
+      .patch('/api/operations/admissions/' + submitted.body.admissionId + '/status')
+      .set('Authorization', `Bearer ${tenantADirectionToken}`)
+      .send({ status: 'UNDER_REVIEW' });
+    expect(review.status).toBe(200);
+
+    const accepted = await request(app)
+      .patch('/api/operations/admissions/' + submitted.body.admissionId + '/status')
+      .set('Authorization', `Bearer ${tenantADirectionToken}`)
+      .send({ status: 'ACCEPTED' });
+    expect(accepted.status).toBe(200);
+
+    const forbiddenDirectEnrollment = await request(app)
+      .patch('/api/operations/admissions/' + submitted.body.admissionId + '/status')
+      .set('Authorization', `Bearer ${tenantADirectionToken}`)
+      .send({ status: 'ENROLLED' });
+    expect(forbiddenDirectEnrollment.status).toBe(400);
+
+    const enrolled = await request(app)
+      .post('/api/operations/admissions/' + submitted.body.admissionId + '/enroll')
+      .set('Authorization', `Bearer ${tenantADirectionToken}`)
+      .send({});
+    expect(enrolled.status).toBe(201);
+    expect(enrolled.body.student.status).toBe('ENROLLED');
+    expect(enrolled.body.student.matricule).toMatch(/^ELV-\\d{4}-[A-F0-9]{8}$/);
+    expect(enrolled.body.activationCode).toMatch(/^ACT-ELV-/);
+
+    const repeated = await request(app)
+      .post('/api/operations/admissions/' + submitted.body.admissionId + '/enroll')
+      .set('Authorization', `Bearer ${tenantADirectionToken}`)
+      .send({});
+    expect(repeated.status).toBe(200);
+    expect(repeated.body.alreadyEnrolled).toBe(true);
+    expect(repeated.body).not.toHaveProperty('activationCode');
+
+    const finalStatus = await request(app).get(trackingUrl);
+    expect(finalStatus.status).toBe(200);
+    expect(finalStatus.body.status).toBe('ENROLLED');
   });
 
   it('should require schoolCode when multiple establishments exist on login', async () => {
