@@ -2,7 +2,8 @@ import { Router, type Response } from 'express';
 import crypto from 'crypto';
 import { and, eq, sql } from 'drizzle-orm';
 import { db } from '../db/index.ts';
-import { students, academicYears, classes, studentEnrollments, studentClassHistory, notifications, studentGuardians, guardians, activationCodes, sessions, users } from '../db/schema.ts';
+import { students, academicYears, classes, studentEnrollments, studentClassHistory, notifications, studentGuardians, guardians, activationCodes, sessions, users, studentLifecycleEvents } from '../db/schema.ts';
+import { logAudit } from './audit.ts';
 import { type AuthenticatedRequest, requireAuth, requireRole, requireOperationalPermission } from './auth.ts';
 
 export const studentLifecycleRouter = Router();
@@ -53,6 +54,34 @@ studentLifecycleRouter.get('/students/:studentId/lifecycle-events',...readLifecy
    WHERE e.organization_id=${org} AND e.student_id=${student.id}
    ORDER BY e.effective_date DESC,e.recorded_at DESC`);
   res.setHeader('Cache-Control','private, no-store');return res.json(rowsOf(result));
+ }catch(e){return fail(res,e);}
+});
+
+studentLifecycleRouter.get('/students/:studentId/archive-export',...manageLifecycle,async(req:AuthenticatedRequest,res:Response)=>{
+ const org=req.user!.organizationId!,actor=req.user!.id;
+ try{
+  const [student]=await db.select({
+   id:students.id,matricule:students.matricule,firstName:students.firstName,lastName:students.lastName,
+   gender:students.gender,birthDate:students.birthDate,classId:students.classId,status:students.status,createdAt:students.createdAt,
+  }).from(students).where(and(eq(students.id,req.params.studentId),eq(students.organizationId,org))).limit(1);
+  if(!student)return res.status(404).json({error:'Dossier élève introuvable.'});
+  const [family,enrollments,classHistory,lifecycleEvents]=await Promise.all([
+   db.select({
+    relationship:studentGuardians.relationship,isPrimary:studentGuardians.isPrimary,isFinancial:studentGuardians.isFinancial,
+    emergencyContact:studentGuardians.emergencyContact,fullName:users.fullName,email:users.email,phone:users.phone,
+   }).from(studentGuardians)
+    .innerJoin(guardians,and(eq(guardians.id,studentGuardians.guardianId),eq(guardians.organizationId,org)))
+    .innerJoin(users,and(eq(users.id,guardians.userId),eq(users.organizationId,org)))
+    .where(and(eq(studentGuardians.organizationId,org),eq(studentGuardians.studentId,student.id))),
+   db.select().from(studentEnrollments).where(and(eq(studentEnrollments.organizationId,org),eq(studentEnrollments.studentId,student.id))),
+   db.select().from(studentClassHistory).where(and(eq(studentClassHistory.organizationId,org),eq(studentClassHistory.studentId,student.id))),
+   db.select().from(studentLifecycleEvents).where(and(eq(studentLifecycleEvents.organizationId,org),eq(studentLifecycleEvents.studentId,student.id))),
+  ]);
+  await logAudit({organizationId:org,userId:actor,action:'STUDENT_ARCHIVE_EXPORT',entity:'STUDENT',entityId:student.id,details:'Export JSON du dossier administratif, liens familiaux et historiques.' ,ip:req.ip});
+  res.setHeader('Cache-Control','private, no-store');
+  res.setHeader('X-Content-Type-Options','nosniff');
+  res.setHeader('Content-Disposition',`attachment; filename="student-${student.matricule.replace(/[^a-zA-Z0-9_-]/g,'_')}-archive.json"`);
+  return res.json({schemaVersion:1,exportedAt:new Date().toISOString(),organizationId:org,student,family,enrollments,classHistory,lifecycleEvents});
  }catch(e){return fail(res,e);}
 });
 
