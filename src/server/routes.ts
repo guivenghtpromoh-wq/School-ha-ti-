@@ -3081,9 +3081,9 @@ apiRouter.put('/students/:id/guardians/:guardianId', requireAuth, requireRole(['
     const orgId = req.user!.organizationId;
     const parsed = z.object({
       relationship: z.string().trim().min(2).max(40),
-      isPrimary: z.boolean().optional().default(false),
-      isFinancial: z.boolean().optional().default(false),
-      emergencyContact: z.boolean().optional().default(false),
+      isPrimary: z.boolean().optional(),
+      isFinancial: z.boolean().optional(),
+      emergencyContact: z.boolean().optional(),
     }).strict().safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: 'Lien familial invalide.', details: parsed.error.flatten() });
     const [student] = await db.select({ id: students.id }).from(students)
