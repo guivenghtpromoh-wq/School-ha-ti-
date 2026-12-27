@@ -83,8 +83,8 @@ const PublicStudentAdmission: React.FC = () => {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file || !result) return;
-    if (file.size <= 0 || file.size > 15 * 1024 * 1024) {
-      setError('Chaque pièce doit être inférieure ou égale à 15 Mo.');
+    if (file.size <= 0 || file.size > 2 * 1024 * 1024) {
+      setError('Chaque pièce doit être inférieure ou égale à 2 Mo.');
       return;
     }
     setDocumentUploading(true);
@@ -146,7 +146,7 @@ const PublicStudentAdmission: React.FC = () => {
             </div>
             <section className="mt-5 border-t border-[#EDF1ED] pt-5">
               <h3 className="text-sm font-bold text-[#0B3D2E]">Pièces justificatives</h3>
-              <p className="mt-1 text-xs leading-5 text-[#69766F]">Formats acceptés : PDF, PNG, JPG, WEBP, DOCX, XLSX, DOC, XLS, TXT et CSV. Maximum 15 Mo par fichier. Les pièces restent privées et accessibles au personnel autorisé de l’établissement.</p>
+              <p className="mt-1 text-xs leading-5 text-[#69766F]">Formats acceptés : PDF, PNG, JPG, WEBP, DOCX, XLSX, DOC, XLS, TXT et CSV. Maximum 2 Mo par fichier. Les pièces restent privées et accessibles au personnel autorisé de l’établissement.</p>
               <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_1.4fr]">
                 <label className={labelClass}>Type de pièce<select value={documentCategory} onChange={e => setDocumentCategory(e.target.value)} className={inputClass}><option value="BIRTH_CERTIFICATE">Acte de naissance</option><option value="IDENTITY">Pièce d’identité</option><option value="SCHOOL_REPORT">Bulletin scolaire</option><option value="OTHER">Autre justificatif</option></select></label>
                 <label className={labelClass}>Ajouter un fichier<input type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx,.txt,.csv" disabled={documentUploading} onChange={uploadDocument} className={inputClass + ' py-2'} /></label>
