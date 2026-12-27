@@ -111,5 +111,8 @@ Travaux intégrés dans la branche :
 - Ajout d'un endpoint de dossier administratif regroupant les données de l'élève, les liens familiaux, les inscriptions annuelles et l'historique des classes ; accès réservé à Direction/Administration.
 - Migration `0085_student_family_annual_enrollment.sql` : précontrôle des doublons familiaux, ajout de la relation sur le lien, contrainte d'unicité, tables d'inscription annuelle et d'historique.
 - Ajout de tests d'intégration couvrant création, inscription annuelle, relation familiale, réaffectation motivée, historique et isolation inter-établissements.
+- Le parcours de création, l'import en masse et la conversion d'admission créent l'inscription annuelle et l'affectation initiale historisée lorsque l'année courante existe.
+- L'interface Direction affiche le dossier administratif avec famille, inscriptions, historique de classe et métadonnées des documents ; les changements de classe demandent un motif.
+- L'interface permet de modifier la relation familiale, le responsable principal, le contact financier et le contact d'urgence ; la liste des responsables affiche la relation propre à chaque enfant.
 
 **Restant avant validation de la Phase 3 :** vérifier la migration PostgreSQL, TypeScript, les tests d'intégration et la CI complète sur la PR ; corriger les échecs éventuels. Les historiques existants ne sont pas rétro-remplis avec des dates inventées.
