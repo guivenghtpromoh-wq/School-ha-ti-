@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import { createExpressApp } from '../../server.ts';
 import { initDatabase, db } from '../../src/db/index.ts';
-import { organizations, schoolRequests, virtualClassSessions, virtualClassAttendance, users, personnel, personnelPermissions, documents, sessions, admissions, students, activationCodes } from '../../src/db/schema.ts';
+import { organizations, schoolRequests, virtualClassSessions, virtualClassAttendance, users, personnel, personnelPermissions, documents, sessions, admissions, admissionDocuments, students, activationCodes } from '../../src/db/schema.ts';
 import { eq } from 'drizzle-orm';
 import { createSession } from '../../src/server/auth.ts';
 import { seedDirectionPersonnelPermissions } from '../helpers/seedDirectionPersonnelPermissions.ts';
@@ -305,8 +305,9 @@ describe('Institutional Setup & API Flow Integration', () => {
   });
 
   afterAll(async () => {
-    const [testAdmission] = await db.select({ convertedStudentId: admissions.convertedStudentId })
+    const [testAdmission] = await db.select({ id: admissions.id, convertedStudentId: admissions.convertedStudentId })
       .from(admissions).where(eq(admissions.parentEmail, 'responsable.admission@test.ht')).limit(1);
+    if (testAdmission?.id) await db.delete(admissionDocuments).where(eq(admissionDocuments.admissionId, testAdmission.id));
     if (testAdmission?.convertedStudentId) {
       const [testStudent] = await db.select({ matricule: students.matricule })
         .from(students).where(eq(students.id, testAdmission.convertedStudentId)).limit(1);
