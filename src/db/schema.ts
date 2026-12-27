@@ -319,10 +319,19 @@ export const admissions = pgTable('admissions', {
   parentName: text('parent_name').notNull(),
   parentEmail: text('parent_email').notNull(),
   parentPhone: text('parent_phone').notNull(),
-  status: text('status').default('PENDING').notNull(), // 'PENDING' | 'UNDER_REVIEW' | 'ACCEPTED' | 'REJECTED' | 'ENROLLED'
+  status: text('status').default('PENDING').notNull(), // PENDING | UNDER_REVIEW | NEEDS_INFORMATION | ACCEPTED | REJECTED | WITHDRAWN | ENROLLED (legacy only; conversion endpoint owns new enrollment)
   notes: text('notes').default(''),
+  trackingCodeHash: text('tracking_code_hash'),
+  convertedStudentId: text('converted_student_id').references(() => students.id),
+  decisionReason: text('decision_reason').default('').notNull(),
+  reviewedByUserId: text('reviewed_by_user_id').references(() => users.id),
+  reviewedAt: timestamp('reviewed_at'),
   submittedAt: timestamp('submitted_at').defaultNow().notNull(),
-});
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex('admissions_tracking_code_hash_uq').on(table.trackingCodeHash),
+  uniqueIndex('admissions_converted_student_id_uq').on(table.convertedStudentId),
+]);
 
 // 21. ASSIGNMENTS (Devoirs)
 export const assignments = pgTable('assignments', {
