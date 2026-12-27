@@ -65,6 +65,9 @@ export const StudentsManager: React.FC = () => {
   const [modalOpen, setModalOpen] = useState(false);
   const [studentSummary, setStudentSummary] = useState<StudentAcademicSummary | null>(null);
   const [studentDossier, setStudentDossier] = useState<StudentDossier | null>(null);
+  const [familyLinkEditingId, setFamilyLinkEditingId] = useState<string | null>(null);
+  const [familyLinkSaving, setFamilyLinkSaving] = useState(false);
+  const [familyLinkForm, setFamilyLinkForm] = useState({ relationship: '', isPrimary: false, isFinancial: false, emergencyContact: false });
   const [summaryLoading, setSummaryLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState<StudentForm>(EMPTY_FORM);
@@ -164,6 +167,23 @@ export const StudentsManager: React.FC = () => {
     } finally {
       setSummaryLoading(false);
     }
+  };
+
+  const saveFamilyLink = async (event: React.FormEvent, guardianId: string) => {
+    event.preventDefault();
+    if (!studentSummary || familyLinkSaving) return;
+    setFamilyLinkSaving(true);
+    try {
+      await apiFetch(`/students/${encodeURIComponent(studentSummary.student.id)}/guardians/${encodeURIComponent(guardianId)}`, {
+        method: 'PUT', body: JSON.stringify(familyLinkForm),
+      });
+      const dossier = await apiFetch<StudentDossier>(`/students/${encodeURIComponent(studentSummary.student.id)}/dossier`);
+      setStudentDossier(dossier);
+      setFamilyLinkEditingId(null);
+      showToast('Lien familial mis à jour.', 'success');
+    } catch (error: any) {
+      showToast(error.message || 'Impossible de modifier le lien familial.', 'error');
+    } finally { setFamilyLinkSaving(false); }
   };
 
   const openCreate = () => {
@@ -382,7 +402,7 @@ export const StudentsManager: React.FC = () => {
               </div>
               {studentDossier && <section className="mt-5 space-y-4">
                 <div><h3 className="text-sm font-bold text-[#14251C]">Responsables légaux</h3>
-                  {studentDossier.family.length ? <div className="mt-2 space-y-2">{studentDossier.family.map((item) => <article key={item.guardianId} className="rounded-lg border border-[#E3EAE5] p-3"><p className="text-sm font-semibold text-[#14251C]">{item.fullName} · {item.relationship}</p><p className="mt-1 text-xs text-[#69736D]">{item.email} · {item.phone || 'Téléphone non renseigné'}</p><p className="mt-1 text-[11px] text-[#69736D]">{[item.isPrimary ? 'Responsable principal' : '', item.isFinancial ? 'Contact financier' : '', item.emergencyContact ? 'Contact d’urgence' : ''].filter(Boolean).join(' · ') || 'Aucun rôle de contact défini'}</p></article>)}</div> : <p className="mt-2 text-xs text-[#69736D]">Aucun responsable associé.</p>}
+                  {studentDossier.family.length ? <div className="mt-2 space-y-2">{studentDossier.family.map((item) => <article key={item.guardianId} className="rounded-lg border border-[#E3EAE5] p-3"><div className="flex flex-wrap items-start justify-between gap-2"><div><p className="text-sm font-semibold text-[#14251C]">{item.fullName} · {item.relationship}</p><p className="mt-1 text-xs text-[#69736D]">{item.email} · {item.phone || 'Téléphone non renseigné'}</p><p className="mt-1 text-[11px] text-[#69736D]">{[item.isPrimary ? 'Responsable principal' : '', item.isFinancial ? 'Contact financier' : '', item.emergencyContact ? 'Contact d’urgence' : ''].filter(Boolean).join(' · ') || 'Aucun rôle de contact défini'}</p></div>{canManageStudents && <button type="button" onClick={() => { setFamilyLinkEditingId(item.guardianId); setFamilyLinkForm({ relationship: item.relationship, isPrimary: item.isPrimary, isFinancial: item.isFinancial, emergencyContact: item.emergencyContact }); }} className="rounded-md border border-[#D8DED9] px-2.5 py-1.5 text-[11px] font-semibold text-[#0B3D2E]">Modifier le lien</button>}</div>{familyLinkEditingId === item.guardianId && <form onSubmit={(event) => void saveFamilyLink(event, item.guardianId)} className="mt-3 grid grid-cols-1 gap-2 border-t border-[#E8ECEA] pt-3 sm:grid-cols-2"><label className="text-xs font-semibold sm:col-span-2">Lien familial<input required minLength={2} maxLength={40} value={familyLinkForm.relationship} onChange={(event) => setFamilyLinkForm((current) => ({ ...current, relationship: event.target.value }))} className={inputClass} /></label><label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={familyLinkForm.isPrimary} onChange={(event) => setFamilyLinkForm((current) => ({ ...current, isPrimary: event.target.checked }))} />Responsable principal</label><label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={familyLinkForm.isFinancial} onChange={(event) => setFamilyLinkForm((current) => ({ ...current, isFinancial: event.target.checked }))} />Contact financier</label><label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={familyLinkForm.emergencyContact} onChange={(event) => setFamilyLinkForm((current) => ({ ...current, emergencyContact: event.target.checked }))} />Contact d’urgence</label><div className="flex justify-end gap-2 sm:col-span-2"><button type="button" onClick={() => setFamilyLinkEditingId(null)} className="rounded-md border border-[#D8DED9] px-3 py-2 text-xs">Annuler</button><button type="submit" disabled={familyLinkSaving} className="rounded-md bg-[#0B3D2E] px-3 py-2 text-xs font-bold text-white disabled:opacity-50">{familyLinkSaving ? 'Enregistrement…' : 'Enregistrer'}</button></div></form>}</article>)}</div> : <p className="mt-2 text-xs text-[#69736D]">Aucun responsable associé.</p>}
                 </div>
                 <div><h3 className="text-sm font-bold text-[#14251C]">Inscriptions annuelles et affectations</h3>
                   {studentDossier.enrollments.length ? <div className="mt-2 space-y-2">{studentDossier.enrollments.map((item) => <article key={item.id} className="rounded-lg border border-[#E3EAE5] p-3"><p className="text-sm font-semibold text-[#14251C]">{item.academicYearName} · {item.className || 'Classe non affectée'}</p><p className="mt-1 text-xs text-[#69736D]">{item.status} · Du {formatDateOnly(item.startDate)}{item.endDate ? ` au ${formatDateOnly(item.endDate)}` : ''}</p></article>)}</div> : <p className="mt-2 text-xs text-[#69736D]">Aucune inscription annuelle historisée pour le moment.</p>}
