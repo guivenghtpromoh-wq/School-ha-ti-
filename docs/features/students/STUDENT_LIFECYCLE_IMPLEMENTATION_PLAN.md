@@ -157,6 +157,7 @@ Travaux Phase 5 déjà intégrés, validation en attente :
 - Lors d'une réactivation depuis l'état suspendu, le compte élève lié est réactivé ; une nouvelle authentification est nécessaire puisque les anciennes sessions ont été révoquées.
 - Ajout d'un export JSON du dossier administratif, des liens familiaux et des historiques. L'export est réservé aux rôles et permissions de gestion des élèves, est journalisé et ne contient aucun lien privé de stockage.
 - Ajout de tests d'accès IDOR après archivage et de contrôle d'autorisation de l'export, avec conservation de l'accès historique de Direction.
+- Le premier run CI a identifié une seule assertion incorrecte : un utilisateur d'un autre établissement reçoit volontairement `404` (ressource masquée pour éviter l'énumération inter-tenant), et non `403`. Le test a été corrigé pour vérifier ce comportement de confidentialité ; aucun relâchement de l'autorisation n'a été effectué.
 
 Points restant avant validation :
 
