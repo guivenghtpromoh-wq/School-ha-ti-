@@ -1610,6 +1610,13 @@ apiRouter.get('/auth/permissions', requireAuth, async (req: AuthenticatedRequest
       .map((row) => row.permission)
       .filter((permission) => req.user?.role !== 'DIRECTION' || !DIRECTION_FORBIDDEN_ACADEMIC_WRITES.has(permission)));
     if (req.user?.role === 'DIRECTION') {
+      // Baseline school-management capabilities retained for the Director.
+      permissions.add('personnel.read');
+      permissions.add('personnel.create');
+      permissions.add('students.manage');
+      permissions.add('guardians.manage');
+      permissions.add('academic.structure.manage');
+      permissions.add('academic.timetables.manage');
       permissions.add('maintenance.read');
       permissions.add('maintenance.manage');
     }
