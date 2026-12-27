@@ -15,7 +15,7 @@ describe('student administrative lifecycle state machine', () => {
   });
 
   it('prevents reactivation after transfer, graduation or archive', () => {
-    for (const status of ['TRANSFERRED','GRADUATED','ARCHIVED']) {
+    for (const status of ['TRANSFERRED','GRADUATED','ARCHIVED','WITHDRAWN']) {
       expect(studentLifecycleTransitions[status]).not.toContain('ACTIVE');
     }
   });
