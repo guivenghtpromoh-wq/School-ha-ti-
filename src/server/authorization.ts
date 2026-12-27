@@ -264,7 +264,9 @@ export async function requireFinanceAccess(user: User, studentId?: string): Prom
 
   if (user.role === 'ELEVE') {
     const student = await getStudentForUser(user.id, orgId);
-    return student ? student.id === studentId : false;
+    return student
+      ? student.id === studentId && ['ENROLLED', 'ACTIVE'].includes(student.status)
+      : false;
   }
 
   if (user.role === 'PARENT') {
