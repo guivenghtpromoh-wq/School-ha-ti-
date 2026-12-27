@@ -99,6 +99,10 @@ describe('Institutional Setup & API Flow Integration', () => {
   });
 
   it('should accept public student pre-registration and convert an accepted request exactly once', async () => {
+    const classLookup = await request(app).get('/api/public/admissions/classes/LNT');
+    expect(classLookup.status).toBe(200);
+    expect(Array.isArray(classLookup.body)).toBe(true);
+
     const submitted = await request(app)
       .post('/api/public/admissions')
       .send({
@@ -122,6 +126,11 @@ describe('Institutional Setup & API Flow Integration', () => {
     expect(pending.body).not.toHaveProperty('candidateFirstName');
     expect(pending.body).not.toHaveProperty('parentEmail');
 
+    const invalidDocument = await request(app)
+      .post(trackingUrl + '/documents')
+      .send({ category: 'IDENTITY', fileName: 'invalid.pdf', fileData: 'data:application/pdf;base64,SGVsbG8=' });
+    expect(invalidDocument.status).toBe(400);
+
     const list = await request(app)
       .get('/api/operations/admissions')
       .set('Authorization', `Bearer ${tenantADirectionToken}`);
@@ -135,6 +144,24 @@ describe('Institutional Setup & API Flow Integration', () => {
       .set('Authorization', `Bearer ${tenantADirectionToken}`)
       .send({ status: 'UNDER_REVIEW' });
     expect(review.status).toBe(200);
+
+    const missingReason = await request(app)
+      .patch('/api/operations/admissions/' + submitted.body.admissionId + '/status')
+      .set('Authorization', `Bearer ${tenantADirectionToken}`)
+      .send({ status: 'NEEDS_INFORMATION' });
+    expect(missingReason.status).toBe(400);
+
+    const needsInformation = await request(app)
+      .patch('/api/operations/admissions/' + submitted.body.admissionId + '/status')
+      .set('Authorization', `Bearer ${tenantADirectionToken}`)
+      .send({ status: 'NEEDS_INFORMATION', decisionReason: 'Veuillez joindre un bulletin scolaire.' });
+    expect(needsInformation.status).toBe(200);
+
+    const resumed = await request(app)
+      .patch('/api/operations/admissions/' + submitted.body.admissionId + '/status')
+      .set('Authorization', `Bearer ${tenantADirectionToken}`)
+      .send({ status: 'UNDER_REVIEW' });
+    expect(resumed.status).toBe(200);
 
     const accepted = await request(app)
       .patch('/api/operations/admissions/' + submitted.body.admissionId + '/status')
