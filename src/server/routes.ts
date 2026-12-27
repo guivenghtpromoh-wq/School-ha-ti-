@@ -18,6 +18,8 @@ import {
   teachers,
   teacherAssignments,
   students,
+  studentEnrollments,
+  studentClassHistory,
   studentRiskRules,
   studentSupportPlans,
   studentSupportGoals,
@@ -3009,6 +3011,113 @@ apiRouter.get('/students/:id', requireAuth, requireStudentDirectoryPermission('s
     res.json(studentList[0]);
   } catch (err: any) {
     return sendError(res, err, req, 'GET_STUDENT_BY_ID');
+  }
+});
+
+// Administrative dossier: restricted to staff authorized to manage student records.
+apiRouter.get('/students/:id/dossier', requireAuth, requireRole(['DIRECTION', 'ADMINISTRATION']), requireOperationalPermission('students.manage'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const studentId = req.params.id;
+    const [student] = await db.select({
+      id: students.id, matricule: students.matricule, firstName: students.firstName,
+      lastName: students.lastName, gender: students.gender, birthDate: students.birthDate,
+      classId: students.classId, className: classes.name, status: students.status,
+      createdAt: students.createdAt,
+    }).from(students)
+      .leftJoin(classes, and(eq(classes.id, students.classId), eq(classes.organizationId, orgId)))
+      .where(and(eq(students.id, studentId), eq(students.organizationId, orgId))).limit(1);
+    if (!student) return res.status(404).json({ error: 'Élève introuvable.' });
+
+    const [family, enrollments, classHistory] = await Promise.all([
+      db.select({
+        guardianId: studentGuardians.guardianId,
+        relationship: studentGuardians.relationship,
+        isPrimary: studentGuardians.isPrimary,
+        isFinancial: studentGuardians.isFinancial,
+        emergencyContact: studentGuardians.emergencyContact,
+        fullName: users.fullName, email: users.email, phone: users.phone,
+      }).from(studentGuardians)
+        .innerJoin(guardians, and(eq(guardians.id, studentGuardians.guardianId), eq(guardians.organizationId, orgId)))
+        .innerJoin(users, and(eq(users.id, guardians.userId), eq(users.organizationId, orgId)))
+        .where(and(eq(studentGuardians.studentId, studentId), eq(studentGuardians.organizationId, orgId))),
+      db.select({
+        id: studentEnrollments.id, academicYearId: studentEnrollments.academicYearId,
+        academicYearName: academicYears.name, classId: studentEnrollments.classId,
+        className: classes.name, status: studentEnrollments.status,
+        startDate: studentEnrollments.startDate, endDate: studentEnrollments.endDate,
+      }).from(studentEnrollments)
+        .innerJoin(academicYears, and(eq(academicYears.id, studentEnrollments.academicYearId), eq(academicYears.organizationId, orgId)))
+        .leftJoin(classes, and(eq(classes.id, studentEnrollments.classId), eq(classes.organizationId, orgId)))
+        .where(and(eq(studentEnrollments.studentId, studentId), eq(studentEnrollments.organizationId, orgId)))
+        .orderBy(desc(studentEnrollments.startDate)),
+      db.select({
+        id: studentClassHistory.id, academicYearId: studentClassHistory.academicYearId,
+        academicYearName: academicYears.name, fromClassId: studentClassHistory.fromClassId,
+        toClassId: studentClassHistory.toClassId, effectiveDate: studentClassHistory.effectiveDate,
+        reason: studentClassHistory.reason, changedByUserId: studentClassHistory.changedByUserId,
+        recordedAt: studentClassHistory.recordedAt,
+      }).from(studentClassHistory)
+        .innerJoin(academicYears, and(eq(academicYears.id, studentClassHistory.academicYearId), eq(academicYears.organizationId, orgId)))
+        .where(and(eq(studentClassHistory.studentId, studentId), eq(studentClassHistory.organizationId, orgId)))
+        .orderBy(desc(studentClassHistory.effectiveDate), desc(studentClassHistory.recordedAt)),
+    ]);
+    res.setHeader('Cache-Control', 'private, no-store');
+    return res.json({ student, family, enrollments, classHistory });
+  } catch (err: any) {
+    return sendError(res, err, req, 'GET_STUDENT_DOSSIER');
+  }
+});
+
+// Manage one student-specific guardian relationship. The relationship belongs to the link, not the guardian globally.
+apiRouter.put('/students/:id/guardians/:guardianId', requireAuth, requireRole(['DIRECTION', 'ADMINISTRATION']), requireOperationalPermission('guardians.manage'), async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const parsed = z.object({
+      relationship: z.string().trim().min(2).max(40),
+      isPrimary: z.boolean().optional().default(false),
+      isFinancial: z.boolean().optional().default(false),
+      emergencyContact: z.boolean().optional().default(false),
+    }).strict().safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Lien familial invalide.', details: parsed.error.flatten() });
+    const [student] = await db.select({ id: students.id }).from(students)
+      .where(and(eq(students.id, req.params.id), eq(students.organizationId, orgId))).limit(1);
+    if (!student) return res.status(404).json({ error: 'Élève introuvable.' });
+    const [guardian] = await db.select({ id: guardians.id }).from(guardians)
+      .where(and(eq(guardians.id, req.params.guardianId), eq(guardians.organizationId, orgId))).limit(1);
+    if (!guardian) return res.status(404).json({ error: 'Responsable introuvable dans cet établissement.' });
+
+    const result = await db.transaction(async (tx: any) => {
+      if (parsed.data.isPrimary) {
+        await tx.update(studentGuardians).set({ isPrimary: false }).where(and(
+          eq(studentGuardians.organizationId, orgId), eq(studentGuardians.studentId, student.id),
+        ));
+      }
+      const [existingLink] = await tx.select({ id: studentGuardians.id }).from(studentGuardians)
+        .where(and(
+          eq(studentGuardians.organizationId, orgId),
+          eq(studentGuardians.studentId, student.id),
+          eq(studentGuardians.guardianId, guardian.id),
+        )).for('update').limit(1);
+      if (existingLink) {
+        const [updated] = await tx.update(studentGuardians).set(parsed.data)
+          .where(and(eq(studentGuardians.id, existingLink.id), eq(studentGuardians.organizationId, orgId))).returning();
+        return updated;
+      }
+      const [created] = await tx.insert(studentGuardians).values({
+        id: 'sg_' + crypto.randomUUID(), organizationId: orgId,
+        studentId: student.id, guardianId: guardian.id, ...parsed.data,
+      }).returning();
+      return created;
+    });
+    await logAudit({
+      organizationId: orgId, userId: req.user!.id, action: 'STUDENT_GUARDIAN_LINK_UPDATED',
+      entity: 'STUDENT', entityId: student.id,
+      details: JSON.stringify({ guardianId: guardian.id, relationship: parsed.data.relationship }),
+    });
+    return res.json(result);
+  } catch (err: any) {
+    return sendError(res, err, req, 'UPDATE_STUDENT_GUARDIAN_LINK');
   }
 });
 
