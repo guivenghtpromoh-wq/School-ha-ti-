@@ -204,7 +204,7 @@ schoolOperationsRouter.post('/public/admissions/documents', publicAdmissionUploa
     const dataMatch = body.fileData.match(/^data:([^;]+);base64,([A-Za-z0-9+/=]+)$/);
     if (!dataMatch) throw new Error('Le fichier doit être transmis au format base64 valide.');
     const buffer = Buffer.from(dataMatch[2], 'base64');
-    const { safeFileName, verifiedMime } = if (buffer.length > 2 * 1024 * 1024) throw new Error('Chaque pièce justificative est limitée à 2 Mo.');
+    if (buffer.length > 2 * 1024 * 1024) throw new Error('Chaque pièce justificative est limitée à 2 Mo.');
     const { safeFileName, verifiedMime } = validateSchoolDocumentFile(
       requiredText(body.fileName, 'Nom du fichier', 180), buffer, dataMatch[1],
     );
