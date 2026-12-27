@@ -541,6 +541,9 @@ export function requirePersonnelPermission(permission: string) {
         eq(personnel.userId, req.user.id),
         eq(personnel.status, 'ACTIVE'),
       ));
+      // Baseline Direction authority covers ordinary personnel creation only.
+      // Sensitive HR fields and all other staff capabilities still require grants.
+      if (req.user.role === 'DIRECTION' && permission === 'personnel.create') return next();
       // Ambiguous legacy account-to-profile links must never combine grants
       // or select an arbitrary profile for authorization.
       if (profiles.length !== 1) {
@@ -571,7 +574,12 @@ export function requirePersonnelPermission(permission: string) {
 // Operational actions require an explicit, active grant for every staff role,
 // including DIRECTION. The role alone is not an operational permission.
 const DIRECTION_DEFAULT_OPERATIONAL_PERMISSIONS = new Set([
-  // The Director's approved six-module scope includes maintenance oversight.
+  // Ordinary school operations retained in the Director's baseline role.
+  'students.manage',
+  'guardians.manage',
+  'academic.structure.manage',
+  'academic.timetables.manage',
+  // The approved six-module scope includes maintenance oversight.
   'maintenance.read',
   'maintenance.manage',
 ]);
