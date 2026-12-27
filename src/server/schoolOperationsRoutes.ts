@@ -5,7 +5,7 @@ import { createRedisRateLimitStore } from './rate-limit-store.ts';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '../db/index.ts';
 import {
-  admissions, classes, students, users, organizations, activationCodes,
+  admissions, admissionDocuments, classes, students, users, organizations, activationCodes,
   libraryBooks, libraryLoans,
   transportVehicles, transportRoutes, transportAssignments,
   canteenMenus, canteenSubscriptions,
@@ -17,6 +17,7 @@ import {
 } from '../db/schema.ts';
 import { type AuthenticatedRequest, requireAuth, requireRole, requireReauth, requirePersonnelPermission, requireOperationalPermission, generateActivationCode } from './auth.ts';
 import { logAudit } from './audit.ts';
+import { uploadFile, deleteFile, readStoredFile, validateSchoolDocumentFile } from './storage.ts';
 
 export const schoolOperationsRouter = Router();
 const notificationsManage = [requireAuth, requireRole(['DIRECTION']), requireOperationalPermission('notifications.manage')] as const;
@@ -105,6 +106,14 @@ const publicAdmissionLookupLimiter = rateLimit({
   legacyHeaders: false,
   message: { error: 'Trop de consultations. Réessayez plus tard.' },
 });
+const publicAdmissionUploadLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  store: createRedisRateLimitStore('public-admission-upload'),
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Trop de téléversements. Réessayez plus tard.' },
+});
 
 schoolOperationsRouter.get('/public/admissions/classes/:organizationCode', publicAdmissionLookupLimiter, async (req, res: Response) => {
   try {
@@ -167,6 +176,59 @@ schoolOperationsRouter.post('/public/admissions', publicAdmissionSubmitLimiter, 
       message: 'Demande reçue. Conservez le code de suivi : il ne sera affiché qu’une seule fois.',
     });
   } catch (error) {
+    return fail(res, error);
+  }
+});
+
+schoolOperationsRouter.post('/public/admissions/status/:trackingCode/documents', publicAdmissionUploadLimiter, async (req, res: Response) => {
+  let uploadedFileUrl: string | null = null;
+  let organizationId: string | null = null;
+  try {
+    const trackingCode = requiredText(req.params.trackingCode, 'Code de suivi', 100);
+    const trackingCodeHash = crypto.createHash('sha256').update(trackingCode).digest('hex');
+    const [admission] = await db.select({
+      id: admissions.id, organizationId: admissions.organizationId, status: admissions.status,
+    }).from(admissions).where(eq(admissions.trackingCodeHash, trackingCodeHash)).limit(1);
+    if (!admission) return res.status(404).json({ error: 'Code de suivi invalide.' });
+    if (['REJECTED', 'WITHDRAWN', 'ENROLLED'].includes(admission.status)) {
+      return res.status(409).json({ error: 'Le dépôt de pièces est fermé pour cette demande.' });
+    }
+    const body = req.body || {};
+    const category = String(body.category || '');
+    if (!['BIRTH_CERTIFICATE', 'IDENTITY', 'SCHOOL_REPORT', 'OTHER'].includes(category)) {
+      throw new Error('Catégorie de pièce justificative invalide.');
+    }
+    if (typeof body.fileData !== 'string' || body.fileData.length > 21 * 1024 * 1024) {
+      throw new Error('Fichier manquant ou trop volumineux.');
+    }
+    const dataMatch = body.fileData.match(/^data:([^;]+);base64,([A-Za-z0-9+/=]+)$/);
+    if (!dataMatch) throw new Error('Le fichier doit être transmis au format base64 valide.');
+    const buffer = Buffer.from(dataMatch[2], 'base64');
+    const { safeFileName, verifiedMime } = validateSchoolDocumentFile(
+      requiredText(body.fileName, 'Nom du fichier', 180), buffer, dataMatch[1],
+    );
+    organizationId = admission.organizationId;
+    const stored = await uploadFile({
+      fileName: safeFileName, buffer, contentType: verifiedMime,
+      organizationId, category: 'STUDENT_ADMISSION_' + category,
+    });
+    uploadedFileUrl = stored.fileUrl;
+    const [document] = await db.insert(admissionDocuments).values({
+      id: 'adm_doc_' + crypto.randomUUID(),
+      organizationId, admissionId: admission.id, category,
+      fileName: safeFileName, contentType: verifiedMime, fileSize: buffer.length,
+      storageKey: stored.storageKey, storageType: stored.storageType,
+    }).returning({
+      id: admissionDocuments.id, category: admissionDocuments.category,
+      fileName: admissionDocuments.fileName, fileSize: admissionDocuments.fileSize,
+      createdAt: admissionDocuments.createdAt,
+    });
+    uploadedFileUrl = null;
+    return res.status(201).json(document);
+  } catch (error) {
+    if (uploadedFileUrl && organizationId) {
+      await deleteFile(uploadedFileUrl, organizationId).catch(() => undefined);
+    }
     return fail(res, error);
   }
 });
@@ -329,6 +391,45 @@ schoolOperationsRouter.get('/operations/admissions/classes', ...admissionsRead, 
       .from(classes).where(eq(classes.organizationId, org));
     return res.json(rows);
   } catch { return res.status(500).json({ error: 'Impossible de charger les classes de l’établissement.' }); }
+});
+
+schoolOperationsRouter.get('/operations/admissions/:id/documents', ...admissionsRead, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const [admission] = await db.select({ id: admissions.id }).from(admissions)
+      .where(and(eq(admissions.id, req.params.id), eq(admissions.organizationId, org))).limit(1);
+    if (!admission) return res.status(404).json({ error: 'Demande d’admission introuvable.' });
+    const rows = await db.select({
+      id: admissionDocuments.id, category: admissionDocuments.category,
+      fileName: admissionDocuments.fileName, contentType: admissionDocuments.contentType,
+      fileSize: admissionDocuments.fileSize, createdAt: admissionDocuments.createdAt,
+    }).from(admissionDocuments).where(and(
+      eq(admissionDocuments.admissionId, admission.id),
+      eq(admissionDocuments.organizationId, org),
+    )).orderBy(desc(admissionDocuments.createdAt));
+    return res.json(rows);
+  } catch { return res.status(500).json({ error: 'Impossible de charger les pièces justificatives.' }); }
+});
+
+schoolOperationsRouter.get('/operations/admissions/:id/documents/:documentId/download', ...admissionsRead, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const [document] = await db.select().from(admissionDocuments).where(and(
+      eq(admissionDocuments.id, req.params.documentId),
+      eq(admissionDocuments.admissionId, req.params.id),
+      eq(admissionDocuments.organizationId, org),
+    )).limit(1);
+    if (!document) return res.status(404).json({ error: 'Pièce justificative introuvable.' });
+    const buffer = await readStoredFile(document.storageKey, document.storageType as any, org);
+    const safeName = document.fileName.replace(/[^a-zA-Z0-9._-]/g, '_');
+    res.setHeader('Content-Type', document.contentType);
+    res.setHeader('Content-Length', buffer.length);
+    res.setHeader('Content-Disposition', 'attachment; filename="' + safeName + '"');
+    res.setHeader('Cache-Control', 'private, no-store');
+    return res.send(buffer);
+  } catch (error) {
+    return fail(res, error);
+  }
 });
 
 schoolOperationsRouter.get('/operations/admissions', ...admissionsRead, async (req: AuthenticatedRequest, res) => {
