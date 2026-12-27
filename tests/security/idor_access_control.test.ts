@@ -337,12 +337,18 @@ describe('IDOR & Object-Level Access Control Security Invariants', () => {
       expect(allowed).toBe(true);
     });
 
-    it('should block student, parent and teacher access after student archival while preserving Direction history access', async () => {
-      await db.update(students).set({ status: 'ARCHIVED' }).where(eq(students.id, 'std_rec_1'));
-      expect(await requireStudentAccess(studentUserA1, 'std_rec_1')).toBe(false);
-      expect(await requireStudentAccess(parentUserA1, 'std_rec_1')).toBe(false);
-      expect(await requireStudentAccess(teacherUserA1, 'std_rec_1')).toBe(false);
-      expect(await requireStudentAccess(dirUserA, 'std_rec_1')).toBe(true);
+    it('should block student, parent and teacher access after suspension and every final exit while preserving Direction history access', async () => {
+      for (const status of ['SUSPENDED', 'TRANSFERRED', 'GRADUATED', 'ARCHIVED']) {
+        await db.update(students).set({ status }).where(eq(students.id, 'std_rec_1'));
+        expect(await requireStudentAccess(studentUserA1, 'std_rec_1')).toBe(false);
+        expect(await requireStudentAccess(parentUserA1, 'std_rec_1')).toBe(false);
+        expect(await requireStudentAccess(teacherUserA1, 'std_rec_1')).toBe(false);
+        expect(await requireFinanceAccess(studentUserA1, 'std_rec_1')).toBe(false);
+        expect(await requireFinanceAccess(parentUserA1, 'std_rec_1')).toBe(false);
+        expect(await requireAssessmentAccess(studentUserA1, 'asm_1')).toBe(false);
+        expect(await requireAssessmentAccess(parentUserA1, 'asm_1')).toBe(false);
+        expect(await requireStudentAccess(dirUserA, 'std_rec_1')).toBe(true);
+      }
       await db.update(students).set({ status: 'ENROLLED' }).where(eq(students.id, 'std_rec_1'));
     });
 
