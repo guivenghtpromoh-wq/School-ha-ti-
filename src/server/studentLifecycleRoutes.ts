@@ -2,13 +2,13 @@ import { Router, type Response } from 'express';
 import crypto from 'crypto';
 import { and, eq, sql } from 'drizzle-orm';
 import { db } from '../db/index.ts';
-import { students, academicYears, classes, studentEnrollments, notifications, studentGuardians, guardians } from '../db/schema.ts';
+import { students, academicYears, classes, studentEnrollments, studentClassHistory, notifications, studentGuardians, guardians } from '../db/schema.ts';
 import { type AuthenticatedRequest, requireAuth, requireRole, requireOperationalPermission } from './auth.ts';
 
 export const studentLifecycleRouter = Router();
 const readLifecycle = [requireAuth, requireRole(['DIRECTION','ADMINISTRATION']), requireOperationalPermission('students.read')] as const;
 const manageLifecycle = [requireAuth, requireRole(['DIRECTION','ADMINISTRATION']), requireOperationalPermission('students.manage')] as const;
-const transitions: Record<string,string[]> = {
+export const studentLifecycleTransitions: Record<string,string[]> = {
   ENROLLED:['ACTIVE'], ACTIVE:['SUSPENDED','TRANSFERRED','GRADUATED','ARCHIVED'],
   SUSPENDED:['ACTIVE','TRANSFERRED','ARCHIVED'], TRANSFERRED:[], GRADUATED:['ARCHIVED'], ARCHIVED:[],
 };
@@ -48,9 +48,9 @@ studentLifecycleRouter.post('/students/:studentId/lifecycle',...manageLifecycle,
  try{
   const reason=reasonText(req.body?.reason),effectiveDate=dateOnly(req.body?.effectiveDate);
   const outcome=await db.transaction(async tx=>{
-   const locked:any=await tx.execute(sql`SELECT id,status FROM students WHERE id=${req.params.studentId} AND organization_id=${org} FOR UPDATE`);
+   const locked:any=await tx.execute(sql`SELECT id,status,class_id AS "classId" FROM students WHERE id=${req.params.studentId} AND organization_id=${org} FOR UPDATE`);
    const [student]=rowsOf(locked);if(!student)return null;
-   const from=String(student.status);if(!(transitions[from]||[]).includes(target))throw new Error(`Transition administrative interdite : ${from} → ${target}.`);
+   const from=String(student.status);if(!(studentLifecycleTransitions[from]||[]).includes(target))throw new Error(`Transition administrative interdite : ${from} → ${target}.`);
    await tx.update(students).set({status:target}).where(and(eq(students.id,student.id),eq(students.organizationId,org)));
    if(target==='TRANSFERRED') await tx.update(studentEnrollments).set({status:'WITHDRAWN',endDate:effectiveDate}).where(and(eq(studentEnrollments.organizationId,org),eq(studentEnrollments.studentId,student.id),eq(studentEnrollments.status,'ACTIVE')));
    if(target==='GRADUATED'||target==='ARCHIVED') await tx.update(studentEnrollments).set({status:'COMPLETED',endDate:effectiveDate}).where(and(eq(studentEnrollments.organizationId,org),eq(studentEnrollments.studentId,student.id),eq(studentEnrollments.status,'ACTIVE')));
@@ -88,7 +88,8 @@ studentLifecycleRouter.post('/students/:studentId/re-enroll',...manageLifecycle,
    await tx.update(studentEnrollments).set({status:'COMPLETED',endDate:startDate}).where(and(eq(studentEnrollments.organizationId,org),eq(studentEnrollments.studentId,student.id),eq(studentEnrollments.status,'ACTIVE')));
    await tx.insert(studentEnrollments).values({id:'sen_'+crypto.randomUUID(),organizationId:org,studentId:student.id,academicYearId:yearId,classId,status:'ACTIVE',startDate,endDate:'',createdByUserId:actor});
    const from=String(student.status),to='ACTIVE';
-   await tx.update(students).set({status:to,...(classId?{classId}:{})}).where(and(eq(students.id,student.id),eq(students.organizationId,org)));
+   await tx.update(students).set({status:to,classId}).where(and(eq(students.id,student.id),eq(students.organizationId,org)));
+   if (classId && classId !== student.classId) await tx.insert(studentClassHistory).values({ id:'sch_'+crypto.randomUUID(), organizationId:org, studentId:student.id, academicYearId:yearId, fromClassId:student.classId || null, toClassId:classId, effectiveDate:startDate, reason, changedByUserId:actor });
    await tx.execute(sql`INSERT INTO student_lifecycle_events(id,organization_id,student_id,event_type,from_status,to_status,reason,effective_date,actor_user_id,metadata)
     VALUES(${'sle_'+crypto.randomUUID()},${org},${student.id},'REENROLLED',${from},${to},${reason},${startDate},${actor},${JSON.stringify({academicYearId:yearId,classId})}::jsonb)`);
    return {studentId:student.id,academicYearId:yearId,classId,status:to,effectiveDate:startDate};
