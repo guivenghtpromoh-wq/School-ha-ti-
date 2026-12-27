@@ -446,8 +446,8 @@ describe('Institutional Setup & API Flow Integration', () => {
     const reenroll = await request(app).post('/api/students/nonexistent/re-enroll').send({
       academicYearId: 'missing-year', startDate: '2026-12-27', reason: 'Test reason',
     });
-    expect(status.status).toBe(401);
-    expect(reenroll.status).toBe(401);
+    expect(status.status).toBe(403); // CSRF protection runs before route authentication for POST requests.
+    expect(reenroll.status).toBe(403);
   });
 
   it('should reject unauthenticated access to WebRTC ICE servers endpoint', async () => {
