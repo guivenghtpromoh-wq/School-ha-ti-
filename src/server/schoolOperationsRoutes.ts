@@ -198,12 +198,13 @@ schoolOperationsRouter.post('/public/admissions/status/:trackingCode/documents',
     if (!['BIRTH_CERTIFICATE', 'IDENTITY', 'SCHOOL_REPORT', 'OTHER'].includes(category)) {
       throw new Error('Catégorie de pièce justificative invalide.');
     }
-    if (typeof body.fileData !== 'string' || body.fileData.length > 21 * 1024 * 1024) {
-      throw new Error('Fichier manquant ou trop volumineux.');
+    if (typeof body.fileData !== 'string' || body.fileData.length > 2.9 * 1024 * 1024) {
+      throw new Error('Fichier manquant ou supérieur à 2 Mo.');
     }
     const dataMatch = body.fileData.match(/^data:([^;]+);base64,([A-Za-z0-9+/=]+)$/);
     if (!dataMatch) throw new Error('Le fichier doit être transmis au format base64 valide.');
     const buffer = Buffer.from(dataMatch[2], 'base64');
+    const { safeFileName, verifiedMime } = if (buffer.length > 2 * 1024 * 1024) throw new Error('Chaque pièce justificative est limitée à 2 Mo.');
     const { safeFileName, verifiedMime } = validateSchoolDocumentFile(
       requiredText(body.fileName, 'Nom du fichier', 180), buffer, dataMatch[1],
     );
