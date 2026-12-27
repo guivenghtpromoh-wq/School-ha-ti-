@@ -5,7 +5,7 @@ import { useToast } from '../../context/ToastContext';
 type LifecycleEvent = { id:string; eventType:string; fromStatus:string; toStatus:string; reason:string; effectiveDate:string; recordedAt:string; actorName:string };
 type LifecycleOptions = { academicYears:Array<{id:string;name:string;isCurrent:boolean}>; classes:Array<{id:string;name:string;level?:string}> };
 const transitions:Record<string,string[]> = { ENROLLED:['ACTIVE'], ACTIVE:['SUSPENDED','TRANSFERRED','GRADUATED','ARCHIVED'], SUSPENDED:['ACTIVE','TRANSFERRED','ARCHIVED'], TRANSFERRED:[], GRADUATED:['ARCHIVED'], ARCHIVED:[] };
-const labels:Record<string,string> = { ENROLLED:'Inscrit', ACTIVE:'Actif', SUSPENDED:'Suspendu', TRANSFERRED:'Transféré', GRADUATED:'Diplômé', ARCHIVED:'Archivé', STATUS_CHANGED:'Changement de statut', REACTIVATED:'Reprise', REENROLLED:'Réinscription' };
+const labels:Record<string,string> = { ENROLLED:'Inscrit', ACTIVE:'Actif', SUSPENDED:'Suspendu', TRANSFERRED:'Transféré', GRADUATED:'Diplômé', ARCHIVED:'Archivé', WITHDRAWN:'Retiré', STATUS_CHANGED:'Changement de statut', REACTIVATED:'Reprise', REENROLLED:'Réinscription' };
 const today = () => new Date().toISOString().slice(0,10);
 
 export const StudentLifecyclePanel:React.FC<{studentId:string;status:string;onUpdated:(status:string)=>void}> = ({studentId,status,onUpdated}) => {
