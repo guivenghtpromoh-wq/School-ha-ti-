@@ -5026,7 +5026,7 @@ apiRouter.post('/assessments', requireAuth, requireRole(['PROFESSEUR']), require
 });
 
 // Update Assessment Status (Strict State Machine: DRAFT -> SUBMITTED -> APPROVED -> PUBLISHED -> LOCKED)
-apiRouter.patch('/assessments/:id/status', requireAuth, requireRole(['PROFESSEUR']), requireDirectionOrTeacherPermission('academic.assessments.manage'), async (req: AuthenticatedRequest, res: Response) => {
+apiRouter.patch('/assessments/:id/status', requireAuth, requireRole(['PROFESSEUR', 'DIRECTION']), requireDirectionOrTeacherPermission('academic.assessments.manage'), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const assessmentId = req.params.id;
     const { status: targetStatus } = assessmentStatusSchema.parse(req.body);
