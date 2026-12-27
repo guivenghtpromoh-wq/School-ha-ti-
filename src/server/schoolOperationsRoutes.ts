@@ -108,7 +108,7 @@ schoolOperationsRouter.post('/public/admissions', publicAdmissionLimiter, async 
     const firstName = requiredText(body.candidateFirstName, 'Prénom du candidat', 100);
     const lastName = requiredText(body.candidateLastName, 'Nom du candidat', 100);
     const parentEmail = requiredText(body.parentEmail, 'Courriel du parent', 180).toLowerCase();
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(parentEmail)) throw new Error('Courriel du parent invalide.');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(parentEmail)) throw new Error('Courriel du parent invalide.');
     const targetClassId = body.targetClassId ? requiredText(body.targetClassId, 'Classe souhaitée', 100) : null;
     if (targetClassId) {
       const [targetClass] = await db.select({ id: classes.id }).from(classes)
