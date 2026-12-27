@@ -8,7 +8,7 @@
 
 Couvrir le parcours administratif et scolaire d'un élève, de la demande d'admission et de l'inscription définitive jusqu'à la sortie et à l'archivage sécurisé. Les données doivent rester isolées par établissement, les opérations traçables et les autorisations vérifiées côté serveur.
 
-Les portails publics de préinscription déjà développés dans le dépôt ne doivent pas être recréés. Le travail de ce PR doit les raccorder au dossier définitif lorsque les API et branches de référence sont intégrées, sans confondre une demande de préinscription avec un élève inscrit.
+L'audit a confirmé que les demandes publiques de création d'établissement ne constituent pas une préinscription d'élève et qu'aucun parcours public de préinscription d'élève n'était raccordé. Un flux distinct est donc ajouté, sans confondre une demande de préinscription avec un élève inscrit.
 
 ## Phase 1 — Audit, modèle métier et fondations
 
@@ -89,6 +89,7 @@ Travaux déjà intégrés dans la branche :
 - Ajout des états `NEEDS_INFORMATION` et `WITHDRAWN`, avec motif obligatoire pour demande de complément et refus.
 - Interdiction de marquer manuellement une demande comme `ENROLLED` : la conversion dédiée crée le dossier élève dans une transaction et lie l'identifiant du dossier à la demande.
 - Conversion idempotente : une demande ne peut pas créer deux dossiers élèves ; le code d'activation n'est renvoyé qu'à la première conversion.
+- Ajout d'une contrainte unique PostgreSQL sur `(organization_id, matricule)`. La migration bloque sans modifier les dossiers si des doublons historiques existent ; ceux-ci doivent être réconciliés avant migration.
 - Création du code d'activation hashé, sans création prématurée de compte élève ou parent.
 - Ajout des pièces justificatives privées, validées par signature binaire, stockées via le fournisseur configuré et consultables/téléchargeables uniquement par les rôles autorisés.
 - Ajout du formulaire public, du suivi de demande, du dépôt de pièces et des actions Direction.
