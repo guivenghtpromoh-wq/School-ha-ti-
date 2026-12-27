@@ -7,7 +7,7 @@ BEGIN
 END $$;
 --> statement-breakpoint
 ALTER TABLE students ADD CONSTRAINT students_lifecycle_status_check
-  CHECK (status IN ('ENROLLED','ACTIVE','SUSPENDED','TRANSFERRED','GRADUATED','ARCHIVED'));
+  CHECK (status IN ('ENROLLED','ACTIVE','SUSPENDED','TRANSFERRED','GRADUATED','ARCHIVED','WITHDRAWN'));
 --> statement-breakpoint
 CREATE TABLE student_lifecycle_events (
   id TEXT PRIMARY KEY NOT NULL,
