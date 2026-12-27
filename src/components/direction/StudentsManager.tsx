@@ -21,6 +21,13 @@ type StudentAcademicSummary = {
   evaluations: Array<{ id: string; assessmentTitle: string; assessmentDate: string; score: number | null; maxScore: number; weight: number; subjectName: string; termName: string; status: string }>;
 };
 
+type StudentDossier = {
+  family: Array<{ guardianId: string; relationship: string; isPrimary: boolean; isFinancial: boolean; emergencyContact: boolean; fullName: string; email: string; phone: string }>;
+  enrollments: Array<{ id: string; academicYearName: string; className?: string | null; status: string; startDate: string; endDate: string }>;
+  classHistory: Array<{ id: string; academicYearName: string; fromClassId?: string | null; toClassId?: string | null; effectiveDate: string; reason: string }>;
+  documents: Array<{ id: string; title: string; category: string; createdAt: string }>;
+};
+
 const formatDateOnly = (value: string) => { const [year, month, day] = String(value).slice(0, 10).split('-'); return year && month && day ? `${day}/${month}/${year}` : '—'; };
 const EMPTY_FORM: StudentForm = { firstName: '', lastName: '', gender: 'F', birthDate: '', matricule: '', classId: '' };
 const inputClass = 'mt-1 w-full rounded-lg border border-[#D8DED9] bg-white px-3 py-2 text-sm outline-none focus:border-[#0B3D2E] focus:ring-2 focus:ring-[#0B3D2E]/10';
@@ -57,6 +64,7 @@ export const StudentsManager: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [studentSummary, setStudentSummary] = useState<StudentAcademicSummary | null>(null);
+  const [studentDossier, setStudentDossier] = useState<StudentDossier | null>(null);
   const [summaryLoading, setSummaryLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState<StudentForm>(EMPTY_FORM);
@@ -66,6 +74,8 @@ export const StudentsManager: React.FC = () => {
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingOriginalClassId, setEditingOriginalClassId] = useState('');
+  const [classChangeReason, setClassChangeReason] = useState('');
   const [createdCode, setCreatedCode] = useState<{ code: string; name: string; matricule: string; expiresAt?: string } | null>(null);
   const [bulkRows, setBulkRows] = useState<Array<{ firstName: string; lastName: string; gender: 'M' | 'F'; birthDate: string; classId: string; matricule?: string }>>([]);
   const [bulkFileName, setBulkFileName] = useState('');
@@ -138,10 +148,17 @@ export const StudentsManager: React.FC = () => {
 
   const openStudentSummary = async (student: Student) => {
     setStudentSummary(null);
+    setStudentDossier(null);
     setSummaryLoading(true);
     try {
       const summary = await apiFetch<StudentAcademicSummary>(`/students/${encodeURIComponent(student.id)}/academic-summary`);
       setStudentSummary(summary);
+      if (canManageStudents) {
+        try {
+          const dossier = await apiFetch<StudentDossier>(`/students/${encodeURIComponent(student.id)}/dossier`);
+          setStudentDossier(dossier);
+        } catch { setStudentDossier(null); }
+      }
     } catch (error: any) {
       showToast(error.message || 'Impossible de charger le dossier académique.', 'error');
     } finally {
@@ -149,9 +166,14 @@ export const StudentsManager: React.FC = () => {
     }
   };
 
-  const openCreate = () => { setEditingId(null); setForm(EMPTY_FORM); setCreatedCode(null); setModalOpen(true); };
+  const openCreate = () => {
+    setEditingId(null); setEditingOriginalClassId(''); setClassChangeReason('');
+    setForm(EMPTY_FORM); setCreatedCode(null); setModalOpen(true);
+  };
   const openEdit = (student: Student) => {
     setEditingId(student.id);
+    setEditingOriginalClassId(student.classId || '');
+    setClassChangeReason('');
     setForm({
       firstName: student.firstName, lastName: student.lastName, gender: student.gender,
       birthDate: String(student.birthDate || '').slice(0, 10), matricule: student.matricule,
@@ -164,6 +186,10 @@ export const StudentsManager: React.FC = () => {
   const saveStudent = async (event: React.FormEvent) => {
     event.preventDefault();
     if (saving) return;
+    if (editingId && form.classId !== editingOriginalClassId && classChangeReason.trim().length < 3) {
+      showToast('Indiquez un motif d’au moins 3 caractères pour réaffecter cet élève.', 'error');
+      return;
+    }
     setSaving(true);
     setCreatedCode(null);
     try {
@@ -173,6 +199,7 @@ export const StudentsManager: React.FC = () => {
           body: JSON.stringify({
             firstName: form.firstName.trim(), lastName: form.lastName.trim(), gender: form.gender,
             birthDate: form.birthDate, classId: form.classId || null,
+            ...(form.classId !== editingOriginalClassId ? { classChangeReason: classChangeReason.trim() } : {}),
           }),
         });
         showToast('Dossier élève mis à jour.', 'success');
@@ -190,6 +217,8 @@ export const StudentsManager: React.FC = () => {
       setForm(EMPTY_FORM);
       setModalOpen(false);
       setEditingId(null);
+      setEditingOriginalClassId('');
+      setClassChangeReason('');
       await loadData(page, search);
     } catch (error: any) {
       showToast(error.message || 'Impossible d’enregistrer ce dossier élève.', 'error');
@@ -339,7 +368,7 @@ export const StudentsManager: React.FC = () => {
           <section className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-[#E3EAE5] bg-white p-4 shadow-xl sm:p-6">
             <header className="flex items-start justify-between gap-4">
               <div><p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#0B3D2E]">Dossier scolaire</p><h2 id="student-summary-title" className="mt-1 text-xl font-bold text-[#14251C]">Fiche de l’élève</h2></div>
-              <button type="button" onClick={() => setStudentSummary(null)} aria-label="Fermer" className="rounded-lg border border-[#D8DED9] px-3 py-2 text-sm">Fermer</button>
+              <button type="button" onClick={() => { setStudentSummary(null); setStudentDossier(null); }} aria-label="Fermer" className="rounded-lg border border-[#D8DED9] px-3 py-2 text-sm">Fermer</button>
             </header>
             {summaryLoading ? <p className="py-12 text-center text-sm text-[#69736D]">Chargement du dossier…</p> : studentSummary && <>
               <div className="mt-5 flex flex-col gap-4 rounded-xl border border-[#E3EAE5] bg-[#F8FAF8] p-4 sm:flex-row sm:items-center">
@@ -351,6 +380,18 @@ export const StudentsManager: React.FC = () => {
                 <div className="rounded-lg border border-[#E3EAE5] p-3"><p className="text-[11px] text-[#69736D]">Matricule</p><p className="mt-1 break-all font-mono text-sm font-semibold text-[#14251C]">{studentSummary.student.matricule}</p></div>
                 <div className="col-span-2 rounded-lg border border-[#E3EAE5] p-3 sm:col-span-1"><p className="text-[11px] text-[#69736D]">Moyenne publiée</p>{studentSummary.average === null ? <span className="mt-1 inline-flex rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800">{studentSummary.missingPublishedAssessments ? `Incomplète · ${studentSummary.missingPublishedAssessments} note(s) manquante(s)` : 'Non disponible'}</span> : <span className="mt-1 inline-flex rounded-full bg-[#EAF7EF] px-2.5 py-1 text-sm font-bold text-[#087C4B]">{studentSummary.average.toFixed(2)} / {studentSummary.averageScale}</span>}</div>
               </div>
+              {studentDossier && <section className="mt-5 space-y-4">
+                <div><h3 className="text-sm font-bold text-[#14251C]">Responsables légaux</h3>
+                  {studentDossier.family.length ? <div className="mt-2 space-y-2">{studentDossier.family.map((item) => <article key={item.guardianId} className="rounded-lg border border-[#E3EAE5] p-3"><p className="text-sm font-semibold text-[#14251C]">{item.fullName} · {item.relationship}</p><p className="mt-1 text-xs text-[#69736D]">{item.email} · {item.phone || 'Téléphone non renseigné'}</p><p className="mt-1 text-[11px] text-[#69736D]">{[item.isPrimary ? 'Responsable principal' : '', item.isFinancial ? 'Contact financier' : '', item.emergencyContact ? 'Contact d’urgence' : ''].filter(Boolean).join(' · ') || 'Aucun rôle de contact défini'}</p></article>)}</div> : <p className="mt-2 text-xs text-[#69736D]">Aucun responsable associé.</p>}
+                </div>
+                <div><h3 className="text-sm font-bold text-[#14251C]">Inscriptions annuelles et affectations</h3>
+                  {studentDossier.enrollments.length ? <div className="mt-2 space-y-2">{studentDossier.enrollments.map((item) => <article key={item.id} className="rounded-lg border border-[#E3EAE5] p-3"><p className="text-sm font-semibold text-[#14251C]">{item.academicYearName} · {item.className || 'Classe non affectée'}</p><p className="mt-1 text-xs text-[#69736D]">{item.status} · Du {formatDateOnly(item.startDate)}{item.endDate ? ` au ${formatDateOnly(item.endDate)}` : ''}</p></article>)}</div> : <p className="mt-2 text-xs text-[#69736D]">Aucune inscription annuelle historisée pour le moment.</p>}
+                  {studentDossier.classHistory.length > 0 && <ol className="mt-2 space-y-2 border-l-2 border-[#DCE8DF] pl-3">{studentDossier.classHistory.map((item) => <li key={item.id} className="text-xs text-[#46534B]"><strong>{formatDateOnly(item.effectiveDate)}</strong> · {item.fromClassId || 'Sans classe'} → {item.toClassId || 'Sans classe'}<p className="mt-1 text-[#69736D]">{item.reason}</p></li>)}</ol>}
+                </div>
+                <div><h3 className="text-sm font-bold text-[#14251C]">Documents du dossier</h3>
+                  {studentDossier.documents.length ? <ul className="mt-2 space-y-1">{studentDossier.documents.map((item) => <li key={item.id} className="flex justify-between gap-3 rounded-lg border border-[#E3EAE5] p-2 text-xs"><span className="font-medium text-[#14251C]">{item.title} · {item.category}</span><span className="shrink-0 text-[#69736D]">{formatDateOnly(item.createdAt)}</span></li>)}</ul> : <p className="mt-2 text-xs text-[#69736D]">Aucun document enregistré.</p>}
+                </div>
+              </section>}
               <section className="mt-5"><div className="flex items-center justify-between gap-3"><h3 className="text-sm font-bold text-[#14251C]">Évaluations et publication</h3><span className="rounded-full bg-[#EEF2EF] px-2.5 py-1 text-[11px] font-semibold text-[#46534B]">{studentSummary.evaluations.length} évaluation(s)</span></div>
                 {studentSummary.evaluations.length ? <div className="mt-3 space-y-2">{studentSummary.evaluations.map(item => {
                   const statusLabels: Record<string, string> = { DRAFT: 'Brouillon', SUBMITTED: 'Soumise', APPROVED: 'Approuvée', PUBLISHED: 'Publiée', LOCKED: 'Verrouillée' };
@@ -400,6 +441,9 @@ export const StudentsManager: React.FC = () => {
                       {classes.map((schoolClass) => <option key={schoolClass.id} value={schoolClass.id}>{schoolClass.name}{schoolClass.level ? ` — ${schoolClass.level}` : ''}</option>)}
                     </select>
                   </label>
+                  {editingId && form.classId !== editingOriginalClassId && <label className="text-xs font-semibold sm:col-span-2">{ht ? 'Rezon chanjman klas la *' : 'Motif de réaffectation *'}
+                    <textarea required minLength={3} maxLength={500} rows={3} value={classChangeReason} onChange={(event) => setClassChangeReason(event.target.value)} placeholder={ht ? 'Eksplike rezon chanjman an…' : 'Expliquez la raison du changement de classe…'} className={inputClass} />
+                  </label>}
                 </div>
               </fieldset>
               <div className="flex items-start gap-3 rounded-xl border border-[#DCE8DF] bg-[#F3F8F4] p-3">
