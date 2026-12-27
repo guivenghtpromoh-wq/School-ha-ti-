@@ -25,6 +25,6 @@ export function canStudentAccessVirtualClassRoom(
 ): boolean {
   return courseStatus === 'PUBLISHED' &&
     courseClassId === sessionClassId &&
-    studentStatus === 'ENROLLED' &&
+    ['ENROLLED', 'ACTIVE'].includes(studentStatus || '') &&
     studentClassId === sessionClassId;
 }
