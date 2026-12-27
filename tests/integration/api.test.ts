@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import { createExpressApp } from '../../server.ts';
 import { initDatabase, db, client } from '../../src/db/index.ts';
-import { organizations, schoolRequests, virtualClassSessions, virtualClassAttendance, users, personnel, personnelPermissions, documents, sessions, admissions, admissionDocuments, students, activationCodes, auditLogs } from '../../src/db/schema.ts';
+import { organizations, academicYears, classes, guardians, studentGuardians, studentEnrollments, studentClassHistory, schoolRequests, virtualClassSessions, virtualClassAttendance, users, personnel, personnelPermissions, documents, sessions, admissions, admissionDocuments, students, activationCodes, auditLogs } from '../../src/db/schema.ts';
 import { and, eq } from 'drizzle-orm';
 import { deleteFile } from '../../src/server/storage.ts';
 import { createSession } from '../../src/server/auth.ts';
@@ -15,6 +15,9 @@ describe('Institutional Setup & API Flow Integration', () => {
   let teacherAcademicToken: string;
   let studentAcademicToken: string;
   let parentAcademicToken: string;
+  let phase3StudentId = '';
+  let phase3GuardianId = '';
+  let phase3GuardianUserId = '';
 
   beforeAll(async () => {
     await initDatabase();
@@ -243,6 +246,85 @@ describe('Institutional Setup & API Flow Integration', () => {
     expect(finalStatus.body.status).toBe('ENROLLED');
   });
 
+  it('should maintain annual enrollment, family relationships and immutable class-change history', async () => {
+    await db.insert(academicYears).values({
+      id: 'ay_phase3_test', organizationId: 'org_test_1', name: '2026-2027',
+      startDate: '2026-09-01', endDate: '2027-06-30', isCurrent: true, status: 'ACTIVE',
+    });
+    await db.insert(classes).values([
+      { id: 'cls_phase3_a', organizationId: 'org_test_1', name: '3e A', level: 'Fondamental', section: 'A', capacity: 35 },
+      { id: 'cls_phase3_b', organizationId: 'org_test_1', name: '3e B', level: 'Fondamental', section: 'B', capacity: 35 },
+    ]);
+
+    const created = await request(app).post('/api/students')
+      .set('Authorization', `Bearer ${tenantADirectionToken}`)
+      .send({
+        firstName: 'Élève', lastName: 'Phase Trois', gender: 'F',
+        birthDate: '2012-05-14', matricule: 'P3-ENROLL-001', classId: 'cls_phase3_a',
+      });
+    expect(created.status).toBe(201);
+    phase3StudentId = created.body.id;
+
+    const annual = await db.select().from(studentEnrollments)
+      .where(eq(studentEnrollments.studentId, phase3StudentId));
+    expect(annual).toHaveLength(1);
+    expect(annual[0].academicYearId).toBe('ay_phase3_test');
+    expect(annual[0].classId).toBe('cls_phase3_a');
+
+    const guardian = await request(app).post('/api/guardians')
+      .set('Authorization', `Bearer ${tenantADirectionToken}`)
+      .send({
+        fullName: 'Responsable Phase Trois',
+        email: 'responsable.phase3@test.ht',
+        phone: '+50937001123',
+        relationship: 'Mère',
+        studentIds: [phase3StudentId],
+        isPrimary: true,
+        isFinancial: true,
+        emergencyContact: true,
+      });
+    expect(guardian.status).toBe(201);
+    phase3GuardianId = guardian.body.id;
+    phase3GuardianUserId = guardian.body.userId;
+
+    const relationship = await request(app).put(`/api/students/${phase3StudentId}/guardians/${phase3GuardianId}`)
+      .set('Authorization', `Bearer ${tenantADirectionToken}`)
+      .send({ relationship: 'Tante', isPrimary: true, isFinancial: false, emergencyContact: true });
+    expect(relationship.status).toBe(200);
+    expect(relationship.body.relationship).toBe('Tante');
+
+    const missingReason = await request(app).put(`/api/students/${phase3StudentId}`)
+      .set('Authorization', `Bearer ${tenantADirectionToken}`)
+      .send({ classId: 'cls_phase3_b' });
+    expect(missingReason.status).toBe(400);
+
+    const reassigned = await request(app).put(`/api/students/${phase3StudentId}`)
+      .set('Authorization', `Bearer ${tenantADirectionToken}`)
+      .send({ classId: 'cls_phase3_b', classChangeReason: 'Réorganisation pédagogique de la classe.' });
+    expect(reassigned.status).toBe(200);
+
+    const history = await db.select().from(studentClassHistory)
+      .where(eq(studentClassHistory.studentId, phase3StudentId));
+    expect(history).toHaveLength(2);
+    expect(history[0].fromClassId).toBeNull();
+    expect(history[0].toClassId).toBe('cls_phase3_a');
+    expect(history[1].fromClassId).toBe('cls_phase3_a');
+    expect(history[1].toClassId).toBe('cls_phase3_b');
+
+    const dossier = await request(app).get(`/api/students/${phase3StudentId}/dossier`)
+      .set('Authorization', `Bearer ${tenantADirectionToken}`);
+    expect(dossier.status).toBe(200);
+    expect(dossier.body.student.classId).toBe('cls_phase3_b');
+    expect(dossier.body.family[0].relationship).toBe('Tante');
+    expect(dossier.body.family[0].emergencyContact).toBe(true);
+    expect(dossier.body.enrollments).toHaveLength(1);
+    expect(dossier.body.enrollments[0].classId).toBe('cls_phase3_b');
+
+    const crossTenant = await request(app).get(`/api/students/${phase3StudentId}/dossier`)
+      .set('Authorization', `Bearer ${tenantBDirectionToken}`);
+    expect(crossTenant.status).toBe(404);
+  });
+
   it('should require schoolCode when multiple establishments exist on login', async () => {
     const res = await request(app)
       .post('/api/auth/login')
@@ -372,6 +454,20 @@ describe('Institutional Setup & API Flow Integration', () => {
     await db.delete(admissions).where(eq(admissions.parentEmail, 'responsable.admission@test.ht'));
     if (convertedStudentId) await db.delete(students).where(eq(students.id, convertedStudentId));
     await db.delete(auditLogs).where(eq(auditLogs.organizationId, 'org_test_1'));
+    if (phase3StudentId) {
+      await db.delete(studentClassHistory).where(eq(studentClassHistory.studentId, phase3StudentId));
+      await db.delete(studentEnrollments).where(eq(studentEnrollments.studentId, phase3StudentId));
+      await db.delete(studentGuardians).where(eq(studentGuardians.studentId, phase3StudentId));
+      await db.delete(activationCodes).where(eq(activationCodes.targetIdentifier, 'P3-ENROLL-001'));
+      await db.delete(students).where(eq(students.id, phase3StudentId));
+    }
+    if (phase3GuardianId) {
+      await db.delete(activationCodes).where(eq(activationCodes.targetIdentifier, phase3GuardianId));
+      await db.delete(guardians).where(eq(guardians.id, phase3GuardianId));
+    }
+    if (phase3GuardianUserId) await db.delete(users).where(eq(users.id, phase3GuardianUserId));
+    await db.delete(classes).where(eq(classes.organizationId, 'org_test_1'));
+    await db.delete(academicYears).where(eq(academicYears.id, 'ay_phase3_test'));
     await db.delete(documents).where(eq(documents.id, 'doc_private_tenant_b'));
     await db.delete(personnelPermissions).where(eq(personnelPermissions.organizationId, 'org_test_1'));
     await db.delete(personnelPermissions).where(eq(personnelPermissions.organizationId, 'org_test_2'));
