@@ -85,15 +85,15 @@ export async function requireStudentAccess(user: User, studentId: string): Promi
   if (user.role === 'DIRECTION') return true;
 
   if (user.role === 'ELEVE') {
-    return student.userId === user.id && student.status === 'ENROLLED';
+    return student.userId === user.id && ['ENROLLED', 'ACTIVE'].includes(student.status);
   }
 
   if (user.role === 'PARENT') {
-    return student.status === 'ENROLLED' && await requireParentChildAccess(user, studentId);
+    return ['ENROLLED', 'ACTIVE'].includes(student.status) && await requireParentChildAccess(user, studentId);
   }
 
   if (user.role === 'PROFESSEUR') {
-    if (student.status !== 'ENROLLED' || !student.classId) return false;
+    if (!['ENROLLED', 'ACTIVE'].includes(student.status) || !student.classId) return false;
     return await requireTeacherClassAccess(user, student.classId);
   }
 
@@ -125,7 +125,7 @@ export async function requireParentChildAccess(user: User, studentId: string): P
       eq(students.organizationId, orgId),
       eq(studentGuardians.guardianId, guardian.id),
       eq(studentGuardians.studentId, studentId),
-      eq(students.status, 'ENROLLED'),
+      inArray(students.status, ['ENROLLED', 'ACTIVE']),
     ))
     .limit(1);
 
@@ -219,7 +219,7 @@ export async function requireAssessmentAccess(user: User, assessmentId: string):
 
   if (user.role === 'ELEVE') {
     const student = await getStudentForUser(user.id, orgId);
-    return student ? student.status === 'ENROLLED' && asm.classId === student.classId : false;
+    return student ? ['ENROLLED', 'ACTIVE'].includes(student.status) && asm.classId === student.classId : false;
   }
 
   if (user.role === 'PARENT') {
@@ -233,7 +233,7 @@ export async function requireAssessmentAccess(user: User, assessmentId: string):
       .where(and(
         eq(studentGuardians.organizationId, orgId),
         eq(students.organizationId, orgId),
-        eq(students.status, 'ENROLLED'),
+        inArray(students.status, ['ENROLLED', 'ACTIVE']),
         eq(studentGuardians.guardianId, guardian.id)
       ));
 
