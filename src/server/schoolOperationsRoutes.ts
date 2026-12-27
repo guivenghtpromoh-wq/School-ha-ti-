@@ -180,11 +180,11 @@ schoolOperationsRouter.post('/public/admissions', publicAdmissionSubmitLimiter, 
   }
 });
 
-schoolOperationsRouter.post('/public/admissions/status/:trackingCode/documents', publicAdmissionUploadLimiter, async (req, res: Response) => {
+schoolOperationsRouter.post('/public/admissions/documents', publicAdmissionUploadLimiter, async (req, res: Response) => {
   let uploadedFileUrl: string | null = null;
   let organizationId: string | null = null;
   try {
-    const trackingCode = requiredText(req.params.trackingCode, 'Code de suivi', 100);
+    const trackingCode = requiredText(req.body?.trackingCode, 'Code de suivi', 100);
     const trackingCodeHash = crypto.createHash('sha256').update(trackingCode).digest('hex');
     const [admission] = await db.select({
       id: admissions.id, organizationId: admissions.organizationId, status: admissions.status,
@@ -252,7 +252,7 @@ schoolOperationsRouter.post('/public/admissions/status/:trackingCode/documents',
   }
 });
 
-schoolOperationsRouter.get('/public/admissions/status/:trackingCode', publicAdmissionLookupLimiter, async (req, res: Response) => {
+schoolOperationsRouter.post('/public/admissions/status', publicAdmissionLookupLimiter, async (req, res: Response) => {
   try {
     const trackingCode = requiredText(req.params.trackingCode, 'Code de suivi', 100);
     const trackingCodeHash = crypto.createHash('sha256').update(trackingCode).digest('hex');
