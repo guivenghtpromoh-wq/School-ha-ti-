@@ -115,7 +115,6 @@ export const DashboardLayout: React.FC = () => {
           { id: 'OVERVIEW', label: t('dashboard'), icon: LayoutDashboard },
           { id: 'PROFILE', label: 'Mon profil', icon: UserRound },
           { id: 'SECURITY', label: language === 'ht' ? 'Sekirite kont lan' : 'Sécurité du compte', icon: LockKeyhole },
-          { id: 'PERMISSIONS', label: language === 'ht' ? 'Lòt otorizasyon' : 'Habilitations supplémentaires', icon: ShieldAlert },
           { id: 'PERSONNEL', label: language === 'ht' ? 'Pèsonèl' : 'Personnel', icon: Users },
           { id: 'STUDENTS', label: language === 'ht' ? 'Dosye elèv yo' : 'Dossiers des élèves', icon: GraduationCap },
           { id: 'GUARDIANS', label: language === 'ht' ? 'Paran & Titè' : 'Parents & Tuteurs', icon: Users },
@@ -248,7 +247,7 @@ export const DashboardLayout: React.FC = () => {
   const menuItems = [...getMenuItems(), { id: 'NOTIFICATIONS', label: language === 'ht' ? 'Notifikasyon' : 'Notifications', icon: Bell }, { id: 'CAMPUSLINK', label: 'CampusLink', icon: Globe }];
 
   const mobilePrimaryIds: Record<string, string[]> = {
-    DIRECTION: ['OVERVIEW', 'STUDENTS', 'TIMETABLE', 'PERSONNEL', 'PERMISSIONS'],
+    DIRECTION: ['OVERVIEW', 'STUDENTS', 'TIMETABLE', 'PERSONNEL'], 
     ADMINISTRATION: ['OVERVIEW', 'STUDENTS', 'MESSAGES', 'CAMPUSLINK'],
     COMPTABILITE: ['OVERVIEW', 'FINANCE', 'MESSAGES', 'CAMPUSLINK'],
     RH: ['OVERVIEW', 'OPERATIONS', 'MESSAGES', 'CAMPUSLINK'],
@@ -261,7 +260,7 @@ export const DashboardLayout: React.FC = () => {
 
   const groupDefinitions: Record<string, { title: string; ids: string[] }[]> = {
     DIRECTION: [
-      { title: 'MON COMPTE', ids: ['PROFILE', 'SECURITY', 'PERMISSIONS'] },
+      { title: 'MON COMPTE', ids: ['PROFILE', 'SECURITY'] },
       { title: 'PILOTAGE', ids: ['OVERVIEW', 'EARLY_WARNING', 'COMPETENCIES'] },
       { title: 'COMMUNAUTÉ SCOLAIRE', ids: ['STUDENTS', 'GUARDIANS', 'PERSONNEL'] },
       { title: 'ORGANISATION', ids: ['CLASSES_SUBJECTS', 'TIMETABLE', 'ATTENDANCE', 'DOCUMENTS'] },
@@ -422,7 +421,6 @@ export const DashboardLayout: React.FC = () => {
             {activeTab.startsWith('OPERATION_') && <SchoolOperations initialModuleId={activeTab.replace('OPERATION_', '')} />}
             {activeTab.startsWith('FEATURE_') && <SchoolFeaturesHub featureKey={activeTab.replace('FEATURE_', '')} />}
             {activeTab === 'SUPPORT' && <SupportCenter />}
-            {activeTab === 'PERMISSIONS' && role === 'DIRECTION' && <DirectionPermissionRequests mode="request" />}
             {activeTab === 'DIRECTION_PERMISSIONS' && role === 'ADMINISTRATION' && <DirectionPermissionRequests mode="review" />}
             {activeTab === 'CLASSES_SUBJECTS' && <ClassesAndSubjects />}
             {activeTab === 'GUARDIANS' && <GuardiansList />}
