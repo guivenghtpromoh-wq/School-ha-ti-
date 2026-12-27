@@ -13,6 +13,8 @@ import {
   personnel,
   personnelPermissions,
   students,
+  studentEnrollments,
+  studentClassHistory,
   invoices,
   payments,
   paymentRefunds,
@@ -421,6 +423,9 @@ describe('Payment Idempotency & Concurrency Security', () => {
       await db.delete(studentFeeInstallments).where(eq(studentFeeInstallments.organizationId, orgId));
       await db.delete(invoices).where(eq(invoices.organizationId, orgId));
       await db.delete(activationCodes).where(eq(activationCodes.organizationId, orgId));
+      // Student lifecycle records must be removed before their referenced students.
+      await db.delete(studentClassHistory).where(eq(studentClassHistory.organizationId, orgId));
+      await db.delete(studentEnrollments).where(eq(studentEnrollments.organizationId, orgId));
       await db.delete(students).where(eq(students.organizationId, orgId));
       await db.delete(feeInstallments).where(eq(feeInstallments.organizationId, orgId));
       await db.delete(classes).where(eq(classes.organizationId, orgId));
