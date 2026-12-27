@@ -231,6 +231,7 @@ export const studentEnrollments = pgTable('student_enrollments', {
 }, (table) => [
   uniqueIndex('student_enrollments_org_student_year_uq').on(table.organizationId, table.studentId, table.academicYearId),
   index('student_enrollments_org_year_class_idx').on(table.organizationId, table.academicYearId, table.classId),
+  check('student_enrollments_status_check', sql`${table.status} IN ('ACTIVE', 'COMPLETED', 'WITHDRAWN')`),
 ]);
 
 // Append-only record of every class assignment change.
