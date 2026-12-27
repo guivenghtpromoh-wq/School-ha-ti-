@@ -97,8 +97,8 @@ const PublicStudentAdmission: React.FC = () => {
         reader.readAsDataURL(file);
       });
       const uploaded = await apiFetch<{ id: string; category: string; fileName: string; fileSize: number }>(
-        '/public/admissions/status/' + encodeURIComponent(result.trackingCode) + '/documents',
-        { method: 'POST', body: JSON.stringify({ category: documentCategory, fileName: file.name, fileData }) },
+        '/public/admissions/documents',
+        { method: 'POST', body: JSON.stringify({ trackingCode: result.trackingCode, category: documentCategory, fileName: file.name, fileData }) },
       );
       setUploadedDocuments(current => [...current, uploaded]);
     } catch (e: any) {
@@ -114,7 +114,7 @@ const PublicStudentAdmission: React.FC = () => {
     setStatus(null);
     setError('');
     try {
-      const response = await apiFetch<TrackingResult>('/public/admissions/status/' + encodeURIComponent(tracking.trim()));
+      const response = await apiFetch<TrackingResult>('/public/admissions/status', { method: 'POST', body: JSON.stringify({ trackingCode: tracking.trim() }) });
       setStatus(response);
     } catch (e: any) {
       setError(e?.message || 'Code de suivi invalide.');
