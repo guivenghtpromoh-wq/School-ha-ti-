@@ -2,7 +2,7 @@
 
 **Branche :** `feat/direction-permissions-governance`  
 **PR unique :** #122  
-**Statut :** Phases 1 et 2 validées par CI complète ; Phase 3 en cours ; Phases 4 et 5 non commencées.
+**Statut :** Phases 1, 2 et 3 validées par CI complète ; Phase 4 en cours ; Phase 5 non commencée.
 
 ## Objectif
 
@@ -97,7 +97,11 @@ Travaux déjà intégrés dans la branche :
 
 **Validation Phase 2 :** CI Push, CI Pull Request et les deux scans de secrets ont réussi sur le commit `5cddde66fb95a763a540f2dda65c4ad90b05884f`. La Phase 2 est validée ; le PR reste ouvert, en brouillon et non fusionné.
 
-## Avancement Phase 3 — en cours
+## Validation Phase 3 — terminée
+
+La CI Push et la CI Pull Request, ainsi que les deux scans de secrets, ont réussi sur le commit `7d307a4ee46522340c4331ef9a7ef795dd6d7d8d`. La Phase 3 est validée. Le PR reste ouvert, en brouillon et non fusionné.
+
+## Avancement Phase 3 — terminé
 
 Travaux intégrés dans la branche :
 
@@ -116,3 +120,17 @@ Travaux intégrés dans la branche :
 - L'interface permet de modifier la relation familiale, le responsable principal, le contact financier et le contact d'urgence ; la liste des responsables affiche la relation propre à chaque enfant.
 
 **Restant avant validation de la Phase 3 :** vérifier la migration PostgreSQL, TypeScript, les tests d'intégration et la CI complète sur la PR ; corriger les échecs éventuels. Les historiques existants ne sont pas rétro-remplis avec des dates inventées.
+
+
+## Avancement Phase 4 — en cours
+
+- Ajout d'une machine à états administratifs contrôlée : inscrit, actif, suspendu, transféré, diplômé et archivé ; les transitions interdites sont rejetées.
+- Ajout d'un journal métier dédié aux événements du parcours, séparé des journaux techniques, avec acteur, motif, date d'effet et horodatage d'enregistrement.
+- Les événements sont protégés contre les modifications et suppressions au niveau PostgreSQL.
+- Les transferts sortants clôturent l'inscription annuelle active comme retirée ; la diplomation et l'archivage clôturent l'inscription annuelle comme terminée.
+- Ajout de la réinscription annuelle transactionnelle, avec contrôle de l'établissement, prévention des doublons et historique de changement de classe.
+- Les notifications aux responsables restent génériques et ne divulguent ni statut précis, ni motif, ni donnée sensible.
+- Les routes de consultation et de mutation sont protégées par les permissions de gestion des élèves et l'isolation par établissement.
+- Les événements historiques ne sont pas inventés : la chronologie commence à partir des actions enregistrées par cette fonctionnalité.
+
+**Restant avant validation de la Phase 4 :** tests des transitions autorisées/interdites, de l'isolation inter-établissements, de l'immutabilité des événements, de la réinscription et de ses effets sur les inscriptions annuelles ; migration PostgreSQL, TypeScript et CI complète.
