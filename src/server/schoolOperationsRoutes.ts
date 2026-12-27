@@ -1,6 +1,7 @@
 import { Router, type Response } from 'express';
 import crypto from 'crypto';
 import rateLimit from 'express-rate-limit';
+import { createRedisRateLimitStore } from './rate-limit-store.ts';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '../db/index.ts';
 import {
@@ -88,15 +89,40 @@ function fail(res: Response, err: unknown) {
 }
 
 // Public student pre-registration. The opaque tracking secret is returned once and only its hash is stored.
-const publicAdmissionLimiter = rateLimit({
+const publicAdmissionSubmitLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 5,
+  store: createRedisRateLimitStore('public-admission-submit'),
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Trop de demandes. Réessayez dans quelques minutes.' },
 });
+const publicAdmissionLookupLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 30,
+  store: createRedisRateLimitStore('public-admission-lookup'),
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Trop de consultations. Réessayez plus tard.' },
+});
 
-schoolOperationsRouter.post('/public/admissions', publicAdmissionLimiter, async (req, res: Response) => {
+schoolOperationsRouter.get('/public/admissions/classes/:organizationCode', publicAdmissionLookupLimiter, async (req, res: Response) => {
+  try {
+    const code = requiredText(req.params.organizationCode, 'Code établissement', 40).toUpperCase();
+    const [organization] = await db.select({ id: organizations.id, status: organizations.status })
+      .from(organizations).where(eq(organizations.code, code)).limit(1);
+    if (!organization || organization.status !== 'ACTIVE') {
+      return res.status(404).json({ error: 'Établissement introuvable ou indisponible.' });
+    }
+    const rows = await db.select({ id: classes.id, name: classes.name, level: classes.level })
+      .from(classes).where(eq(classes.organizationId, organization.id)).orderBy(classes.name);
+    return res.json(rows);
+  } catch (error) {
+    return fail(res, error);
+  }
+});
+
+schoolOperationsRouter.post('/public/admissions', publicAdmissionSubmitLimiter, async (req, res: Response) => {
   try {
     const body = req.body || {};
     const organizationCode = requiredText(body.organizationCode, 'Code établissement', 40).toUpperCase();
@@ -145,7 +171,7 @@ schoolOperationsRouter.post('/public/admissions', publicAdmissionLimiter, async 
   }
 });
 
-schoolOperationsRouter.get('/public/admissions/status/:trackingCode', publicAdmissionLimiter, async (req, res: Response) => {
+schoolOperationsRouter.get('/public/admissions/status/:trackingCode', publicAdmissionLookupLimiter, async (req, res: Response) => {
   try {
     const trackingCode = requiredText(req.params.trackingCode, 'Code de suivi', 100);
     const trackingCodeHash = crypto.createHash('sha256').update(trackingCode).digest('hex');
