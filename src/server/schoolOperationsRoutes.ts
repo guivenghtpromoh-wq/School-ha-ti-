@@ -1,9 +1,10 @@
 import { Router, type Response } from 'express';
 import crypto from 'crypto';
+import rateLimit from 'express-rate-limit';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '../db/index.ts';
 import {
-  admissions, classes, students, users,
+  admissions, classes, students, users, organizations, activationCodes,
   libraryBooks, libraryLoans,
   transportVehicles, transportRoutes, transportAssignments,
   canteenMenus, canteenSubscriptions,
@@ -13,7 +14,7 @@ import {
   hrEmployees, hrContracts, hrLeaves, hrPayroll,
   healthRecords, healthRecordEvents, disciplineIncidents, disciplineIncidentEvents, notifications, notificationPreferences, demoDataRegistry,
 } from '../db/schema.ts';
-import { type AuthenticatedRequest, requireAuth, requireRole, requireReauth, requirePersonnelPermission, requireOperationalPermission } from './auth.ts';
+import { type AuthenticatedRequest, requireAuth, requireRole, requireReauth, requirePersonnelPermission, requireOperationalPermission, generateActivationCode } from './auth.ts';
 import { logAudit } from './audit.ts';
 
 export const schoolOperationsRouter = Router();
@@ -85,6 +86,95 @@ function fail(res: Response, err: unknown) {
   const message = err instanceof Error ? err.message : 'Une erreur est survenue.';
   return res.status(400).json({ error: message });
 }
+
+// Public student pre-registration. The opaque tracking secret is returned once and only its hash is stored.
+const publicAdmissionLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Trop de demandes. Réessayez dans quelques minutes.' },
+});
+
+schoolOperationsRouter.post('/public/admissions', publicAdmissionLimiter, async (req, res: Response) => {
+  try {
+    const body = req.body || {};
+    const organizationCode = requiredText(body.organizationCode, 'Code établissement', 40).toUpperCase();
+    const [organization] = await db.select({ id: organizations.id, status: organizations.status })
+      .from(organizations).where(eq(organizations.code, organizationCode)).limit(1);
+    if (!organization || organization.status !== 'ACTIVE') {
+      return res.status(404).json({ error: 'Établissement introuvable ou indisponible.' });
+    }
+    const firstName = requiredText(body.candidateFirstName, 'Prénom du candidat', 100);
+    const lastName = requiredText(body.candidateLastName, 'Nom du candidat', 100);
+    const parentEmail = requiredText(body.parentEmail, 'Courriel du parent', 180).toLowerCase();
+    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(parentEmail)) throw new Error('Courriel du parent invalide.');
+    const targetClassId = body.targetClassId ? requiredText(body.targetClassId, 'Classe souhaitée', 100) : null;
+    if (targetClassId) {
+      const [targetClass] = await db.select({ id: classes.id }).from(classes)
+        .where(and(eq(classes.id, targetClassId), eq(classes.organizationId, organization.id))).limit(1);
+      if (!targetClass) throw new Error('La classe souhaitée ne fait pas partie de cet établissement.');
+    }
+    const gender = String(body.gender || '');
+    if (!['M', 'F', 'OTHER'].includes(gender)) throw new Error('Le sexe du candidat est invalide.');
+    const trackingCode = crypto.randomBytes(32).toString('base64url');
+    const trackingCodeHash = crypto.createHash('sha256').update(trackingCode).digest('hex');
+    const [admission] = await db.insert(admissions).values({
+      id: 'adm_' + crypto.randomUUID(),
+      organizationId: organization.id,
+      candidateFirstName: firstName,
+      candidateLastName: lastName,
+      birthDate: validDate(body.birthDate, 'Date de naissance'),
+      gender,
+      targetClassId,
+      parentName: requiredText(body.parentName, 'Nom du parent', 160),
+      parentEmail,
+      parentPhone: requiredText(body.parentPhone, 'Téléphone du parent', 40),
+      status: 'PENDING',
+      notes: '',
+      trackingCodeHash,
+    }).returning({ id: admissions.id, submittedAt: admissions.submittedAt });
+    return res.status(201).json({
+      admissionId: admission.id,
+      trackingCode,
+      submittedAt: admission.submittedAt,
+      message: 'Demande reçue. Conservez le code de suivi : il ne sera affiché qu’une seule fois.',
+    });
+  } catch (error) {
+    return fail(res, error);
+  }
+});
+
+schoolOperationsRouter.get('/public/admissions/status/:trackingCode', publicAdmissionLimiter, async (req, res: Response) => {
+  try {
+    const trackingCode = requiredText(req.params.trackingCode, 'Code de suivi', 100);
+    const trackingCodeHash = crypto.createHash('sha256').update(trackingCode).digest('hex');
+    const [admission] = await db.select({
+      status: admissions.status,
+      decisionReason: admissions.decisionReason,
+      submittedAt: admissions.submittedAt,
+      updatedAt: admissions.updatedAt,
+    }).from(admissions).where(eq(admissions.trackingCodeHash, trackingCodeHash)).limit(1);
+    if (!admission) return res.status(404).json({ error: 'Code de suivi invalide.' });
+    return res.json({
+      status: admission.status,
+      message: admission.status === 'NEEDS_INFORMATION'
+        ? 'Des informations complémentaires sont nécessaires.'
+        : admission.status === 'ACCEPTED'
+          ? 'Votre demande a été acceptée. L’établissement doit encore finaliser l’inscription.'
+          : admission.status === 'REJECTED'
+            ? 'La demande a été refusée.'
+            : admission.status === 'WITHDRAWN'
+              ? 'La demande a été retirée.'
+              : 'Votre demande est en cours de traitement.',
+      decisionReason: ['NEEDS_INFORMATION', 'REJECTED'].includes(admission.status) ? admission.decisionReason : '',
+      submittedAt: admission.submittedAt,
+      updatedAt: admission.updatedAt,
+    });
+  } catch (error) {
+    return fail(res, error);
+  }
+});
 
 // Boarding: room inventory and controlled student residence assignments.
 schoolOperationsRouter.get('/operations/boarding/rooms', ...boardingRead, async (req: AuthenticatedRequest, res) => {
@@ -217,8 +307,18 @@ schoolOperationsRouter.get('/operations/admissions/classes', ...admissionsRead, 
 
 schoolOperationsRouter.get('/operations/admissions', ...admissionsRead, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
-  try { return res.json(await db.select().from(admissions).where(eq(admissions.organizationId, org)).orderBy(desc(admissions.submittedAt))); }
-  catch { return res.status(500).json({ error: 'Impossible de charger les admissions.' }); }
+  try {
+    const rows = await db.select({
+      id: admissions.id, organizationId: admissions.organizationId,
+      candidateFirstName: admissions.candidateFirstName, candidateLastName: admissions.candidateLastName,
+      birthDate: admissions.birthDate, gender: admissions.gender, targetClassId: admissions.targetClassId,
+      parentName: admissions.parentName, parentEmail: admissions.parentEmail, parentPhone: admissions.parentPhone,
+      status: admissions.status, notes: admissions.notes, decisionReason: admissions.decisionReason,
+      convertedStudentId: admissions.convertedStudentId, reviewedByUserId: admissions.reviewedByUserId,
+      reviewedAt: admissions.reviewedAt, submittedAt: admissions.submittedAt, updatedAt: admissions.updatedAt,
+    }).from(admissions).where(eq(admissions.organizationId, org)).orderBy(desc(admissions.submittedAt));
+    return res.json(rows);
+  } catch { return res.status(500).json({ error: 'Impossible de charger les admissions.' }); }
 });
 schoolOperationsRouter.post('/operations/admissions', ...admissionsManage, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
@@ -246,30 +346,132 @@ schoolOperationsRouter.post('/operations/admissions', ...admissionsManage, async
     return res.status(201).json(row);
   } catch (e) { return fail(res, e); }
 });
+schoolOperationsRouter.post('/operations/admissions/:id/enroll', ...admissionsManage, async (req: AuthenticatedRequest, res) => {
+  const org = orgId(req, res); if (!org) return;
+  try {
+    const requestedMatricule = typeof req.body?.matricule === 'string' ? req.body.matricule.trim().toUpperCase() : '';
+    if (requestedMatricule.length > 80) throw new Error('Le matricule ne peut pas dépasser 80 caractères.');
+    const result = await db.transaction(async (tx) => {
+      const [current] = await tx.select().from(admissions)
+        .where(and(eq(admissions.id, req.params.id), eq(admissions.organizationId, org)))
+        .for('update').limit(1);
+      if (!current) return { kind: 'missing' as const };
+      if (current.convertedStudentId) {
+        const [existingStudent] = await tx.select({
+          id: students.id, matricule: students.matricule, firstName: students.firstName,
+          lastName: students.lastName, status: students.status,
+        }).from(students).where(and(eq(students.id, current.convertedStudentId), eq(students.organizationId, org))).limit(1);
+        if (!existingStudent) throw new Error('Référence d’inscription incohérente : contactez l’administration technique.');
+        return { kind: 'existing' as const, student: existingStudent };
+      }
+      if (current.status !== 'ACCEPTED') throw new Error('Seules les demandes acceptées peuvent être converties en inscription définitive.');
+      const classId = (typeof req.body?.classId === 'string' && req.body.classId.trim()) || current.targetClassId || null;
+      if (classId) {
+        const [targetClass] = await tx.select({ id: classes.id }).from(classes)
+          .where(and(eq(classes.id, classId), eq(classes.organizationId, org))).limit(1);
+        if (!targetClass) throw new Error('La classe choisie ne fait pas partie de cet établissement.');
+      }
+      let matricule = requestedMatricule;
+      if (!matricule) {
+        for (let attempt = 0; attempt < 5; attempt++) {
+          const candidate = 'ELV-' + new Date().getFullYear() + '-' + crypto.randomBytes(4).toString('hex').toUpperCase();
+          const [duplicate] = await tx.select({ id: students.id }).from(students)
+            .where(and(eq(students.organizationId, org), eq(students.matricule, candidate))).limit(1);
+          if (!duplicate) { matricule = candidate; break; }
+        }
+        if (!matricule) throw new Error('Impossible de générer un matricule unique. Réessayez.');
+      }
+      const [duplicate] = await tx.select({ id: students.id }).from(students)
+        .where(and(eq(students.organizationId, org), eq(students.matricule, matricule))).limit(1);
+      if (duplicate) throw new Error('Ce matricule est déjà utilisé dans cet établissement.');
+      const studentId = 'std_' + crypto.randomUUID();
+      const activation = generateActivationCode('ACT-ELV');
+      const gender = current.gender === 'M' || current.gender === 'F' ? current.gender : 'N';
+      const [student] = await tx.insert(students).values({
+        id: studentId, organizationId: org, matricule,
+        firstName: current.candidateFirstName, lastName: current.candidateLastName,
+        gender, birthDate: current.birthDate, classId, status: 'ENROLLED',
+      }).returning({ id: students.id, matricule: students.matricule, firstName: students.firstName, lastName: students.lastName, status: students.status });
+      await tx.insert(activationCodes).values({
+        id: 'act_' + crypto.randomUUID(), organizationId: org,
+        codeHash: activation.codeHash, codeMasked: activation.codeMasked,
+        role: 'ELEVE', targetIdentifier: matricule,
+        targetName: current.candidateFirstName + ' ' + current.candidateLastName,
+        expiresAt: activation.expiresAt, isRevoked: false, isUsed: false,
+      });
+      if (classId) {
+        const plansResult: any = await tx.execute(sql`
+          SELECT fi.id, fi.name, fi.amount, fi.currency, fi.due_date
+          FROM fee_installments fi
+          INNER JOIN academic_years ay ON ay.id = fi.academic_year_id
+          WHERE fi.organization_id = ${org} AND fi.class_id = ${classId} AND fi.is_active = TRUE AND ay.is_current = TRUE
+        `);
+        const plans = plansResult.rows || plansResult;
+        for (const plan of plans) {
+          const invoiceId = 'inv_' + crypto.randomUUID();
+          await tx.execute(sql`
+            INSERT INTO invoices (id, organization_id, student_id, title, amount, balance, due_date, status, currency)
+            VALUES (${invoiceId}, ${org}, ${studentId}, ${plan.name}, ${plan.amount}, ${plan.amount}, ${plan.due_date}, 'PENDING', ${plan.currency})
+          `);
+          await tx.execute(sql`
+            INSERT INTO student_fee_installments (id, organization_id, student_id, fee_installment_id, invoice_id)
+            VALUES (${'sfi_' + crypto.randomUUID()}, ${org}, ${studentId}, ${plan.id}, ${invoiceId})
+          `);
+        }
+      }
+      await tx.update(admissions).set({
+        status: 'ENROLLED', convertedStudentId: studentId,
+        reviewedByUserId: req.user!.id, reviewedAt: new Date(), updatedAt: new Date(),
+      }).where(and(eq(admissions.id, current.id), eq(admissions.organizationId, org)));
+      return { kind: 'created' as const, student, activationCode: activation.rawCode };
+    });
+    if (result.kind === 'missing') return res.status(404).json({ error: 'Demande d’admission introuvable.' });
+    if (result.kind === 'existing') return res.status(200).json({ student: result.student, alreadyEnrolled: true });
+    await audit(req, org, 'ADMISSION_CONVERTED_TO_STUDENT', 'ADMISSION', req.params.id, 'Dossier élève définitif créé depuis une demande acceptée.');
+    await audit(req, org, 'CREATE_STUDENT', 'STUDENT', result.student.id, 'Inscription définitive issue d’une demande d’admission.');
+    return res.status(201).json({
+      student: result.student, alreadyEnrolled: false, activationCode: result.activationCode,
+      note: 'Le code d’activation est affiché une seule fois. Remettez-le à la famille par un canal sécurisé.',
+    });
+  } catch (error) {
+    return fail(res, error);
+  }
+});
+
 schoolOperationsRouter.patch('/operations/admissions/:id/status', ...admissionsManage, async (req: AuthenticatedRequest, res) => {
   const org = orgId(req, res); if (!org) return;
   try {
     const status = String(req.body?.status || '');
-    if (!['PENDING', 'UNDER_REVIEW', 'ACCEPTED', 'REJECTED', 'ENROLLED'].includes(status)) throw new Error('Statut d’admission invalide.');
+    const decisionReason = typeof req.body?.decisionReason === 'string' ? req.body.decisionReason.trim().slice(0, 2000) : '';
+    if (!['PENDING', 'UNDER_REVIEW', 'NEEDS_INFORMATION', 'ACCEPTED', 'REJECTED', 'WITHDRAWN'].includes(status)) {
+      throw new Error('Statut d’admission invalide. L’inscription définitive doit passer par la conversion dédiée.');
+    }
+    if (['NEEDS_INFORMATION', 'REJECTED'].includes(status) && !decisionReason) {
+      throw new Error('Un motif ou la liste des informations attendues est obligatoire pour cette décision.');
+    }
     const row = await db.transaction(async (tx) => {
-      const [current] = await tx.select({ id: admissions.id, status: admissions.status })
+      const [current] = await tx.select({ id: admissions.id, status: admissions.status, convertedStudentId: admissions.convertedStudentId })
         .from(admissions)
         .where(and(eq(admissions.id, req.params.id), eq(admissions.organizationId, org)))
         .for('update').limit(1);
       if (!current) return null;
+      if (current.convertedStudentId || current.status === 'ENROLLED') throw new Error('Une inscription définitive a déjà été créée pour cette demande.');
       const allowed: Record<string, string[]> = {
-        PENDING: ['UNDER_REVIEW', 'ACCEPTED', 'REJECTED'],
-        UNDER_REVIEW: ['ACCEPTED', 'REJECTED'],
-        ACCEPTED: ['ENROLLED'],
+        PENDING: ['UNDER_REVIEW', 'NEEDS_INFORMATION', 'ACCEPTED', 'REJECTED', 'WITHDRAWN'],
+        UNDER_REVIEW: ['NEEDS_INFORMATION', 'ACCEPTED', 'REJECTED', 'WITHDRAWN'],
+        NEEDS_INFORMATION: ['UNDER_REVIEW', 'WITHDRAWN'],
+        ACCEPTED: ['WITHDRAWN'],
         REJECTED: [],
-        ENROLLED: [],
+        WITHDRAWN: [],
       };
       if (current.status === status) throw new Error('Cette demande possède déjà ce statut.');
       if (!(allowed[current.status] || []).includes(status)) {
         throw new Error('Transition de statut non autorisée pour cette demande d’admission.');
       }
-      const [updated] = await tx.update(admissions).set({ status })
-        .where(and(eq(admissions.id, current.id), eq(admissions.organizationId, org))).returning();
+      const [updated] = await tx.update(admissions).set({
+        status, decisionReason, reviewedByUserId: req.user!.id,
+        reviewedAt: new Date(), updatedAt: new Date(),
+      }).where(and(eq(admissions.id, current.id), eq(admissions.organizationId, org))).returning();
       return updated;
     });
     if (!row) return res.status(404).json({ error: 'Demande introuvable.' });
