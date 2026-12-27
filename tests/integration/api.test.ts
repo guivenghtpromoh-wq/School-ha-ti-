@@ -16,6 +16,7 @@ describe('Institutional Setup & API Flow Integration', () => {
   let studentAcademicToken: string;
   let parentAcademicToken: string;
   let phase3StudentId = '';
+  let phase3BulkStudentId = '';
   let phase3GuardianId = '';
   let phase3GuardianUserId = '';
 
@@ -270,6 +271,24 @@ describe('Institutional Setup & API Flow Integration', () => {
     expect(annual).toHaveLength(1);
     expect(annual[0].academicYearId).toBe('ay_phase3_test');
     expect(annual[0].classId).toBe('cls_phase3_a');
+    const bulk = await request(app).post('/api/students/bulk-import')
+      .set('Authorization', `Bearer ${tenantADirectionToken}`)
+      .send({ rows: [{
+        firstName: 'Élève', lastName: 'Importé Phase Trois', gender: 'M',
+        birthDate: '2011-03-22', classId: 'cls_phase3_a', matricule: 'P3-BULK-002',
+      }] });
+    expect(bulk.status).toBe(201);
+    const [bulkStudent] = await db.select({ id: students.id }).from(students)
+      .where(eq(students.matricule, 'P3-BULK-002')).limit(1);
+    phase3BulkStudentId = bulkStudent.id;
+    const bulkEnrollment = await db.select().from(studentEnrollments)
+      .where(eq(studentEnrollments.studentId, phase3BulkStudentId));
+    expect(bulkEnrollment).toHaveLength(1);
+    expect(bulkEnrollment[0].academicYearId).toBe('ay_phase3_test');
+    const bulkHistory = await db.select().from(studentClassHistory)
+      .where(eq(studentClassHistory.studentId, phase3BulkStudentId));
+    expect(bulkHistory).toHaveLength(1);
+    expect(bulkHistory[0].toClassId).toBe('cls_phase3_a');
 
     const guardian = await request(app).post('/api/guardians')
       .set('Authorization', `Bearer ${tenantADirectionToken}`)
@@ -464,6 +483,12 @@ describe('Institutional Setup & API Flow Integration', () => {
     await db.delete(admissions).where(eq(admissions.parentEmail, 'responsable.admission@test.ht'));
     if (convertedStudentId) await db.delete(students).where(eq(students.id, convertedStudentId));
     await db.delete(auditLogs).where(eq(auditLogs.organizationId, 'org_test_1'));
+    if (phase3BulkStudentId) {
+      await db.delete(studentClassHistory).where(eq(studentClassHistory.studentId, phase3BulkStudentId));
+      await db.delete(studentEnrollments).where(eq(studentEnrollments.studentId, phase3BulkStudentId));
+      await db.delete(activationCodes).where(eq(activationCodes.targetIdentifier, 'P3-BULK-002'));
+      await db.delete(students).where(eq(students.id, phase3BulkStudentId));
+    }
     if (phase3StudentId) {
       await db.delete(documents).where(eq(documents.id, 'doc_phase3_student'));
       await db.delete(studentClassHistory).where(eq(studentClassHistory.studentId, phase3StudentId));
