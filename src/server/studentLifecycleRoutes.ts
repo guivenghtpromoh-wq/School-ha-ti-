@@ -93,8 +93,11 @@ studentLifecycleRouter.post('/students/:studentId/re-enroll',...manageLifecycle,
    const locked:any=await tx.execute(sql`SELECT id,status FROM students WHERE id=${req.params.studentId} AND organization_id=${org} FOR UPDATE`);
    const [student]=rowsOf(locked);if(!student)return null;
    if(['TRANSFERRED','GRADUATED','ARCHIVED'].includes(String(student.status)))throw new Error('Ce dossier ne peut pas être réinscrit dans son état actuel.');
-   const [year]=await tx.select({id:academicYears.id}).from(academicYears).where(and(eq(academicYears.id,yearId),eq(academicYears.organizationId,org))).limit(1);
+   if(String(student.status)==='SUSPENDED')throw new Error('Réactivez le dossier avant de procéder à une réinscription annuelle.');
+   const [year]=await tx.select({id:academicYears.id,status:academicYears.status,startDate:academicYears.startDate,endDate:academicYears.endDate}).from(academicYears).where(and(eq(academicYears.id,yearId),eq(academicYears.organizationId,org))).limit(1);
    if(!year)throw new Error('Année scolaire introuvable dans cet établissement.');
+   if(year.status!=='ACTIVE')throw new Error('Seules les années scolaires actives peuvent recevoir une réinscription.');
+   if(startDate<year.startDate||startDate>year.endDate)throw new Error('La date d’effet doit se situer dans la période de l’année scolaire sélectionnée.');
    if(classId){const [cl]=await tx.select({id:classes.id}).from(classes).where(and(eq(classes.id,classId),eq(classes.organizationId,org))).limit(1);if(!cl)throw new Error('Classe introuvable dans cet établissement.');}
    const nextClassId=hasClassChange?classId:student.classId;
    const [existing]=await tx.select({id:studentEnrollments.id}).from(studentEnrollments).where(and(eq(studentEnrollments.organizationId,org),eq(studentEnrollments.studentId,student.id),eq(studentEnrollments.academicYearId,yearId))).limit(1);
