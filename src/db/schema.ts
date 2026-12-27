@@ -210,7 +210,43 @@ export const studentGuardians = pgTable('student_guardians', {
   isPrimary: boolean('is_primary').default(false).notNull(),
   isFinancial: boolean('is_financial').default(true).notNull(),
   emergencyContact: boolean('emergency_contact').default(false).notNull(),
-});
+  relationship: text('relationship').default('Parent').notNull(),
+}, (table) => [
+  uniqueIndex('student_guardians_org_student_guardian_uq').on(table.organizationId, table.studentId, table.guardianId),
+]);
+
+// Historical annual enrollment. Existing student rows are not backfilled with invented dates.
+export const studentEnrollments = pgTable('student_enrollments', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  studentId: text('student_id').references(() => students.id).notNull(),
+  academicYearId: text('academic_year_id').references(() => academicYears.id).notNull(),
+  classId: text('class_id').references(() => classes.id),
+  status: text('status').default('ACTIVE').notNull(),
+  startDate: text('start_date').notNull(),
+  endDate: text('end_date').default('').notNull(),
+  createdByUserId: text('created_by_user_id').references(() => users.id).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex('student_enrollments_org_student_year_uq').on(table.organizationId, table.studentId, table.academicYearId),
+  index('student_enrollments_org_year_class_idx').on(table.organizationId, table.academicYearId, table.classId),
+]);
+
+// Append-only record of every class assignment change.
+export const studentClassHistory = pgTable('student_class_history', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  studentId: text('student_id').references(() => students.id).notNull(),
+  academicYearId: text('academic_year_id').references(() => academicYears.id).notNull(),
+  fromClassId: text('from_class_id').references(() => classes.id),
+  toClassId: text('to_class_id').references(() => classes.id),
+  effectiveDate: text('effective_date').notNull(),
+  reason: text('reason').notNull(),
+  changedByUserId: text('changed_by_user_id').references(() => users.id).notNull(),
+  recordedAt: timestamp('recorded_at').defaultNow().notNull(),
+}, (table) => [
+  index('student_class_history_org_student_date_idx').on(table.organizationId, table.studentId, table.effectiveDate),
+]);
 
 // 16. TIMETABLE (Emploi du temps)
 export const timetables = pgTable('timetables', {
