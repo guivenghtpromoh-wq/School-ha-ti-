@@ -3,7 +3,7 @@ import request from 'supertest';
 import { createExpressApp } from '../../server.ts';
 import { initDatabase, db } from '../../src/db/index.ts';
 import { organizations, schoolRequests, virtualClassSessions, virtualClassAttendance, users, personnel, personnelPermissions, documents, sessions, admissions, admissionDocuments, students, activationCodes } from '../../src/db/schema.ts';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { createSession } from '../../src/server/auth.ts';
 import { seedDirectionPersonnelPermissions } from '../helpers/seedDirectionPersonnelPermissions.ts';
 
@@ -312,7 +312,7 @@ describe('Institutional Setup & API Flow Integration', () => {
       const [testStudent] = await db.select({ matricule: students.matricule })
         .from(students).where(eq(students.id, testAdmission.convertedStudentId)).limit(1);
       if (testStudent) {
-        await db.delete(activationCodes).where(eq(activationCodes.targetIdentifier, testStudent.matricule));
+        await db.delete(activationCodes).where(and(eq(activationCodes.organizationId, 'org_test_1'), eq(activationCodes.targetIdentifier, testStudent.matricule)));
       }
       await db.delete(students).where(eq(students.id, testAdmission.convertedStudentId));
     }
