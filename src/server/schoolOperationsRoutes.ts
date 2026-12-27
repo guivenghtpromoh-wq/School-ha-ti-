@@ -254,7 +254,7 @@ schoolOperationsRouter.post('/public/admissions/documents', publicAdmissionUploa
 
 schoolOperationsRouter.post('/public/admissions/status', publicAdmissionLookupLimiter, async (req, res: Response) => {
   try {
-    const trackingCode = requiredText(req.params.trackingCode, 'Code de suivi', 100);
+    const trackingCode = requiredText(req.body?.trackingCode, 'Code de suivi', 100);
     const trackingCodeHash = crypto.createHash('sha256').update(trackingCode).digest('hex');
     const [admission] = await db.select({
       status: admissions.status,
