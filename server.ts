@@ -673,7 +673,7 @@ async function startServer() {
       if (ws.role === 'ELEVE') {
         const [student] = await db.select({ classId: students.classId, status: students.status }).from(students).where(and(
           eq(students.userId, currentUserId), eq(students.organizationId, currentOrgId),
-          eq(students.classId, room.classId), eq(students.status, 'ENROLLED'),
+          eq(students.classId, room.classId), inArray(students.status, ['ENROLLED', 'ACTIVE']),
         )).limit(1);
         return canStudentAccessVirtualClassRoom(
           course.status, course.classId, room.classId, student?.status, student?.classId,
