@@ -440,13 +440,39 @@ const SchoolOperations: React.FC<{ initialModuleId?: string }> = ({ initialModul
     } catch (error: any) { showToast(error?.message || 'Impossible de modifier ce statut.', 'error'); }
   };
 
-  const changeRecordStatus = async (endpoint: string, id: string, status: string) => {
+  const changeRecordStatus = async (endpoint: string, id: string, status: string, decisionReason = '') => {
     if (!canManage) return;
     try {
-      await apiFetch(endpoint + '/' + encodeURIComponent(id) + '/status', { method: 'PATCH', body: JSON.stringify({ status }) });
+      await apiFetch(endpoint + '/' + encodeURIComponent(id) + '/status', { method: 'PATCH', body: JSON.stringify({ status, decisionReason }) });
       showToast('Statut mis à jour.', 'success');
       await load();
     } catch (error: any) { showToast(error?.message || 'Impossible de modifier le statut.', 'error'); }
+  };
+
+  const decideAdmissionStatus = (id: string, status: 'UNDER_REVIEW' | 'NEEDS_INFORMATION' | 'ACCEPTED' | 'REJECTED') => {
+    let reason = '';
+    if (status === 'NEEDS_INFORMATION' || status === 'REJECTED') {
+      const value = window.prompt(status === 'REJECTED' ? 'Motif du refus :' : 'Informations complémentaires attendues :');
+      if (value === null) return;
+      reason = value.trim();
+      if (!reason) { showToast('Un motif est obligatoire.', 'error'); return; }
+    }
+    void changeRecordStatus('/operations/admissions', id, status, reason);
+  };
+
+  const enrollAdmission = async (id: string) => {
+    if (!canManage) return;
+    try {
+      const result = await apiFetch<any>('/operations/admissions/' + encodeURIComponent(id) + '/enroll', {
+        method: 'POST', body: JSON.stringify({}),
+      });
+      if (result?.activationCode) {
+        showToast('Inscription définitive créée. Code d’activation à remettre à la famille : ' + result.activationCode, 'success');
+      } else {
+        showToast('Cette demande est déjà liée à un dossier élève.', 'success');
+      }
+      await load();
+    } catch (error: any) { showToast(error?.message || 'Impossible de finaliser l’inscription.', 'error'); }
   };
 
   const saveMaintenanceCost = async (id: string) => {
@@ -764,7 +790,9 @@ const SchoolOperations: React.FC<{ initialModuleId?: string }> = ({ initialModul
 
             {activeId === 'canteen' && canManage && <div className="flex flex-wrap gap-2 border-t border-[#E8ECEA] mt-3 pt-3">{row.status === 'DRAFT' ? <button type="button" onClick={() => changeCanteenStatus('menus', row.id, 'PUBLISHED')} className="px-3 py-2 text-[10px] font-semibold border border-[#D5E1D9] text-[#0B3D2E]">Publier le menu</button> : row.status === 'PUBLISHED' ? <button type="button" onClick={() => changeCanteenStatus('menus', row.id, 'ARCHIVED')} className="px-3 py-2 text-[10px] font-semibold border border-[#D5E1D9] text-[#0B3D2E]">Archiver le menu</button> : <span className="text-[10px] text-[#69736D]">Menu archivé</span>}</div>}
             {activeId === 'transport' && canManage && <div className="flex flex-wrap gap-2 border-t border-[#E8ECEA] mt-3 pt-3">{row.status === 'ACTIVE' ? <button type="button" onClick={() => changeTransportStatus('vehicles', row.id, 'MAINTENANCE')} className="px-2 py-2 text-[10px] border border-[#D5E1D9] text-[#0B3D2E]">Mettre en maintenance</button> : <button type="button" onClick={() => changeTransportStatus('vehicles', row.id, 'ACTIVE')} className="px-2 py-2 text-[10px] border border-[#D5E1D9] text-[#0B3D2E]">Remettre en service</button>}</div>}
-            {activeId === 'admissions' && canManage && ['PENDING', 'UNDER_REVIEW'].includes(row.status) && <div className="flex flex-wrap gap-2 border-t border-[#E8ECEA] mt-3 pt-3"><button type="button" onClick={() => changeRecordStatus('/operations/admissions', row.id, 'UNDER_REVIEW')} className="px-2 py-1 text-[10px] border border-[#D5E1D9] text-[#0B3D2E]">En étude</button><button type="button" onClick={() => changeRecordStatus('/operations/admissions', row.id, 'ACCEPTED')} className="px-2 py-1 text-[10px] border border-[#D5E1D9] text-[#0B3D2E]">Accepter</button><button type="button" onClick={() => changeRecordStatus('/operations/admissions', row.id, 'REJECTED')} className="px-2 py-1 text-[10px] border border-[#E8D7D7] text-[#9B2C2C]">Refuser</button></div>}
+            {activeId === 'admissions' && canManage && ['PENDING', 'UNDER_REVIEW', 'NEEDS_INFORMATION'].includes(row.status) && <div className="flex flex-wrap gap-2 border-t border-[#E8ECEA] mt-3 pt-3">{row.status === 'PENDING' && <button type="button" onClick={() => decideAdmissionStatus(row.id, 'UNDER_REVIEW')} className="px-2 py-1 text-[10px] border border-[#D5E1D9] text-[#0B3D2E]">En étude</button>}{row.status !== 'NEEDS_INFORMATION' && <button type="button" onClick={() => decideAdmissionStatus(row.id, 'NEEDS_INFORMATION')} className="px-2 py-1 text-[10px] border border-[#D5E1D9] text-[#0B3D2E]">Demander un complément</button>}<button type="button" onClick={() => decideAdmissionStatus(row.id, 'ACCEPTED')} className="px-2 py-1 text-[10px] border border-[#D5E1D9] text-[#0B3D2E]">Accepter</button><button type="button" onClick={() => decideAdmissionStatus(row.id, 'REJECTED')} className="px-2 py-1 text-[10px] border border-[#E8D7D7] text-[#9B2C2C]">Refuser</button></div>}
+            {activeId === 'admissions' && canManage && row.status === 'ACCEPTED' && !row.convertedStudentId && <div className="flex flex-wrap gap-2 border-t border-[#E8ECEA] mt-3 pt-3"><button type="button" onClick={() => enrollAdmission(row.id)} className="min-h-10 rounded-lg border border-[#0B3D2E] bg-[#0B3D2E] px-3 text-[11px] font-semibold text-white">Finaliser l’inscription</button></div>}
+            {activeId === 'admissions' && row.convertedStudentId && <p className="mt-3 border-t border-[#E8ECEA] pt-3 text-[10px] text-[#69736D]">Dossier élève créé : {row.convertedStudentId}</p>}
             {activeId === 'hr' && canManage && <div className="flex flex-wrap gap-2 border-t border-[#E8ECEA] mt-3 pt-3">{row.status === 'ACTIVE' ? <><button type="button" onClick={() => changeEmployeeStatus(row.id, 'SUSPENDED')} className="min-h-9 rounded-md border border-[#DCE5DF] px-2.5 text-[11px]">Suspendre</button><button type="button" onClick={() => changeEmployeeStatus(row.id, 'ENDED')} className="min-h-9 rounded-md border border-[#E8D7D7] px-2.5 text-[11px] text-[#9B2C2C]">Terminer le dossier</button></> : row.status === 'SUSPENDED' ? <><button type="button" onClick={() => changeEmployeeStatus(row.id, 'ACTIVE')} className="min-h-9 rounded-md border border-[#DCE5DF] px-2.5 text-[11px]">Réactiver</button><button type="button" onClick={() => changeEmployeeStatus(row.id, 'ENDED')} className="min-h-9 rounded-md border border-[#E8D7D7] px-2.5 text-[11px] text-[#9B2C2C]">Terminer le dossier</button></> : <span className="text-[10px] text-[#69736D]">Dossier terminé</span>}</div>}
             {activeId === 'maintenance' && <div className="border-t border-[#E8ECEA] mt-3 pt-3 space-y-2">
               {canManage && !['COMPLETED', 'CANCELLED'].includes(row.status) && <div className="flex flex-wrap gap-2">{row.status === 'PENDING' && <button type="button" onClick={() => changeRecordStatus('/operations/maintenance', row.id, 'IN_PROGRESS')} className="px-2 py-1 text-[10px] border border-[#D5E1D9] text-[#0B3D2E]">Démarrer</button>}{row.status === 'IN_PROGRESS' && <button type="button" onClick={() => changeRecordStatus('/operations/maintenance', row.id, 'SUSPENDED')} className="px-2 py-1 text-[10px] border border-[#D5E1D9] text-[#0B3D2E]">Suspendre</button>}{row.status === 'SUSPENDED' && <button type="button" onClick={() => changeRecordStatus('/operations/maintenance', row.id, 'IN_PROGRESS')} className="px-2 py-1 text-[10px] border border-[#D5E1D9] text-[#0B3D2E]">Reprendre</button>}{['PENDING','IN_PROGRESS'].includes(row.status) && <button type="button" onClick={() => changeRecordStatus('/operations/maintenance', row.id, 'COMPLETED')} className="px-2 py-1 text-[10px] border border-[#D5E1D9] text-[#0B3D2E]">Terminer</button>}<button type="button" onClick={() => changeRecordStatus('/operations/maintenance', row.id, 'CANCELLED')} className="px-2 py-1 text-[10px] border border-[#E8D7D7] text-[#9B2C2C]">Annuler</button></div>}
