@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import { createExpressApp } from '../../server.ts';
 import { initDatabase, db } from '../../src/db/index.ts';
-import { organizations, schoolRequests, virtualClassSessions, virtualClassAttendance, users, personnel, personnelPermissions, documents, sessions, admissions, admissionDocuments, students, activationCodes } from '../../src/db/schema.ts';
+import { organizations, schoolRequests, virtualClassSessions, virtualClassAttendance, users, personnel, personnelPermissions, documents, sessions, admissions, admissionDocuments, students, activationCodes, auditLogs } from '../../src/db/schema.ts';
 import { and, eq } from 'drizzle-orm';
 import { createSession } from '../../src/server/auth.ts';
 import { seedDirectionPersonnelPermissions } from '../helpers/seedDirectionPersonnelPermissions.ts';
@@ -318,6 +318,7 @@ describe('Institutional Setup & API Flow Integration', () => {
     }
     await db.delete(admissions).where(eq(admissions.parentEmail, 'responsable.admission@test.ht'));
     if (convertedStudentId) await db.delete(students).where(eq(students.id, convertedStudentId));
+    await db.delete(auditLogs).where(eq(auditLogs.organizationId, 'org_test_1'));
     await db.delete(documents).where(eq(documents.id, 'doc_private_tenant_b'));
     await db.delete(personnelPermissions).where(eq(personnelPermissions.organizationId, 'org_test_1'));
     await db.delete(personnel).where(eq(personnel.organizationId, 'org_test_1'));
