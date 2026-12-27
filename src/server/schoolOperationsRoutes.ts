@@ -85,6 +85,10 @@ async function audit(req: AuthenticatedRequest, org: string, action: string, ent
 }
 
 function fail(res: Response, err: unknown) {
+  const dbError = err as any;
+  if (dbError?.code === '23505') {
+    return res.status(409).json({ error: 'Un identifiant unique est déjà utilisé dans cet établissement.' });
+  }
   const message = err instanceof Error ? err.message : 'Une erreur est survenue.';
   return res.status(400).json({ error: message });
 }
