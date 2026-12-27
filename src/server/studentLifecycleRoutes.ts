@@ -77,9 +77,9 @@ studentLifecycleRouter.post('/students/:studentId/lifecycle',...manageLifecycle,
   const recipients=await db.select({userId:guardians.userId}).from(studentGuardians)
    .innerJoin(guardians,and(eq(guardians.id,studentGuardians.guardianId),eq(guardians.organizationId,org)))
    .where(and(eq(studentGuardians.organizationId,org),eq(studentGuardians.studentId,outcome.studentId)));
-  if(recipients.length)await db.insert(notifications).values(recipients.map(r=>({id:'ntf_'+crypto.randomUUID(),organizationId:org,userId:r.userId,
+  if(recipients.length)try{await db.insert(notifications).values(recipients.map(r=>({id:'ntf_'+crypto.randomUUID(),organizationId:org,userId:r.userId,
    type:'STUDENT_ADMIN_UPDATE',title:'Mise à jour administrative',body:'Le dossier scolaire lié à votre compte a fait l’objet d’une mise à jour administrative.',
-   link:'/parent/students',isRead:false})));
+   link:'/parent/students',isRead:false})));}catch(notificationError){console.warn('Student lifecycle notification delivery failed:',(notificationError as Error)?.name||'UnknownError');}
   return res.json(outcome);
  }catch(e){return fail(res,e);}
 });
