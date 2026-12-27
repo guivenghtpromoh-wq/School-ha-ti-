@@ -901,7 +901,7 @@ apiRouter.post('/auth/activate', async (req, res: Response) => {
             eq(students.organizationId, actCode.organization_id),
             eq(students.matricule, actCode.target_identifier),
           )).limit(1);
-          if (!studentRecord || studentRecord.status !== 'ENROLLED') {
+          if (!studentRecord || !['ENROLLED', 'ACTIVE'].includes(studentRecord.status)) {
             throw { status: 403, message: 'Ce dossier élève n’est pas actif pour une première activation. Contactez la Direction.' };
           }
         }
@@ -6029,7 +6029,7 @@ apiRouter.get('/report-cards/:id/details', requireAuth, requireDirectionPersonne
       if (!assignedClassIds.includes(card.classId)) return res.status(403).json({ error: 'Accès non autorisé à ce bulletin.' });
     } else if (role === 'ELEVE') {
       const student = await getStudentForUser(req.user!.id, orgId);
-      if (!student || !['ENROLLED', 'ACTIVE'].includes(student.status) || student.id !== card.studentId || card.studentStatus !== 'ENROLLED') {
+      if (!student || !['ENROLLED', 'ACTIVE'].includes(student.status) || student.id !== card.studentId || !['ENROLLED', 'ACTIVE'].includes(card.studentStatus)) {
         return res.status(403).json({ error: 'Accès non autorisé à ce bulletin.' });
       }
     } else if (role === 'PARENT') {
@@ -6171,7 +6171,7 @@ apiRouter.get('/report-cards/:id/avatar', requireAuth, requireDirectionPersonnel
       allowed = assignedClassIds.includes(row.classId);
     } else if (role === 'ELEVE') {
       const student = await getStudentForUser(req.user!.id, orgId);
-      allowed = Boolean(student && ['ENROLLED', 'ACTIVE'].includes(student.status) && student.id === row.studentId && row.studentStatus === 'ENROLLED');
+      allowed = Boolean(student && ['ENROLLED', 'ACTIVE'].includes(student.status) && student.id === row.studentId && ['ENROLLED', 'ACTIVE'].includes(row.studentStatus));
     } else if (role === 'PARENT') {
       const childrenIds = await getGuardianChildrenIds(req.user!.id, orgId);
       allowed = childrenIds.includes(row.studentId) && row.studentStatus === 'ENROLLED';
