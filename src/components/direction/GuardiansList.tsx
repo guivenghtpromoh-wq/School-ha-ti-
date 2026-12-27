@@ -11,7 +11,7 @@ type GuardianRecord = {
   user: { id: string; fullName: string; email: string; phone?: string | null; isActive: boolean };
   relationship: string;
   status: 'ACTIVE' | 'INACTIVE';
-  children: Array<{ id: string; firstName: string; lastName: string; matricule: string; className?: string | null }>;
+  children: Array<{ id: string; firstName: string; lastName: string; matricule: string; className?: string | null; relationship?: string }>;
   isPrimary: boolean;
   isFinancial: boolean;
   emergencyContact: boolean;
@@ -209,7 +209,7 @@ export const GuardiansList: React.FC = () => {
           <tbody className="divide-y divide-[#EDF1ED]">
             {filteredGuardians.map((item)=><tr key={item.guardian.id} className="align-top hover:bg-[#F8FAF8]">
               <td className="px-4 py-3"><p className="font-bold text-[#14251C]">{item.user?.fullName||(ht?'Non pa disponib':'Nom non disponible')}</p><p className="mt-1 text-xs text-[#69736D]">{item.user?.email||'—'}</p></td>
-              <td className="px-4 py-3">{(item.children||[]).length?item.children.map(child=><p key={child.id} className="mb-1 text-xs font-semibold text-[#0B3D2E]">{child.firstName} {child.lastName}<span className="ml-1 font-normal text-[#69736D]">· {child.matricule}</span></p>):<span className="text-xs text-[#69736D]">{ht?'Pa gen lyen':'Aucun lien'}</span>}</td>
+              <td className="px-4 py-3">{(item.children||[]).length?item.children.map(child=><p key={child.id} className="mb-1 text-xs font-semibold text-[#0B3D2E]">{child.firstName} {child.lastName}<span className="ml-1 font-normal text-[#69736D]">· {child.matricule} · {child.relationship || item.relationship}</span></p>):<span className="text-xs text-[#69736D]">{ht?'Pa gen lyen':'Aucun lien'}</span>}</td>
               <td className="px-4 py-3 font-mono text-xs text-[#69736D]">{item.user?.phone||'—'}</td><td className="px-4 py-3 text-xs text-[#34423A]">{item.relationship||'—'}</td>
               <td className="px-4 py-3"><div className="flex flex-wrap gap-1">{item.isPrimary&&<span className="rounded bg-[#EAF2EE] px-2 py-1 text-[10px] text-[#0B3D2E]">{ht?'Prensipal':'Principal'}</span>}{item.isFinancial&&<span className="rounded bg-[#F5F0E5] px-2 py-1 text-[10px] text-[#775A16]">{ht?'Finansye':'Financier'}</span>}{item.emergencyContact&&<span className="rounded bg-[#FCEEEE] px-2 py-1 text-[10px] text-[#8A3030]">{ht?'Ijans':'Urgence'}</span>}</div></td>
               <td className="px-4 py-3 text-xs font-semibold">{item.activationCode?(ht?'Ap tann aktivasyon':'Activation en attente'):item.status==='ACTIVE'?(ht?'Kont aktif':'Compte actif'):(ht?'Inaktif':'Inactif')}</td>
