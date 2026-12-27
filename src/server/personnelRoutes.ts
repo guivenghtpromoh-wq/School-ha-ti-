@@ -44,7 +44,8 @@ const personnelCreateSchema = z.object({
   address: z.string().optional().default(''),
   functionTitle: z.string().min(2, 'La fonction est requise.'),
   departmentName: z.string().optional().default(''),
-  contractType: z.enum(['CDI', 'CDD', 'TEMPORAIRE', 'VACATAIRE', 'STAGIAIRE']).default('CDI'),
+  // Contract classification is HR-sensitive and must be explicitly granted.
+  contractType: z.enum(['CDI', 'CDD', 'TEMPORAIRE', 'VACATAIRE', 'STAGIAIRE']).optional(),
   contractStartDate: z.string().optional().default(''),
   contractEndDate: z.string().optional().default(''),
   notes: z.string().optional().default(''),
@@ -314,7 +315,8 @@ personnelRouter.post(['/direction/personnel', '/personnel'], requireAuth, requir
         address: data.address || '',
         functionTitle: data.functionTitle.trim(),
         departmentName: data.departmentName || '',
-        contractType: data.contractType,
+        // Do not silently create contractual data for ordinary operational staff records.
+        contractType: hasHrRecordsManage ? (data.contractType || '') : '',
         salary: '', // Salary is managed only through the separately permissioned payroll module.
         contractStartDate: data.contractStartDate || '',
         contractEndDate: data.contractEndDate || '',
@@ -356,15 +358,17 @@ personnelRouter.post(['/direction/personnel', '/personnel'], requireAuth, requir
         details: `Création de la fiche de personnel pour ${data.firstName} ${data.lastName} (${data.functionTitle})`,
       });
 
-      // 4. Organization Audit Log
-      await tx.insert(personnelHistory).values({
-        id: 'ph_' + crypto.randomUUID(),
-        organizationId: orgId,
-        personnelId,
-        action: 'CONTRACT_ASSIGNED',
-        performedByUserId: req.user!.id,
-        details: `Attribution du contrat ${data.contractType} (${data.departmentName || 'Département général'})`,
-      });
+      // Contract history is written only when an HR-authorized user explicitly assigns one.
+      if (hasHrRecordsManage && data.contractType) {
+        await tx.insert(personnelHistory).values({
+          id: 'ph_' + crypto.randomUUID(),
+          organizationId: orgId,
+          personnelId,
+          action: 'CONTRACT_ASSIGNED',
+          performedByUserId: req.user!.id,
+          details: `Attribution du contrat ${data.contractType} (${data.departmentName || 'Département général'})`,
+        });
+      }
     });
 
     await logAudit({
