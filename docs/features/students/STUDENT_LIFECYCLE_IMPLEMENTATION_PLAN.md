@@ -2,7 +2,7 @@
 
 **Branche :** `feat/direction-permissions-governance`  
 **PR unique :** #122  
-**Statut :** Phase 1 documentée ; validation CI en cours. Phases 2 à 5 non commencées.
+**Statut :** Phase 1 validée par CI complète ; Phase 2 en cours ; Phases 3 à 5 non commencées.
 
 ## Objectif
 
@@ -76,3 +76,22 @@ Les portails publics de préinscription déjà développés dans le dépôt ne d
 - Ne pas retirer les droits opérationnels déjà confirmés du Directeur : création/gestion des dossiers élèves ordinaires, parents/tuteurs et emplois du temps selon le périmètre convenu. Les données médicales, disciplinaires, RH et autres champs sensibles restent protégés par des permissions dédiées.
 - Ne pas élargir les droits des autres rôles par effet de bord.
 - Ne jamais utiliser de faux dossiers, fausses familles ou données de démonstration dans les environnements réels.
+
+## Avancement Phase 2 — en cours
+
+Le dépôt contenait déjà une table `admissions` et un écran Direction de traitement interne, mais aucun parcours public de préinscription d'élève ni de conversion transactionnelle vers le dossier définitif n'était raccordé.
+
+Travaux déjà intégrés dans la branche :
+
+- Ajout d'une préinscription publique liée au code d'établissement, sans création de compte utilisateur.
+- Ajout d'un code de suivi aléatoire à forte entropie ; seule son empreinte SHA-256 est stockée. Le suivi public ne révèle pas l'identité du candidat.
+- Ajout de la consultation publique des classes de l'établissement.
+- Ajout des états `NEEDS_INFORMATION` et `WITHDRAWN`, avec motif obligatoire pour demande de complément et refus.
+- Interdiction de marquer manuellement une demande comme `ENROLLED` : la conversion dédiée crée le dossier élève dans une transaction et lie l'identifiant du dossier à la demande.
+- Conversion idempotente : une demande ne peut pas créer deux dossiers élèves ; le code d'activation n'est renvoyé qu'à la première conversion.
+- Création du code d'activation hashé, sans création prématurée de compte élève ou parent.
+- Ajout des pièces justificatives privées, validées par signature binaire, stockées via le fournisseur configuré et consultables/téléchargeables uniquement par les rôles autorisés.
+- Ajout du formulaire public, du suivi de demande, du dépôt de pièces et des actions Direction.
+- Ajout de tests d'intégration du parcours public, des transitions, de l'absence d'exposition des données personnelles et de la conversion idempotente.
+
+**Restant avant validation de la Phase 2 :** exécuter la CI complète sur l'ensemble des changements, corriger tous les échecs, vérifier les migrations PostgreSQL et les tests d'isolation/permissions, puis confirmer que le parcours fonctionne de bout en bout. La Phase 2 reste non validée tant que ces contrôles ne sont pas tous réussis.
