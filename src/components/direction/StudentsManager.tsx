@@ -3,6 +3,7 @@ import { apiFetch } from '../../api/client';
 import { useToast } from '../../context/ToastContext';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
+import { StudentLifecyclePanel } from './StudentLifecyclePanel';
 
 type Student = {
   id: string; firstName: string; lastName: string; matricule: string; gender: 'F' | 'M';
@@ -412,6 +413,7 @@ export const StudentsManager: React.FC = () => {
                   {studentDossier.documents.length ? <ul className="mt-2 space-y-1">{studentDossier.documents.map((item) => <li key={item.id} className="flex justify-between gap-3 rounded-lg border border-[#E3EAE5] p-2 text-xs"><span className="font-medium text-[#14251C]">{item.title} · {item.category}</span><span className="shrink-0 text-[#69736D]">{formatDateOnly(item.createdAt)}</span></li>)}</ul> : <p className="mt-2 text-xs text-[#69736D]">Aucun document enregistré.</p>}
                 </div>
               </section>}
+              {studentSummary && canManageStudents && <StudentLifecyclePanel studentId={studentSummary.student.id} status={studentSummary.student.status} onUpdated={(status) => { setStudentSummary(current => current ? { ...current, student: { ...current.student, status } } : current); setStudents(current => current.map(item => item.id === studentSummary.student.id ? { ...item, status } : item)); }} />}
               <section className="mt-5"><div className="flex items-center justify-between gap-3"><h3 className="text-sm font-bold text-[#14251C]">Évaluations et publication</h3><span className="rounded-full bg-[#EEF2EF] px-2.5 py-1 text-[11px] font-semibold text-[#46534B]">{studentSummary.evaluations.length} évaluation(s)</span></div>
                 {studentSummary.evaluations.length ? <div className="mt-3 space-y-2">{studentSummary.evaluations.map(item => {
                   const statusLabels: Record<string, string> = { DRAFT: 'Brouillon', SUBMITTED: 'Soumise', APPROVED: 'Approuvée', PUBLISHED: 'Publiée', LOCKED: 'Verrouillée' };
