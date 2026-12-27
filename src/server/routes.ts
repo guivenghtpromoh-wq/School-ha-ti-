@@ -3544,6 +3544,7 @@ apiRouter.get('/guardians', requireAuth, requireGuardianDirectoryPermission('gua
         isPrimary: studentGuardians.isPrimary,
         isFinancial: studentGuardians.isFinancial,
         emergencyContact: studentGuardians.emergencyContact,
+        relationship: studentGuardians.relationship,
         firstName: students.firstName,
         lastName: students.lastName,
         matricule: students.matricule,
@@ -3589,6 +3590,7 @@ apiRouter.get('/guardians', requireAuth, requireGuardianDirectoryPermission('gua
           matricule: l.matricule,
           classId: l.classId,
           className: l.className || 'Non assigné',
+          relationship: l.relationship,
         })),
         isPrimary: primaryLink.isPrimary || false,
         isFinancial: primaryLink.isFinancial ?? true,
@@ -3662,6 +3664,7 @@ apiRouter.post('/guardians', requireAuth, requireRole(['DIRECTION', 'ADMINISTRAT
           isPrimary: Boolean(isPrimary),
           isFinancial: isFinancial ?? true,
           emergencyContact: Boolean(emergencyContact),
+          relationship: relationship || 'Parent',
         });
       }
 
