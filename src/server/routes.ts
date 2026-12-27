@@ -209,6 +209,9 @@ export function sendError(res: Response, err: any, req?: AuthenticatedRequest, c
   if (err?.name === 'ZodError') {
     return res.status(400).json({ error: err.issues?.[0]?.message || 'Données invalides.' });
   }
+  if (err?.code === '23505') {
+    return res.status(409).json({ error: 'Un identifiant unique existe déjà. Vérifiez les données et réessayez.' });
+  }
   if (err?.status && typeof err.status === 'number') {
     return res.status(err.status).json({ error: err.message });
   }
