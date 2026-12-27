@@ -3,7 +3,7 @@ import request from 'supertest';
 import { createExpressApp } from '../../server.ts';
 import { initDatabase, db, client } from '../../src/db/index.ts';
 import { organizations, academicYears, classes, guardians, studentGuardians, studentEnrollments, studentClassHistory, schoolRequests, virtualClassSessions, virtualClassAttendance, users, personnel, personnelPermissions, documents, sessions, admissions, admissionDocuments, students, activationCodes, auditLogs } from '../../src/db/schema.ts';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { deleteFile } from '../../src/server/storage.ts';
 import { createSession } from '../../src/server/auth.ts';
 import { seedDirectionPersonnelPermissions } from '../helpers/seedDirectionPersonnelPermissions.ts';
@@ -471,6 +471,44 @@ describe('Institutional Setup & API Flow Integration', () => {
       .get('/api/documents/doc_private_tenant_b/download')
       .set('Authorization', `Bearer ${tenantADirectionToken}`);
     expect(download.status).toBe(403);
+  });
+
+  it('should expose lifecycle options and history only inside the owning establishment', async () => {
+    const history = await request(app).get(`/api/students/${phase3StudentId}/lifecycle-events`)
+      .set('Authorization', `Bearer ${tenantADirectionToken}`);
+    expect(history.status).toBe(200);
+    expect(history.body).toEqual([]);
+
+    const options = await request(app).get(`/api/students/${phase3StudentId}/lifecycle-options`)
+      .set('Authorization', `Bearer ${tenantADirectionToken}`);
+    expect(options.status).toBe(200);
+    expect(options.body.academicYears.some((year: any) => year.id === 'ay_phase3_test')).toBe(true);
+    expect(options.body.classes.some((schoolClass: any) => schoolClass.id === 'cls_phase3_a')).toBe(true);
+
+    const crossTenant = await request(app).get(`/api/students/${phase3StudentId}/lifecycle-events`)
+      .set('Authorization', `Bearer ${tenantBDirectionToken}`);
+    expect(crossTenant.status).toBe(404);
+  });
+
+  it('should reject invalid lifecycle transitions and invalid reenrollment years', async () => {
+    const transition = await request(app).post(`/api/students/${phase3StudentId}/lifecycle`)
+      .set('Authorization', `Bearer ${tenantADirectionToken}`)
+      .send({ status: 'TRANSFERRED', reason: 'Motif de test', effectiveDate: '2026-12-27' });
+    expect(transition.status).toBe(400);
+
+    const reenroll = await request(app).post(`/api/students/${phase3StudentId}/re-enroll`)
+      .set('Authorization', `Bearer ${tenantADirectionToken}`)
+      .send({ academicYearId: 'year_other_tenant', startDate: '2026-12-27', reason: 'Motif de test' });
+    expect(reenroll.status).toBe(400);
+  });
+
+  it('should enforce database immutability for lifecycle events', async () => {
+    await expect(db.transaction(async (tx) => {
+      await tx.execute(sql`INSERT INTO student_lifecycle_events
+        (id, organization_id, student_id, event_type, from_status, to_status, reason, effective_date, actor_user_id)
+        VALUES ('sle_immutable_test', 'org_test_1', ${phase3StudentId}, 'STATUS_CHANGED', 'ENROLLED', 'ACTIVE', 'Test immutabilité', '2026-12-27', 'usr_doc_tenant_a')`);
+      await tx.execute(sql`UPDATE student_lifecycle_events SET reason = 'Modification interdite' WHERE id = 'sle_immutable_test'`);
+    })).rejects.toThrow(/immutable/i);
   });
 
   afterAll(async () => {
