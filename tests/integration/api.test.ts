@@ -312,6 +312,12 @@ describe('Institutional Setup & API Flow Integration', () => {
     expect(history[1].fromClassId).toBe('cls_phase3_a');
     expect(history[1].toClassId).toBe('cls_phase3_b');
 
+    await db.insert(documents).values({
+      id: 'doc_phase3_student', organizationId: 'org_test_1',
+      title: 'Certificat de naissance', category: 'CERTIFICAT',
+      fileUrl: 'storage://private/student-certificate', studentId: phase3StudentId,
+      uploadedByUserId: 'usr_doc_tenant_a',
+    });
     const dossier = await request(app).get(`/api/students/${phase3StudentId}/dossier`)
       .set('Authorization', `Bearer ${tenantADirectionToken}`);
     expect(dossier.status).toBe(200);
@@ -320,6 +326,9 @@ describe('Institutional Setup & API Flow Integration', () => {
     expect(dossier.body.family[0].emergencyContact).toBe(true);
     expect(dossier.body.enrollments).toHaveLength(1);
     expect(dossier.body.enrollments[0].classId).toBe('cls_phase3_b');
+    expect(dossier.body.documents).toHaveLength(1);
+    expect(dossier.body.documents[0].title).toBe('Certificat de naissance');
+    expect(dossier.body.documents[0]).not.toHaveProperty('fileUrl');
 
     const crossTenant = await request(app).get(`/api/students/${phase3StudentId}/dossier`)
       .set('Authorization', `Bearer ${tenantBDirectionToken}`);
@@ -456,6 +465,7 @@ describe('Institutional Setup & API Flow Integration', () => {
     if (convertedStudentId) await db.delete(students).where(eq(students.id, convertedStudentId));
     await db.delete(auditLogs).where(eq(auditLogs.organizationId, 'org_test_1'));
     if (phase3StudentId) {
+      await db.delete(documents).where(eq(documents.id, 'doc_phase3_student'));
       await db.delete(studentClassHistory).where(eq(studentClassHistory.studentId, phase3StudentId));
       await db.delete(studentEnrollments).where(eq(studentEnrollments.studentId, phase3StudentId));
       await db.delete(studentGuardians).where(eq(studentGuardians.studentId, phase3StudentId));
