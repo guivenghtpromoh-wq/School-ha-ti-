@@ -532,7 +532,8 @@ describe('Institutional Setup & API Flow Integration', () => {
 
     const foreign = await request(app).get(`/api/students/${phase3StudentId}/archive-export`)
       .set('Authorization', `Bearer ${tenantBDirectionToken}`);
-    expect(foreign.status).toBe(403);
+    // Cross-tenant resources are intentionally indistinguishable from missing records.
+    expect(foreign.status).toBe(404);
   });
 
   afterAll(async () => {
