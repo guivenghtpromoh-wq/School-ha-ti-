@@ -308,15 +308,16 @@ describe('Institutional Setup & API Flow Integration', () => {
     const [testAdmission] = await db.select({ id: admissions.id, convertedStudentId: admissions.convertedStudentId })
       .from(admissions).where(eq(admissions.parentEmail, 'responsable.admission@test.ht')).limit(1);
     if (testAdmission?.id) await db.delete(admissionDocuments).where(eq(admissionDocuments.admissionId, testAdmission.id));
-    if (testAdmission?.convertedStudentId) {
+    const convertedStudentId = testAdmission?.convertedStudentId || null;
+    if (convertedStudentId) {
       const [testStudent] = await db.select({ matricule: students.matricule })
-        .from(students).where(eq(students.id, testAdmission.convertedStudentId)).limit(1);
+        .from(students).where(eq(students.id, convertedStudentId)).limit(1);
       if (testStudent) {
         await db.delete(activationCodes).where(and(eq(activationCodes.organizationId, 'org_test_1'), eq(activationCodes.targetIdentifier, testStudent.matricule)));
       }
-      await db.delete(students).where(eq(students.id, testAdmission.convertedStudentId));
     }
     await db.delete(admissions).where(eq(admissions.parentEmail, 'responsable.admission@test.ht'));
+    if (convertedStudentId) await db.delete(students).where(eq(students.id, convertedStudentId));
     await db.delete(documents).where(eq(documents.id, 'doc_private_tenant_b'));
     await db.delete(personnelPermissions).where(eq(personnelPermissions.organizationId, 'org_test_1'));
     await db.delete(personnel).where(eq(personnel.organizationId, 'org_test_1'));
