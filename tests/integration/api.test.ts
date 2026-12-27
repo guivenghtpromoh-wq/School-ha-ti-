@@ -4,6 +4,7 @@ import { createExpressApp } from '../../server.ts';
 import { initDatabase, db } from '../../src/db/index.ts';
 import { organizations, schoolRequests, virtualClassSessions, virtualClassAttendance, users, personnel, personnelPermissions, documents, sessions, admissions, admissionDocuments, students, activationCodes, auditLogs } from '../../src/db/schema.ts';
 import { and, eq } from 'drizzle-orm';
+import { deleteFile } from '../../src/server/storage.ts';
 import { createSession } from '../../src/server/auth.ts';
 import { seedDirectionPersonnelPermissions } from '../helpers/seedDirectionPersonnelPermissions.ts';
 
@@ -131,6 +132,18 @@ describe('Institutional Setup & API Flow Integration', () => {
       .send({ trackingCode: submitted.body.trackingCode, category: 'IDENTITY', fileName: 'invalid.pdf', fileData: 'data:application/pdf;base64,SGVsbG8=' });
     expect(invalidDocument.status).toBe(400);
 
+    const validDocument = await request(app)
+      .post('/api/public/admissions/documents')
+      .send({
+        trackingCode: submitted.body.trackingCode,
+        category: 'BIRTH_CERTIFICATE',
+        fileName: 'birth-certificate.png',
+        fileData: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j6o0AAAAASUVORK5CYII=',
+      });
+    expect(validDocument.status).toBe(201);
+    expect(validDocument.body.fileName).toBe('birth-certificate.png');
+    expect(validDocument.body).not.toHaveProperty('storageKey');
+
     const list = await request(app)
       .get('/api/operations/admissions')
       .set('Authorization', `Bearer ${tenantADirectionToken}`);
@@ -138,6 +151,19 @@ describe('Institutional Setup & API Flow Integration', () => {
     const stored = list.body.find((item: any) => item.id === submitted.body.admissionId);
     expect(stored).toBeTruthy();
     expect(stored).not.toHaveProperty('trackingCodeHash');
+
+    const privateDocuments = await request(app)
+      .get('/api/operations/admissions/' + submitted.body.admissionId + '/documents')
+      .set('Authorization', `Bearer ${tenantADirectionToken}`);
+    expect(privateDocuments.status).toBe(200);
+    expect(privateDocuments.body).toHaveLength(1);
+    expect(privateDocuments.body[0].id).toBe(validDocument.body.id);
+    const privateDownload = await request(app)
+      .get('/api/operations/admissions/' + submitted.body.admissionId + '/documents/' + validDocument.body.id + '/download')
+      .set('Authorization', `Bearer ${tenantADirectionToken}`);
+    expect(privateDownload.status).toBe(200);
+    expect(privateDownload.headers['content-type']).toContain('image/png');
+    expect(privateDownload.body.length).toBeGreaterThan(0);
 
     const review = await request(app)
       .patch('/api/operations/admissions/' + submitted.body.admissionId + '/status')
@@ -319,7 +345,14 @@ describe('Institutional Setup & API Flow Integration', () => {
   afterAll(async () => {
     const [testAdmission] = await db.select({ id: admissions.id, convertedStudentId: admissions.convertedStudentId })
       .from(admissions).where(eq(admissions.parentEmail, 'responsable.admission@test.ht')).limit(1);
-    if (testAdmission?.id) await db.delete(admissionDocuments).where(eq(admissionDocuments.admissionId, testAdmission.id));
+    if (testAdmission?.id) {
+      const storedDocuments = await db.select({ storageKey: admissionDocuments.storageKey })
+        .from(admissionDocuments).where(eq(admissionDocuments.admissionId, testAdmission.id));
+      for (const document of storedDocuments) {
+        await deleteFile(document.storageKey, 'org_test_1').catch(() => undefined);
+      }
+      await db.delete(admissionDocuments).where(eq(admissionDocuments.admissionId, testAdmission.id));
+    }
     const convertedStudentId = testAdmission?.convertedStudentId || null;
     if (convertedStudentId) {
       const [testStudent] = await db.select({ matricule: students.matricule })
