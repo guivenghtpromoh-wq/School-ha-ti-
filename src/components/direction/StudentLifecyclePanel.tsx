@@ -39,7 +39,7 @@ export const StudentLifecyclePanel:React.FC<{studentId:string;status:string;onUp
  const reenroll=async(e:React.FormEvent)=>{
   e.preventDefault();if(!yearId||saving)return;setSaving(true);
   try{
-   const result=await apiFetch<{status:string}>(`/students/${encodeURIComponent(studentId)}/re-enroll`,{method:'POST',body:JSON.stringify({academicYearId:yearId,classId:classId||null,startDate:effectiveDate,reason:reenrollReason})});
+   const result=await apiFetch<{status:string}>(`/students/${encodeURIComponent(studentId)}/re-enroll`,{method:'POST',body:JSON.stringify({academicYearId:yearId,...(classId?{classId}:{}),startDate:effectiveDate,reason:reenrollReason})});
    onUpdated(result.status);setReenrollReason('');showToast('Réinscription enregistrée.','success');await load();
   }catch(e:any){showToast(e.message||'Réinscription impossible.','error');}finally{setSaving(false);}
  };
