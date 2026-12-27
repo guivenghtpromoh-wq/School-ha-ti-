@@ -6,7 +6,7 @@ CREATE TABLE admission_documents (
   category TEXT NOT NULL,
   file_name TEXT NOT NULL,
   content_type TEXT NOT NULL,
-  file_size INTEGER NOT NULL CHECK (file_size > 0 AND file_size <= 15728640),
+  file_size INTEGER NOT NULL CHECK (file_size > 0 AND file_size <= 2097152),
   storage_key TEXT NOT NULL,
   storage_type TEXT NOT NULL,
   created_at TIMESTAMP NOT NULL DEFAULT now()
