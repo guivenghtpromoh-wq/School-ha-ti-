@@ -213,6 +213,7 @@ export const studentGuardians = pgTable('student_guardians', {
   relationship: text('relationship').default('Parent').notNull(),
 }, (table) => [
   uniqueIndex('student_guardians_org_student_guardian_uq').on(table.organizationId, table.studentId, table.guardianId),
+  uniqueIndex('student_guardians_one_primary_per_student_uq').on(table.organizationId, table.studentId).where(sql`${table.isPrimary} = true`),
 ]);
 
 // Historical annual enrollment. Existing student rows are not backfilled with invented dates.
