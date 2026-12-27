@@ -10,7 +10,7 @@ const readLifecycle = [requireAuth, requireRole(['DIRECTION','ADMINISTRATION']),
 const manageLifecycle = [requireAuth, requireRole(['DIRECTION','ADMINISTRATION']), requireOperationalPermission('students.manage')] as const;
 export const studentLifecycleTransitions: Record<string,string[]> = {
   ENROLLED:['ACTIVE'], ACTIVE:['SUSPENDED','TRANSFERRED','GRADUATED','ARCHIVED'],
-  SUSPENDED:['ACTIVE','TRANSFERRED','ARCHIVED'], TRANSFERRED:[], GRADUATED:['ARCHIVED'], ARCHIVED:[],
+  SUSPENDED:['ACTIVE','TRANSFERRED','ARCHIVED'], TRANSFERRED:[], GRADUATED:['ARCHIVED'], ARCHIVED:[], WITHDRAWN:[],
 };
 function dateOnly(v: unknown): string {
   if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new Error('La date doit respecter le format AAAA-MM-JJ.');
