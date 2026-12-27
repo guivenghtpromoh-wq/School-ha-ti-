@@ -38,6 +38,9 @@ const PublicStudentAdmission: React.FC = () => {
   const [classOptions, setClassOptions] = useState<Array<{ id: string; name: string; level: string }>>([]);
   const [classLookupLoading, setClassLookupLoading] = useState(false);
   const [classLookupError, setClassLookupError] = useState('');
+  const [documentCategory, setDocumentCategory] = useState('BIRTH_CERTIFICATE');
+  const [documentUploading, setDocumentUploading] = useState(false);
+  const [uploadedDocuments, setUploadedDocuments] = useState<Array<{ id: string; category: string; fileName: string; fileSize: number }>>([]);
   const [error, setError] = useState('');
 
   const update = (key: keyof typeof form, value: string) => setForm(current => ({ ...current, [key]: value }));
@@ -73,6 +76,35 @@ const PublicStudentAdmission: React.FC = () => {
       setError(e?.message || 'Impossible de transmettre la demande.');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const uploadDocument = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || !result) return;
+    if (file.size <= 0 || file.size > 15 * 1024 * 1024) {
+      setError('Chaque pièce doit être inférieure ou égale à 15 Mo.');
+      return;
+    }
+    setDocumentUploading(true);
+    setError('');
+    try {
+      const fileData = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Lecture du fichier impossible.'));
+        reader.onerror = () => reject(new Error('Lecture du fichier impossible.'));
+        reader.readAsDataURL(file);
+      });
+      const uploaded = await apiFetch<{ id: string; category: string; fileName: string; fileSize: number }>(
+        '/public/admissions/status/' + encodeURIComponent(result.trackingCode) + '/documents',
+        { method: 'POST', body: JSON.stringify({ category: documentCategory, fileName: file.name, fileData }) },
+      );
+      setUploadedDocuments(current => [...current, uploaded]);
+    } catch (e: any) {
+      setError(e?.message || 'Impossible de téléverser cette pièce.');
+    } finally {
+      setDocumentUploading(false);
     }
   };
 
@@ -112,6 +144,16 @@ const PublicStudentAdmission: React.FC = () => {
               <p className="mt-2 break-all font-mono text-lg font-bold tracking-wide text-[#0B3D2E]">{result.trackingCode}</p>
               <button type="button" onClick={() => { void navigator.clipboard?.writeText(result.trackingCode); }} className="mt-3 min-h-10 rounded-lg border border-[#B8D7C2] px-3 text-xs font-bold text-[#0B6841]">Copier le code</button>
             </div>
+            <section className="mt-5 border-t border-[#EDF1ED] pt-5">
+              <h3 className="text-sm font-bold text-[#0B3D2E]">Pièces justificatives</h3>
+              <p className="mt-1 text-xs leading-5 text-[#69766F]">Formats acceptés : PDF, PNG, JPG, WEBP, DOCX, XLSX, DOC, XLS, TXT et CSV. Maximum 15 Mo par fichier. Les pièces restent privées et accessibles au personnel autorisé de l’établissement.</p>
+              <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_1.4fr]">
+                <label className={labelClass}>Type de pièce<select value={documentCategory} onChange={e => setDocumentCategory(e.target.value)} className={inputClass}><option value="BIRTH_CERTIFICATE">Acte de naissance</option><option value="IDENTITY">Pièce d’identité</option><option value="SCHOOL_REPORT">Bulletin scolaire</option><option value="OTHER">Autre justificatif</option></select></label>
+                <label className={labelClass}>Ajouter un fichier<input type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx,.txt,.csv" disabled={documentUploading} onChange={uploadDocument} className={inputClass + ' py-2'} /></label>
+              </div>
+              {documentUploading && <p className="mt-2 text-xs text-[#526158]">Téléversement sécurisé en cours…</p>}
+              {uploadedDocuments.length > 0 && <ul className="mt-3 space-y-2">{uploadedDocuments.map(doc => <li key={doc.id} className="flex items-center justify-between gap-3 rounded-lg bg-[#F3FAF5] px-3 py-2 text-xs"><span className="min-w-0 truncate font-semibold text-[#304238]">{doc.fileName}</span><span className="shrink-0 text-[#69766F]">{Math.ceil(doc.fileSize / 1024)} Ko</span></li>)}</ul>}
+            </section>
             <p className="mt-3 text-xs leading-5 text-[#69766F]">Conservez ce code. Il permet de consulter uniquement l’état de votre demande. Ne le partagez pas publiquement.</p>
             <button type="button" onClick={() => { setResult(null); setForm({ organizationCode: '', candidateFirstName: '', candidateLastName: '', birthDate: '', gender: 'M', targetClassId: '', parentName: '', parentEmail: '', parentPhone: '' }); }} className="mt-5 min-h-11 rounded-lg bg-[#0B3D2E] px-4 text-sm font-semibold text-white">Nouvelle demande</button>
           </section>
