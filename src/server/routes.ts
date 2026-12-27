@@ -3314,6 +3314,37 @@ apiRouter.post('/students', requireAuth, requireRole(['DIRECTION', 'ADMINISTRATI
         status: 'ENROLLED',
       });
 
+      // Capture the first annual enrollment when the establishment has a configured current year.
+      const [currentYear] = await tx.select({ id: academicYears.id }).from(academicYears)
+        .where(and(eq(academicYears.organizationId, orgId), eq(academicYears.isCurrent, true))).limit(1);
+      if (currentYear) {
+        const effectiveDate = new Date().toISOString().slice(0, 10);
+        await tx.insert(studentEnrollments).values({
+          id: 'student_enrollment_' + crypto.randomUUID(),
+          organizationId: orgId,
+          studentId,
+          academicYearId: currentYear.id,
+          classId: classId || null,
+          status: 'ACTIVE',
+          startDate: effectiveDate,
+          endDate: '',
+          createdByUserId: req.user!.id,
+        });
+        if (classId) {
+          await tx.insert(studentClassHistory).values({
+            id: 'student_class_' + crypto.randomUUID(),
+            organizationId: orgId,
+            studentId,
+            academicYearId: currentYear.id,
+            fromClassId: null,
+            toClassId: classId,
+            effectiveDate,
+            reason: 'Affectation initiale lors de la création du dossier élève.',
+            changedByUserId: req.user!.id,
+          });
+        }
+      }
+
       // 2. Store Activation Code (hash-only)
       await tx.insert(activationCodes).values({
         id: 'act_' + crypto.randomUUID(),
