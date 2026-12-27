@@ -176,6 +176,7 @@ import {
 import { platformRouter } from './platformRoutes.ts';
 import { personnelRouter } from './personnelRoutes.ts';
 import { schoolOperationsRouter } from './schoolOperationsRoutes.ts';
+import { studentLifecycleRouter } from './studentLifecycleRoutes.ts';
 import { schoolFeatureRouter } from './schoolFeatureRoutes.ts';
 import { supportRouter } from './supportRoutes.ts';
 import { createCampusLinkRouter } from './campuslink/index.ts';
@@ -397,6 +398,7 @@ async function sendMessagingPushToUsers(
 apiRouter.use(platformRouter);
 apiRouter.use(personnelRouter);
 apiRouter.use(schoolOperationsRouter);
+apiRouter.use(studentLifecycleRouter);
 apiRouter.use(schoolFeatureRouter);
 apiRouter.use(supportRouter);
 
