@@ -56,6 +56,7 @@ export const CashFinance: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'COUNTER' | 'HISTORY'>('COUNTER');
   const [selectedInvoiceId, setSelectedInvoiceId] = useState('');
   const [cashAmount, setCashAmount] = useState<number>(0);
+  const [payerName, setPayerName] = useState('');
   const [processing, setProcessing] = useState(false);
 
   const [lastReceipt, setLastReceipt] = useState<any | null>(null);
@@ -63,10 +64,12 @@ export const CashFinance: React.FC = () => {
   const [receiptSearch, setReceiptSearch] = useState('');
   const [showInstallmentSetup, setShowInstallmentSetup] = useState(false);
   const [academicYears, setAcademicYears] = useState<any[]>([]);
+  const [financeClasses, setFinanceClasses] = useState<any[]>([]);
   const [enrolledStudentsCount, setEnrolledStudentsCount] = useState(0);
   const [installments, setInstallments] = useState<any[]>([]);
-  const [installmentForm, setInstallmentForm] = useState({ academicYearId: '', name: '', installmentNumber: '1', amount: '', currency: 'HTG', dueDate: '', requiredForReportCard: true });
+  const [installmentForm, setInstallmentForm] = useState({ academicYearId: '', classId: '', installmentNumber: '1', amount: '', currency: 'HTG', dueDate: '', requiredForReportCard: true });
   const [savingInstallment, setSavingInstallment] = useState(false);
+  const [editingInstallmentId, setEditingInstallmentId] = useState<string | null>(null);
 
 
   const openInvoices = useMemo(() => invoices.filter((invoice) => invoice.status !== 'PAID'), [invoices]);
@@ -89,7 +92,8 @@ export const CashFinance: React.FC = () => {
   const paymentCurrency = selectedInvoice?.currency || 'HTG';
   const selectedOpenBalance = selectedInvoice ? Number(selectedInvoice.balance ?? selectedInvoice.amount) : 0;
   const installmentAmount = Number(installmentForm.amount) || 0;
-  const installmentEstimatedTotal = installmentAmount * enrolledStudentsCount;
+  const selectedClassCount = Number(financeClasses.find((item) => item.id === installmentForm.classId)?.enrolledCount || 0);
+  const installmentEstimatedTotal = installmentAmount * selectedClassCount;
 
   const loadData = async () => {
     setLoading(true);
@@ -128,7 +132,7 @@ export const CashFinance: React.FC = () => {
       if (isDirectorFinanceView && permissions.includes('finance.invoices.read')) {
         const [feeResult, contextResult] = await Promise.allSettled([
           apiFetch<any[]>('/finance/installments'),
-          apiFetch<{ academicYears?: any[]; enrolledStudentsCount?: number; currency?: string }>('/finance/installment-context'),
+          apiFetch<{ academicYears?: any[]; classes?: any[]; enrolledStudentsCount?: number; currency?: string }>('/finance/installment-context'),
         ]);
         if (feeResult.status === 'fulfilled') setInstallments(feeResult.value || []);
         else showToast(feeResult.reason?.message || 'Impossible de charger les versements.', 'error');
@@ -136,12 +140,13 @@ export const CashFinance: React.FC = () => {
           const context = contextResult.value;
           const yearRows = Array.isArray(context.academicYears) ? context.academicYears : [];
           setAcademicYears(yearRows);
+          setFinanceClasses(Array.isArray(context.classes) ? context.classes : []);
           setEnrolledStudentsCount(Number(context.enrolledStudentsCount || 0));
           const current = yearRows.find((year: any) => year.isCurrent) || yearRows[0];
           if (current) setInstallmentForm((previous) => ({
             ...previous,
             academicYearId: previous.academicYearId || current.id,
-            currency: previous.name || previous.amount || previous.dueDate ? previous.currency : (context.currency === 'USD' ? 'USD' : 'HTG'),
+            currency: previous.amount || previous.dueDate ? previous.currency : (context.currency === 'USD' ? 'USD' : 'HTG'),
           }));
         } else showToast(contextResult.reason?.message || 'Impossible de charger le contexte des versements.', 'error');
       }
@@ -160,7 +165,7 @@ export const CashFinance: React.FC = () => {
 
   useEffect(() => {
     const schoolCurrency = organization?.currency === 'USD' ? 'USD' : 'HTG';
-    setInstallmentForm(current => current.name || current.amount || current.dueDate ? current : { ...current, currency: schoolCurrency });
+    setInstallmentForm(current => current.amount || current.dueDate ? current : { ...current, currency: schoolCurrency });
   }, [organization?.currency]);
 
   useEffect(() => {
@@ -177,7 +182,7 @@ export const CashFinance: React.FC = () => {
 
   const handleCashPayment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedInvoiceId || cashAmount <= 0 || cashAmount > selectedOpenBalance) {
+    if (!selectedInvoiceId || payerName.trim().length < 2 || cashAmount <= 0 || cashAmount > selectedOpenBalance) {
       showToast('Sélectionnez une facture et indiquez un montant positif qui ne dépasse pas le solde restant.', 'error');
       return;
     }
@@ -186,6 +191,7 @@ export const CashFinance: React.FC = () => {
     try {
       const paymentPayload = {
         invoiceId: selectedInvoiceId,
+        payerName: payerName.trim(),
         amountReceived: cashAmount,
         ...(selectedCashSessionId ? { cashSessionId: selectedCashSessionId } : {}),
       };
@@ -205,6 +211,7 @@ export const CashFinance: React.FC = () => {
       setLastReceipt(receipt);
       paymentAttemptKey.current = null;
       setCashAmount(0);
+      setPayerName('');
       await loadData();
     } catch (err: any) {
       showToast(err.message || 'Erreur lors de l’encaissement.', 'error');
@@ -252,23 +259,33 @@ export const CashFinance: React.FC = () => {
 
   const createInstallment = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!installmentForm.academicYearId || !installmentForm.name.trim() || !installmentForm.amount || !installmentForm.dueDate) {
+    if (!installmentForm.academicYearId || !installmentForm.classId || !installmentForm.amount || !installmentForm.dueDate) {
       showToast('Complétez tous les champs du versement.', 'error'); return;
     }
     setSavingInstallment(true);
     try {
-      const result = await apiFetch<any>('/finance/installments', {
-        method: 'POST',
-        body: JSON.stringify({
-          ...installmentForm,
-          installmentNumber: Number(installmentForm.installmentNumber),
-          amount: Number(installmentForm.amount),
-        }),
-      });
-      showToast('Versement créé et factures générées pour ' + result.assignedStudents + ' élèves.', 'success');
-      setInstallmentForm((previous) => ({ ...previous, name: '', amount: '', dueDate: '', installmentNumber: String(Number(previous.installmentNumber) + 1) }));
+      if (editingInstallmentId) {
+        await apiFetch<any>('/finance/installments/' + encodeURIComponent(editingInstallmentId), {
+          method: 'PUT',
+          body: JSON.stringify({ amount: Number(installmentForm.amount), dueDate: installmentForm.dueDate, requiredForReportCard: installmentForm.requiredForReportCard }),
+        });
+        showToast('Montant du versement mis à jour. Les paiements déjà encaissés sont conservés.', 'success');
+        setEditingInstallmentId(null);
+        setInstallmentForm((previous) => ({ ...previous, amount: '', dueDate: '' }));
+      } else {
+        const result = await apiFetch<any>('/finance/installments', {
+          method: 'POST',
+          body: JSON.stringify({
+            ...installmentForm,
+            installmentNumber: Number(installmentForm.installmentNumber),
+            amount: Number(installmentForm.amount),
+          }),
+        });
+        showToast('Versement créé et factures générées pour ' + result.assignedStudents + ' élèves.', 'success');
+        setInstallmentForm((previous) => ({ ...previous, amount: '', dueDate: '', installmentNumber: String(Math.min(3, Number(previous.installmentNumber) + 1)) }));
+      }
       await loadData();
-    } catch (error: any) { showToast(error.message || 'Impossible de créer le versement.', 'error'); }
+    } catch (error: any) { showToast(error.message || 'Impossible d’enregistrer le versement.', 'error'); }
     finally { setSavingInstallment(false); }
   };
 
@@ -338,26 +355,27 @@ export const CashFinance: React.FC = () => {
 
       {showInstallmentSetup && canManageInstallments && (
         <section className="rounded-xl border border-[#E3EAE5] bg-white p-4 sm:p-5 space-y-4">
-          <div><h3 className="text-sm font-bold text-[#14251C]">Planifier un versement</h3><p className="mt-1 text-xs text-[#69736D]">Le système crée une facture pour chaque élève inscrit. Tout solde restant bloque le bulletin si le versement est obligatoire.</p></div>
+          <div><h3 className="text-sm font-bold text-[#14251C]">{editingInstallmentId ? 'Modifier un versement configuré' : 'Configurer les trois versements d’une classe'}</h3><p className="mt-1 text-xs text-[#69736D]">Chaque versement est propre à une classe et à une année scolaire. Les élèves inscrits dans cette classe reçoivent automatiquement leur facture.</p></div>
           <form onSubmit={createInstallment} className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <label className="text-xs font-semibold text-[#46534B]">Année scolaire<select required value={installmentForm.academicYearId} onChange={(event) => setInstallmentForm({ ...installmentForm, academicYearId: event.target.value })} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] bg-white px-3 text-sm"><option value="">Choisir une année</option>{academicYears.map((year) => <option key={year.id} value={year.id}>{year.name}{year.isCurrent ? ' — en cours' : ''}</option>)}</select></label>
-            <label className="text-xs font-semibold text-[#46534B]">Nom du versement<input required maxLength={120} value={installmentForm.name} onChange={(event) => setInstallmentForm({ ...installmentForm, name: event.target.value })} placeholder="Ex. Premier versement" className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm"/></label>
-            <label className="text-xs font-semibold text-[#46534B]">Numéro<input required type="number" min="1" max="30" value={installmentForm.installmentNumber} onChange={(event) => setInstallmentForm({ ...installmentForm, installmentNumber: event.target.value })} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm"/></label>
+            <label className="text-xs font-semibold text-[#46534B]">Année scolaire<select required disabled={Boolean(editingInstallmentId)} value={installmentForm.academicYearId} onChange={(event) => setInstallmentForm({ ...installmentForm, academicYearId: event.target.value })} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] bg-white px-3 text-sm"><option value="">Choisir une année</option>{academicYears.map((year) => <option key={year.id} value={year.id}>{year.name}{year.isCurrent ? ' — en cours' : ''}</option>)}</select></label>
+            <label className="text-xs font-semibold text-[#46534B]">Classe<select required disabled={Boolean(editingInstallmentId)} value={installmentForm.classId} onChange={(event) => setInstallmentForm({ ...installmentForm, classId: event.target.value })} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] bg-white px-3 text-sm"><option value="">Choisir une classe</option>{financeClasses.map((item) => <option key={item.id} value={item.id}>{item.name} — {item.level}</option>)}</select></label>
+            <label className="text-xs font-semibold text-[#46534B]">Versement<select required disabled={Boolean(editingInstallmentId)} value={installmentForm.installmentNumber} onChange={(event) => setInstallmentForm({ ...installmentForm, installmentNumber: event.target.value })} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] bg-white px-3 text-sm"><option value="1">Premier versement</option><option value="2">Deuxième versement</option><option value="3">Troisième versement</option></select></label>
             <label className="text-xs font-semibold text-[#46534B]">Montant<input required type="number" min="0.01" step="0.01" value={installmentForm.amount} onChange={(event) => setInstallmentForm({ ...installmentForm, amount: event.target.value })} placeholder="50.00" className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm"/></label>
-            <label className="text-xs font-semibold text-[#46534B]">Devise<select value={installmentForm.currency} onChange={(event) => setInstallmentForm({ ...installmentForm, currency: event.target.value })} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm"><option value="USD">Dollar américain (USD)</option><option value="HTG">Gourde (HTG)</option></select></label>
+            <label className="text-xs font-semibold text-[#46534B]">Devise<select disabled={Boolean(editingInstallmentId)} value={installmentForm.currency} onChange={(event) => setInstallmentForm({ ...installmentForm, currency: event.target.value })} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm"><option value="USD">Dollar américain (USD)</option><option value="HTG">Gourde (HTG)</option></select></label>
             <label className="text-xs font-semibold text-[#46534B]">Date limite<input required type="date" value={installmentForm.dueDate} onChange={(event) => setInstallmentForm({ ...installmentForm, dueDate: event.target.value })} className="mt-1 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm"/></label>
             <label className="flex items-center gap-2 text-xs font-semibold text-[#46534B] sm:col-span-2"><input type="checkbox" checked={installmentForm.requiredForReportCard} onChange={(event) => setInstallmentForm({ ...installmentForm, requiredForReportCard: event.target.checked })}/> Ce versement doit être intégralement payé pour débloquer le bulletin.</label>
             <div className="sm:col-span-2 rounded-xl border border-[#DCE8DF] bg-[#F3F8F4] p-3">
               <div className="grid grid-cols-3 gap-2 text-xs">
-                <div><p className="text-[10px] text-[#69736D]">Élèves concernés</p><p className="mt-1 font-bold tabular-nums text-[#14251C]">{enrolledStudentsCount}</p></div>
+                <div><p className="text-[10px] text-[#69736D]">Élèves concernés</p><p className="mt-1 font-bold tabular-nums text-[#14251C]">{selectedClassCount}</p></div>
                 <div><p className="text-[10px] text-[#69736D]">Par élève</p><p className="mt-1 font-bold tabular-nums text-[#14251C]">{installmentAmount.toFixed(2)} {installmentForm.currency}</p></div>
                 <div><p className="text-[10px] text-[#69736D]">Total estimé</p><p className="mt-1 font-bold tabular-nums text-[#0B3D2E]">{installmentEstimatedTotal.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {installmentForm.currency}</p></div>
               </div>
-              <p className="mt-2 text-[10px] leading-4 text-[#69736D]">{enrolledStudentsCount === 0 ? 'Aucun élève actuellement inscrit : ajoutez ou activez les inscriptions avant de créer ce versement.' : 'Estimation calculée sur les élèves actuellement inscrits. Le nombre réel de factures sera confirmé à la création.'}</p>
+              <p className="mt-2 text-[10px] leading-4 text-[#69736D]">{selectedClassCount === 0 ? 'Aucun élève dans cette classe pour le moment. Le versement sera automatiquement appliqué aux prochains élèves inscrits.' : 'Estimation calculée sur les élèves actuellement inscrits dans cette classe.'}</p>
             </div>
-            <button type="submit" disabled={savingInstallment || !academicYears.length || enrolledStudentsCount === 0} className="min-h-11 rounded-lg bg-[#0B3D2E] px-4 text-xs font-bold text-white disabled:opacity-50">{savingInstallment ? 'Création…' : 'Créer le versement et les factures'}</button>
+            <button type="submit" disabled={savingInstallment || !academicYears.length || !financeClasses.length || !installmentForm.classId} className="min-h-11 rounded-lg bg-[#0B3D2E] px-4 text-xs font-bold text-white disabled:opacity-50">{savingInstallment ? 'Enregistrement…' : editingInstallmentId ? 'Enregistrer les modifications' : 'Créer le versement et les factures'}</button>
+            {editingInstallmentId && <button type="button" onClick={() => { setEditingInstallmentId(null); setInstallmentForm((previous) => ({ ...previous, amount: '', dueDate: '' })); }} className="min-h-11 rounded-lg border border-[#D8E1DA] px-4 text-xs font-semibold text-[#46534B]">Annuler la modification</button>}
           </form>
-          <div className="space-y-2"><h4 className="text-xs font-bold text-[#14251C]">Versements configurés</h4>{installments.length ? installments.map((item) => <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E8ECEA] p-3 text-xs"><div><p className="font-semibold text-[#14251C]">{item.installmentNumber}. {item.name}</p><p className="text-[#69736D]">{item.assignedStudents} élèves · échéance {item.dueDate} · {item.requiredForReportCard ? 'Bloque le bulletin' : 'Non bloquant'}</p></div><strong className="text-[#0B3D2E]">{Number(item.amount).toFixed(2)} {item.currency}</strong></div>) : <p className="text-xs text-[#69736D]">Aucun versement configuré.</p>}</div>
+          <div className="space-y-2"><h4 className="text-xs font-bold text-[#14251C]">Versements configurés</h4>{installments.length ? installments.map((item) => <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E8ECEA] p-3 text-xs"><div><p className="font-semibold text-[#14251C]">{item.name}</p><p className="text-[#69736D]">{item.className} · {item.assignedStudents} élèves · échéance {item.dueDate} · {item.requiredForReportCard ? 'Bloque le bulletin' : 'Non bloquant'}</p></div><div className="flex items-center gap-3"><strong className="text-[#0B3D2E]">{Number(item.amount).toFixed(2)} {item.currency}</strong><button type="button" onClick={() => { setEditingInstallmentId(item.id); setInstallmentForm({ academicYearId: item.academicYearId, classId: item.classId, installmentNumber: String(item.installmentNumber), amount: String(item.amount), currency: item.currency, dueDate: item.dueDate, requiredForReportCard: Boolean(item.requiredForReportCard) }); }} className="min-h-9 rounded-md border border-[#D8E1DA] px-3 font-semibold text-[#34423A]">Modifier</button></div></div>) : <p className="text-xs text-[#69736D]">Aucun versement configuré.</p>}</div>
         </section>
       )}
       {canReadCashOperations && (
@@ -460,6 +478,11 @@ export const CashFinance: React.FC = () => {
                 </select>
               </div>
               <div>
+                <label className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">Nom complet du payeur *</label>
+                <input type="text" required minLength={2} maxLength={160} autoComplete="name" value={payerName} onChange={(event) => setPayerName(event.target.value)} placeholder="Nom de la personne qui effectue le paiement" className="min-h-11 w-full rounded-xl border border-[#E8ECEA] px-3 py-2.5 text-sm focus:border-[#18A66A] focus:outline-none" />
+              </div>
+
+              <div>
                 <label className="block text-[11px] font-semibold text-[#0A0A0A] mb-1">
                   Montant en espèces encaissé ({paymentCurrency}) *
                 </label>
@@ -506,32 +529,48 @@ export const CashFinance: React.FC = () => {
               </div>
 
               {lastReceipt ? (
-                <div className="p-4 rounded-xl border border-dashed border-[#E8ECEA] bg-[#F7F8F7] space-y-3 text-xs font-mono">
-                  <div className="text-center pb-2 border-b border-[#E8ECEA]">
-                    <div className="font-bold text-sm text-[#0B3D2E]">SCHOOL HAÏT</div>
-                    <div className="text-[10px] text-[#69736D]">QUITTANCE OFFICIELLE DE PAIEMENT</div>
-                    <div className="text-[10px] text-[#69736D]">Réf : {lastReceipt.receiptNumber || lastReceipt.id}</div>
-                  </div>
+                <article id="school-haiti-receipt-print" className="school-receipt-document mx-auto w-full max-w-[760px] border border-[#CBD5CE] bg-white p-6 text-[#17251D] sm:p-8">
+                  <header className="flex flex-col gap-4 border-b-2 border-[#173F30] pb-5 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#617168]">Établissement scolaire</p>
+                      <h4 className="mt-1 text-xl font-bold tracking-tight text-[#173F30]">{lastReceipt.organizationName || 'Établissement scolaire'}</h4>
+                      {lastReceipt.organizationAddress && <p className="mt-2 text-xs leading-5 text-[#526158]">{lastReceipt.organizationAddress}</p>}
+                      <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-[#526158]">
+                        {lastReceipt.organizationPhone && <span>Tél. : {lastReceipt.organizationPhone}</span>}
+                        {lastReceipt.organizationEmail && <span>{lastReceipt.organizationEmail}</span>}
+                      </div>
+                    </div>
+                    <div className="shrink-0 border border-[#AAB8AF] px-4 py-3 sm:min-w-[190px] sm:text-right">
+                      <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#617168]">Reçu de paiement</p>
+                      <p className="mt-1 text-base font-bold tabular-nums text-[#173F30]">{lastReceipt.receiptNumber || lastReceipt.id}</p>
+                      <p className="mt-1 text-[11px] text-[#526158]">{lastReceipt.createdAt ? new Date(lastReceipt.createdAt).toLocaleString('fr-FR') : '—'}</p>
+                    </div>
+                  </header>
 
-                  <div className="space-y-1">
-                    <div className="flex justify-between">
-                      <span className="text-[#69736D]">Élève :</span>
-                      <span className="font-bold">{lastReceipt.studentName || 'Élève'}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-[#69736D]">Mode :</span>
-                      <span className="font-bold text-[#18A66A]">ESPÈCES (CASH)</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-[#69736D]">Montant payé :</span>
-                      <span className="font-black text-sm text-[#0B3D2E]">{lastReceipt.amount} {lastReceipt.currency || 'HTG'}</span>
-                    </div>
-                  </div>
+                  <section className="grid grid-cols-1 gap-x-8 gap-y-3 border-b border-[#D8E0DA] py-5 sm:grid-cols-2">
+                    <div><p className="text-[10px] font-semibold uppercase tracking-wide text-[#718078]">Payeur</p><p className="mt-1 text-sm font-semibold">{lastReceipt.payerName || '—'}</p></div>
+                    <div><p className="text-[10px] font-semibold uppercase tracking-wide text-[#718078]">Élève</p><p className="mt-1 text-sm font-semibold">{lastReceipt.studentName || '—'}</p></div>
+                    <div><p className="text-[10px] font-semibold uppercase tracking-wide text-[#718078]">Matricule</p><p className="mt-1 text-sm font-medium tabular-nums">{lastReceipt.studentMatricule || '—'}</p></div>
+                    <div><p className="text-[10px] font-semibold uppercase tracking-wide text-[#718078]">Classe</p><p className="mt-1 text-sm font-medium">{lastReceipt.className || '—'}</p></div>
+                    <div><p className="text-[10px] font-semibold uppercase tracking-wide text-[#718078]">Mode de paiement</p><p className="mt-1 text-sm font-medium">{lastReceipt.paymentMethod === 'CASH' ? 'Espèces' : (lastReceipt.paymentMethod || '—')}</p></div>
+                  </section>
 
-                  <div className="pt-2 border-t border-[#E8ECEA] text-[10px] text-center text-[#69736D]">
-                    Paiement garanti et certifié par l'établissement.
-                  </div>
-                </div>
+                  <table className="mt-5 w-full border-collapse text-left text-xs">
+                    <thead><tr className="border-y border-[#AAB8AF] bg-[#F2F5F2] text-[10px] uppercase tracking-wide text-[#405248]"><th className="px-3 py-3 font-bold">Désignation</th><th className="px-3 py-3 text-right font-bold">Montant</th><th className="px-3 py-3 text-right font-bold">Balance</th></tr></thead>
+                    <tbody><tr className="border-b border-[#D8E0DA]"><td className="px-3 py-4 font-semibold">{lastReceipt.invoiceTitle || 'Versement scolaire'}</td><td className="px-3 py-4 text-right font-medium tabular-nums">{Number(lastReceipt.amount || 0).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {lastReceipt.currency || 'HTG'}</td><td className="px-3 py-4 text-right font-medium tabular-nums">{Number(lastReceipt.balanceRemaining || 0).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {lastReceipt.currency || 'HTG'}</td></tr></tbody>
+                  </table>
+
+                  <section className="ml-auto mt-5 grid max-w-sm grid-cols-2 gap-y-2 border-t border-[#AAB8AF] pt-4 text-xs">
+                    <span className="text-[#617168]">Montant encaissé</span><strong className="text-right tabular-nums">{Number(lastReceipt.amount || 0).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {lastReceipt.currency || 'HTG'}</strong>
+                    <span className="text-[#617168]">Solde restant</span><strong className="text-right tabular-nums">{Number(lastReceipt.balanceRemaining || 0).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {lastReceipt.currency || 'HTG'}</strong>
+                  </section>
+
+                  <footer className="mt-12 grid grid-cols-2 gap-8 text-center text-[11px]">
+                    <div className="border-t border-[#87958C] pt-2"><p className="font-semibold">Signature du payeur</p></div>
+                    <div className="border-t border-[#87958C] pt-2"><p className="font-semibold">Caissier / Caissière</p><p className="mt-1 text-[#617168]">{lastReceipt.cashierName || 'Signature et cachet'}</p></div>
+                  </footer>
+                  <p className="mt-6 border-t border-[#E0E6E1] pt-3 text-center text-[9px] text-[#718078]">Document généré par le système de gestion scolaire.</p>
+                </article>
               ) : (
                 <div className="py-12 text-center text-xs text-[#69736D]">
                   Aucun encaissement récent dans cette session.

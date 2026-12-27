@@ -570,7 +570,7 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
       eq(personnelPermissions.permission, 'student.health.read'),
     ));
 
-    // Operational departments are not granted automatically to Direction.
+    // Only the approved maintenance module is part of Direction's baseline operational scope.
     for (const endpoint of [
       '/api/operations/boarding/rooms',
       '/api/operations/admissions',
@@ -578,7 +578,6 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
       '/api/operations/transport/vehicles',
       '/api/operations/canteen/menus',
       '/api/operations/inventory/items',
-      '/api/operations/maintenance',
       '/api/operations/hr/employees',
     ]) {
       const deniedOperation = await request(app)
@@ -586,6 +585,11 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
         .set('Authorization', `Bearer ${directionSessionToken}`);
       expect(deniedOperation.status).toBe(403);
     }
+
+    const allowedMaintenance = await request(app)
+      .get('/api/operations/maintenance')
+      .set('Authorization', 'Bearer ' + directionSessionToken);
+    expect(allowedMaintenance.status).toBe(200);
 
     const deniedHealth = await request(app)
       .get('/api/operations/health')
@@ -667,6 +671,48 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
       .send({});
     expect(deniedCourseCreation.status).toBe(403);
 
+    const deniedCompetencyEvaluation = await request(app)
+      .post('/api/competency-evaluations')
+      .set('Authorization', 'Bearer ' + directionSessionToken)
+      .send({});
+    expect(deniedCompetencyEvaluation.status).toBe(403);
+
+    const deniedCompetencyEvidence = await request(app)
+      .post('/api/competency-evaluations/not-a-real-evaluation/evidence')
+      .set('Authorization', 'Bearer ' + directionSessionToken)
+      .send({});
+    expect(deniedCompetencyEvidence.status).toBe(403);
+
+    const deniedAssessmentCreation = await request(app)
+      .post('/api/assessments')
+      .set('Authorization', 'Bearer ' + directionSessionToken)
+      .send({});
+    expect(deniedAssessmentCreation.status).toBe(403);
+
+    const deniedGradeWrite = await request(app)
+      .post('/api/assessments/not-a-real-assessment/grades')
+      .set('Authorization', 'Bearer ' + directionSessionToken)
+      .send({});
+    expect(deniedGradeWrite.status).toBe(403);
+
+    const deniedAssessmentPublication = await request(app)
+      .patch('/api/assessments/not-a-real-assessment/status')
+      .set('Authorization', 'Bearer ' + directionSessionToken)
+      .send({ status: 'PUBLISHED' });
+    expect(deniedAssessmentPublication.status).toBe(403);
+
+    const deniedLessonCreation = await request(app)
+      .post('/api/courses/not-a-real-course/lessons')
+      .set('Authorization', 'Bearer ' + directionSessionToken)
+      .send({});
+    expect(deniedLessonCreation.status).toBe(403);
+
+    const deniedHomeworkAlias = await request(app)
+      .post('/api/homework')
+      .set('Authorization', 'Bearer ' + directionSessionToken)
+      .send({});
+    expect(deniedHomeworkAlias.status).toBe(403);
+
     // Individual student-support plans are not part of the default oversight grant.
     const deniedSupportPlanDirectory = await request(app)
       .get('/api/students/support-responsibles')
@@ -674,6 +720,33 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     expect(deniedSupportPlanDirectory.status).toBe(403);
 
     // Direction has no default operational finance access.
+    // Even legacy/extra academic grants must not expose teacher write controls to Direction.
+    await db.insert(personnelPermissions).values([
+      'academic.courses.manage',
+      'academic.grades.manage',
+      'academic.assignments.manage',
+      'academic.assessments.manage',
+      'academic.competencies.evaluate',
+    ].map((permission) => ({
+      id: 'ppm_' + crypto.randomUUID(),
+      organizationId: approvedOrgId,
+      personnelId: directionPersonnelId,
+      permission,
+      grantedByUserId: directionUser.id,
+    })));
+    const directionCapabilities = await request(app)
+      .get('/api/auth/permissions')
+      .set('Authorization', 'Bearer ' + directionSessionToken);
+    expect(directionCapabilities.status).toBe(200);
+    for (const forbidden of [
+      'academic.courses.manage', 'academic.grades.manage',
+      'academic.assignments.manage', 'academic.assessments.manage',
+      'academic.competencies.evaluate',
+    ]) {
+      expect(directionCapabilities.body.permissions).not.toContain(forbidden);
+    }
+    expect(directionCapabilities.body.permissions).toContain('maintenance.manage');
+
     const deniedFinanceContext = await request(app)
       .get('/api/finance/installment-context')
       .set('Authorization', `Bearer ${directionSessionToken}`);
@@ -1070,8 +1143,18 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
       .set('Authorization', `Bearer ${directionSessionToken}`);
 
     expect(features.status).toBe(200);
-    expect(features.body).toHaveLength(15);
-    expect(features.body.find((feature: any) => feature.key === 'school-transport').existingTab).toBe('OPERATIONS');
+    expect(features.body).toHaveLength(6);
+    expect(features.body.map((feature: any) => feature.key).sort()).toEqual([
+      'competitions', 'digital-lab', 'facility-maintenance',
+      'lesson-planning', 'school-events', 'student-portfolio',
+    ]);
+    expect(features.body.some((feature: any) => feature.key === 'school-transport')).toBe(false);
+
+    const deniedUnapprovedFeature = await request(app)
+      .post('/api/operations/features/school-transport/records')
+      .set('Authorization', 'Bearer ' + directionSessionToken)
+      .send({ title: 'Non autorisé', payload: {} });
+    expect(deniedUnapprovedFeature.status).toBe(404);
 
     const created = await request(app)
       .post('/api/operations/features/digital-lab/records')

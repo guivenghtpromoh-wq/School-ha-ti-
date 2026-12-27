@@ -22,6 +22,8 @@ describe('School HR workflows (Phase 5 N05)', () => {
   const thirdEmployeeUserId = 'usr_hr_p5_employee_3';
   const fourthEmployeeUserId = 'usr_hr_p5_employee_4';
   const fifthEmployeeUserId = 'usr_hr_p5_employee_5';
+  const foreignTenantUserId = 'usr_hr_p5_foreign_employee';
+  const crossTenantEmployeeId = 'hr_emp_hr_p5_cross_tenant';
   const csrf = 'csrf_hr_p5_test';
 
   const auth = (token: string) => {
@@ -50,6 +52,7 @@ describe('School HR workflows (Phase 5 N05)', () => {
       { id: thirdEmployeeUserId, organizationId: orgA, institutionalId: 'EMP-HRA-3', email: 'employee3.hr.p5@test.ht', passwordHash: 'test', role: 'PROFESSEUR', fullName: 'Troisième employé RH A', isActive: true },
       { id: fourthEmployeeUserId, organizationId: orgA, institutionalId: 'EMP-HRA-4', email: 'employee4.hr.p5@test.ht', passwordHash: 'test', role: 'PROFESSEUR', fullName: 'Quatrième employé RH A', isActive: true },
       { id: fifthEmployeeUserId, organizationId: orgA, institutionalId: 'EMP-HRA-5', email: 'employee5.hr.p5@test.ht', passwordHash: 'test', role: 'PROFESSEUR', fullName: 'Cinquième employé RH A', isActive: true },
+      { id: foreignTenantUserId, organizationId: orgB, institutionalId: 'EMP-HRB-1', email: 'foreign.employee.hr.p5@test.ht', passwordHash: 'test', role: 'PROFESSEUR', fullName: 'Employé confidentiel de HR School B', isActive: true },
     ]).onConflictDoNothing();
     await db.insert(personnel).values([
       { id: 'personnel_hr_p5_direction', organizationId: orgA, userId: directionId, matricule: 'P-DIR-HRA', firstName: 'Direction', lastName: 'RH', gender: 'M', functionTitle: 'Direction', status: 'ACTIVE' },
@@ -65,6 +68,27 @@ describe('School HR workflows (Phase 5 N05)', () => {
         grantedByUserId: directionId,
       }))),
     ).onConflictDoNothing();
+    // Deliberately malformed cross-tenant references simulate legacy/corrupt data:
+    // organization A records point to an account owned by organization B.
+    await db.insert(hrEmployees).values({
+      id: crossTenantEmployeeId, organizationId: orgA, userId: foreignTenantUserId,
+      matricule: 'CROSS-TENANT-HR', department: 'Finance', position: 'Confidentiel',
+      hireDate: '2026-01-01', baseSalary: '99999.00', status: 'ACTIVE',
+    }).onConflictDoNothing();
+    await db.insert(hrContracts).values({
+      id: 'hr_contract_cross_tenant', organizationId: orgA, employeeId: crossTenantEmployeeId,
+      contractType: 'CDI', startDate: '2026-01-01', status: 'ACTIVE',
+    }).onConflictDoNothing();
+    await db.insert(hrLeaves).values({
+      id: 'hr_leave_cross_tenant', organizationId: orgA, employeeId: crossTenantEmployeeId,
+      leaveType: 'SICK', startDate: '2026-02-01', endDate: '2026-02-02',
+      reason: 'Donnée confidentielle inter-établissement', status: 'PENDING',
+    }).onConflictDoNothing();
+    await db.insert(hrPayroll).values({
+      id: 'hr_payroll_cross_tenant', organizationId: orgA, employeeId: crossTenantEmployeeId,
+      period: '2026-01', baseSalary: '99999.00', deductions: '0.00', allowances: '0.00',
+      netSalary: '99999.00', status: 'DRAFT', createdByUserId: directionId,
+    }).onConflictDoNothing();
     directionToken = await createSession({
       id: directionId, organizationId: orgA, institutionalId: 'DIR-HRA',
       email: 'direction.hr.p5@test.ht', role: 'DIRECTION', fullName: 'Direction RH A',
@@ -95,6 +119,7 @@ describe('School HR workflows (Phase 5 N05)', () => {
     await db.delete(users).where(eq(users.id, thirdEmployeeUserId));
     await db.delete(users).where(eq(users.id, fourthEmployeeUserId));
     await db.delete(users).where(eq(users.id, fifthEmployeeUserId));
+    await db.delete(users).where(eq(users.id, foreignTenantUserId));
     await db.delete(organizations).where(eq(organizations.id, orgA));
     await db.delete(organizations).where(eq(organizations.id, orgB));
   });
@@ -161,6 +186,23 @@ describe('School HR workflows (Phase 5 N05)', () => {
       startDate: '2026-08-18', endDate: '2026-08-22', reason: 'Chevauchement',
     });
     expect(overlap.status).toBe(400);
+  });
+
+  it('never exposes another establishment user through HR employee, contract, leave, or payroll joins', async () => {
+    const employees = await direction().get('/api/operations/hr/employees');
+    const contracts = await direction().get('/api/operations/hr/contracts');
+    const leaves = await direction().get('/api/operations/hr/leaves');
+    const payroll = await direction().get('/api/operations/hr/payroll');
+
+    expect(employees.status).toBe(200);
+    expect(contracts.status).toBe(200);
+    expect(leaves.status).toBe(200);
+    expect(payroll.status).toBe(200);
+    expect(employees.body.some((row: any) => row.id === crossTenantEmployeeId)).toBe(false);
+    expect(contracts.body.some((row: any) => row.employeeId === crossTenantEmployeeId)).toBe(false);
+    expect(leaves.body.some((row: any) => row.employeeId === crossTenantEmployeeId)).toBe(false);
+    expect(payroll.body.some((row: any) => row.employeeId === crossTenantEmployeeId)).toBe(false);
+    expect(JSON.stringify([employees.body, contracts.body, leaves.body, payroll.body])).not.toContain('Employé confidentiel de HR School B');
   });
 
   it('requires independent payroll approval before payment and records the payment date', async () => {

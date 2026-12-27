@@ -122,7 +122,12 @@ export const DashboardLayout: React.FC = () => {
           { id: 'DOCUMENTS', label: language === 'ht' ? 'Dokiman lekòl' : 'Documents scolaires', icon: FileText },
           { id: 'EARLY_WARNING', label: language === 'ht' ? 'Siyal avètisman bonè' : 'Alerte précoce', icon: ShieldAlert },
           { id: 'SUPPORT', label: language === 'ht' ? 'Sipò teknik' : 'Assistance', icon: MessageSquare },
-          { id: 'AUDIT', label: t('audit_log'), icon: ShieldAlert },
+          { id: 'FEATURE_lesson-planning', label: 'Planification pédagogique', icon: BookOpen },
+          { id: 'FEATURE_digital-lab', label: 'Laboratoire numérique', icon: Layers },
+          { id: 'FEATURE_competitions', label: 'Concours et olympiades', icon: Award },
+          { id: 'FEATURE_student-portfolio', label: 'Portfolio académique', icon: FileText },
+          { id: 'OPERATION_maintenance', label: 'Maintenance des infrastructures', icon: Building2 },
+          { id: 'FEATURE_school-events', label: 'Événements scolaires', icon: Calendar },
         ];
 
         if (has('academic.structure.manage')) items.push({ id: 'CLASSES_SUBJECTS', label: language === 'ht' ? 'Klas ak matyè' : 'Classes et matières', icon: Layers });
@@ -141,10 +146,6 @@ export const DashboardLayout: React.FC = () => {
         }
         if (has('admissions.read')) items.push({ id: 'OPERATION_admissions', label: language === 'ht' ? 'Admisyon' : 'Admissions', icon: Layers });
         if (has('library.read')) items.push({ id: 'OPERATION_library', label: language === 'ht' ? 'Bibliyotèk' : 'Bibliothèque', icon: BookOpen });
-        if (has('transport.read')) items.push({ id: 'OPERATION_transport', label: language === 'ht' ? 'Transpò' : 'Transport scolaire', icon: Building2 });
-        if (has('canteen.read')) items.push({ id: 'OPERATION_canteen', label: language === 'ht' ? 'Kantin' : 'Restauration scolaire', icon: Building2 });
-        if (has('inventory.read')) items.push({ id: 'OPERATION_inventory', label: language === 'ht' ? 'Envantè' : 'Stocks et fournitures', icon: Layers });
-        if (has('maintenance.read')) items.push({ id: 'OPERATION_maintenance', label: language === 'ht' ? 'Antretyen' : 'Maintenance', icon: Building2 });
         if (has('boarding.read')) {
           items.push({ id: 'OPERATION_boardingRooms', label: language === 'ht' ? 'Chanm entènat' : 'Internat — chambres', icon: Building2 });
           items.push({ id: 'OPERATION_boardingAssignments', label: language === 'ht' ? 'Akomodasyon' : 'Internat — affectations', icon: Users });
@@ -158,6 +159,7 @@ export const DashboardLayout: React.FC = () => {
           { id: 'PROFILE', label: 'Mon profil', icon: UserRound },
           { id: 'SECURITY', label: language === 'ht' ? 'Sekirite kont lan' : 'Sécurité du compte', icon: LockKeyhole },
           { id: 'DIRECTION_PERMISSIONS', label: language === 'ht' ? 'Otorizasyon Direksyon' : 'Habilitations Direction', icon: ShieldAlert },
+          { id: 'AUDIT', label: t('audit_log'), icon: ShieldAlert },
           { id: 'STUDENTS', label: language === 'ht' ? 'Dosye elèv yo' : 'Dossiers des élèves', icon: GraduationCap },
           { id: 'DOCUMENTS', label: language === 'ht' ? 'Dokiman lekòl' : 'Documents scolaires', icon: FileText },
           { id: 'GUARDIANS', label: language === 'ht' ? 'Paran & Titè' : 'Parents & Tuteurs', icon: Users },
@@ -246,7 +248,7 @@ export const DashboardLayout: React.FC = () => {
   const menuItems = [...getMenuItems(), { id: 'NOTIFICATIONS', label: language === 'ht' ? 'Notifikasyon' : 'Notifications', icon: Bell }, { id: 'CAMPUSLINK', label: 'CampusLink', icon: Globe }];
 
   const mobilePrimaryIds: Record<string, string[]> = {
-    DIRECTION: ['OVERVIEW', 'PERMISSIONS', 'CAMPUSLINK'],
+    DIRECTION: ['OVERVIEW', 'STUDENTS', 'TIMETABLE', 'PERSONNEL', 'PERMISSIONS'],
     ADMINISTRATION: ['OVERVIEW', 'STUDENTS', 'MESSAGES', 'CAMPUSLINK'],
     COMPTABILITE: ['OVERVIEW', 'FINANCE', 'MESSAGES', 'CAMPUSLINK'],
     RH: ['OVERVIEW', 'OPERATIONS', 'MESSAGES', 'CAMPUSLINK'],
@@ -260,10 +262,10 @@ export const DashboardLayout: React.FC = () => {
   const groupDefinitions: Record<string, { title: string; ids: string[] }[]> = {
     DIRECTION: [
       { title: 'MON COMPTE', ids: ['PROFILE', 'SECURITY', 'PERMISSIONS'] },
-      { title: 'PILOTAGE', ids: ['OVERVIEW', 'AUDIT', 'EARLY_WARNING', 'COMPETENCIES'] },
+      { title: 'PILOTAGE', ids: ['OVERVIEW', 'EARLY_WARNING', 'COMPETENCIES'] },
       { title: 'COMMUNAUTÉ SCOLAIRE', ids: ['STUDENTS', 'GUARDIANS', 'PERSONNEL'] },
       { title: 'ORGANISATION', ids: ['CLASSES_SUBJECTS', 'TIMETABLE', 'ATTENDANCE', 'DOCUMENTS'] },
-      { title: 'MODULES INDÉPENDANTS', ids: ['OPERATIONS', "FEATURE_lesson-planning","FEATURE_digital-lab","FEATURE_competitions","FEATURE_student-portfolio","FEATURE_school-events","FEATURE_visitor-register","FEATURE_student-clubs","FEATURE_career-guidance","FEATURE_scholarships","FEATURE_staff-development","OPERATION_maintenance","OPERATION_inventory","OPERATION_transport","OPERATION_canteen","OPERATION_admissions","OPERATION_library","OPERATION_boardingRooms","OPERATION_boardingAssignments","OPERATION_notifications"] },
+      { title: 'SIX MODULES AUTORISÉS', ids: ["FEATURE_lesson-planning","FEATURE_digital-lab","FEATURE_competitions","FEATURE_student-portfolio","OPERATION_maintenance","FEATURE_school-events"] },
       { title: 'PÉDAGOGIE', ids: ['GRADES', 'BULLETINS', 'COURSES', 'ASSIGNMENTS'] },
       { title: 'FINANCES ET COMMUNICATION', ids: ['FINANCE', 'MESSAGES', 'SUPPORT'] },
     ],
@@ -289,7 +291,7 @@ export const DashboardLayout: React.FC = () => {
       { title: 'MON COMPTE', ids: ['PROFILE', 'SECURITY'] },
       { title: 'ACCUEIL', ids: ['OVERVIEW'] },
       { title: 'DOSSIERS SCOLAIRES', ids: ['STUDENTS', 'GUARDIANS', 'DOCUMENTS'] },
-      { title: 'GESTION ADMINISTRATIVE', ids: ['OPERATIONS', 'DIRECTION_PERMISSIONS', 'MESSAGES'] },
+      { title: 'GESTION ADMINISTRATIVE', ids: ['OPERATIONS', 'DIRECTION_PERMISSIONS', 'AUDIT', 'MESSAGES'] },
     ],
     COMPTABILITE: [
       { title: 'MON COMPTE', ids: ['PROFILE', 'SECURITY'] },
@@ -434,7 +436,7 @@ export const DashboardLayout: React.FC = () => {
             {activeTab === 'ASSIGNMENTS' && <AssignmentsManager />}
             {activeTab === 'FINANCE' && <CashFinance />}
             
-            {activeTab === 'AUDIT' && <AuditLogsView />}
+            {activeTab === 'AUDIT' && role === 'ADMINISTRATION' && <AuditLogsView />}
           </React.Suspense>
 
             </motion.div>

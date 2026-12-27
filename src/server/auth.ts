@@ -570,6 +570,12 @@ export function requirePersonnelPermission(permission: string) {
 
 // Operational actions require an explicit, active grant for every staff role,
 // including DIRECTION. The role alone is not an operational permission.
+const DIRECTION_DEFAULT_OPERATIONAL_PERMISSIONS = new Set([
+  // The Director's approved six-module scope includes maintenance oversight.
+  'maintenance.read',
+  'maintenance.manage',
+]);
+
 export function requireOperationalPermission(permission: string) {
   const staffPermission = requirePersonnelPermission(permission);
   return (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
@@ -579,7 +585,10 @@ export function requireOperationalPermission(permission: string) {
     }
     // Director's baseline includes read-only student/guardian oversight.
     // Mutations and specialized support-plan records still require explicit grants.
-    if (req.user.role === 'DIRECTION' && ['students.read', 'guardians.read', 'personnel.read'].includes(permission)) {
+    if (req.user.role === 'DIRECTION' && (
+      ['students.read', 'guardians.read', 'personnel.read'].includes(permission) ||
+      DIRECTION_DEFAULT_OPERATIONAL_PERMISSIONS.has(permission)
+    )) {
       return next();
     }
     return staffPermission(req, res, next);

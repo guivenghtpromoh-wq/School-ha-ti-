@@ -527,6 +527,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
       .send({
         invoiceId: invoiceAId,
         studentId: studentAId,
+        payerName: 'Parent de test',
         amountReceived: '1000.00',
         paymentMethod: 'CASH',
       });
@@ -540,6 +541,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
       .send({
         invoiceId: invoiceAId,
         studentId: studentAId,
+        payerName: 'Parent de test',
         amountReceived: '999999.00',
         paymentMethod: 'CASH',
       });
@@ -550,18 +552,16 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
 
   // 10. PROTECTION DES AUDIT LOGS
   it('10. Protection des audit logs: Audit logs are server-authoritative, immutable, and strictly tenant-isolated', async () => {
-    // Query audit logs with Direction A
-    const res = await request(app)
+    // The Director must never read the school audit log.
+    const directionRes = await request(app)
       .get('/api/direction/audit-logs')
-      .set('Authorization', `Bearer ${dirTokenA}`);
+      .set('Authorization', 'Bearer ' + dirTokenA);
+    expect(directionRes.status).toBe(403);
 
-    expect(res.status).toBe(200);
-    expect(Array.isArray(res.body)).toBe(true);
-    res.body.forEach((log: any) => {
-      expect(log.organizationId).toBe(schoolAId);
-      expect(log).not.toHaveProperty('password');
-      expect(log).not.toHaveProperty('tokenHash');
-    });
+    const legacyRouteRes = await request(app)
+      .get('/api/audit-logs')
+      .set('Authorization', 'Bearer ' + dirTokenA);
+    expect(legacyRouteRes.status).toBe(403);
   });
 
   // 11. INVITATION DIRECTION
