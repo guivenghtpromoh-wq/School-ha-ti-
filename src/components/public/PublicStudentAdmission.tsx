@@ -35,9 +35,29 @@ const PublicStudentAdmission: React.FC = () => {
   const [trackingLoading, setTrackingLoading] = useState(false);
   const [result, setResult] = useState<AdmissionResult | null>(null);
   const [status, setStatus] = useState<TrackingResult | null>(null);
+  const [classOptions, setClassOptions] = useState<Array<{ id: string; name: string; level: string }>>([]);
+  const [classLookupLoading, setClassLookupLoading] = useState(false);
+  const [classLookupError, setClassLookupError] = useState('');
   const [error, setError] = useState('');
 
   const update = (key: keyof typeof form, value: string) => setForm(current => ({ ...current, [key]: value }));
+
+  const loadClasses = async () => {
+    const code = form.organizationCode.trim();
+    if (!code) return;
+    setClassLookupLoading(true);
+    setClassLookupError('');
+    try {
+      const rows = await apiFetch<Array<{ id: string; name: string; level: string }>>('/public/admissions/classes/' + encodeURIComponent(code.toUpperCase()));
+      setClassOptions(Array.isArray(rows) ? rows : []);
+      setForm(current => ({ ...current, targetClassId: '' }));
+    } catch (e: any) {
+      setClassOptions([]);
+      setClassLookupError(e?.message || 'Impossible de charger les classes.');
+    } finally {
+      setClassLookupLoading(false);
+    }
+  };
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -98,8 +118,8 @@ const PublicStudentAdmission: React.FC = () => {
         ) : (
           <form onSubmit={submit} className="mt-5 space-y-5 rounded-2xl border border-[#E0E8E2] bg-white p-5 shadow-sm sm:p-7">
             <section><h2 className="text-sm font-bold text-[#0B3D2E]">1. Établissement et candidat</h2><div className="mt-3 grid gap-4 sm:grid-cols-2">
-              <label className={labelClass}>Code de l’établissement *<input required maxLength={40} value={form.organizationCode} onChange={e => update('organizationCode', e.target.value)} className={inputClass} placeholder="Ex. ECOLE-001" autoCapitalize="characters" /></label>
-              <label className={labelClass}>Classe souhaitée (facultatif)<input value={form.targetClassId} onChange={e => update('targetClassId', e.target.value)} className={inputClass} placeholder="Identifiant de classe fourni par l’école" /></label>
+              <label className={labelClass}>Code de l’établissement *<input required maxLength={40} value={form.organizationCode} onChange={e => { update('organizationCode', e.target.value); setClassOptions([]); }} onBlur={() => { void loadClasses(); }} className={inputClass} placeholder="Ex. ECOLE-001" autoCapitalize="characters" /></label>
+              <label className={labelClass}>Classe souhaitée (facultatif)<select value={form.targetClassId} onChange={e => update('targetClassId', e.target.value)} className={inputClass}><option value="">{classLookupLoading ? 'Chargement des classes…' : classOptions.length ? 'Choisir une classe' : 'Code établissement requis'}</option>{classOptions.map(item => <option key={item.id} value={item.id}>{item.name}{item.level ? ' — ' + item.level : ''}</option>)}</select>{classLookupError && <span className="mt-1 block text-[11px] text-[#9B2C2C]">{classLookupError}</span>}</label>
               <label className={labelClass}>Prénom de l’élève *<input required maxLength={100} value={form.candidateFirstName} onChange={e => update('candidateFirstName', e.target.value)} className={inputClass} /></label>
               <label className={labelClass}>Nom de l’élève *<input required maxLength={100} value={form.candidateLastName} onChange={e => update('candidateLastName', e.target.value)} className={inputClass} /></label>
               <label className={labelClass}>Date de naissance *<input required type="date" value={form.birthDate} onChange={e => update('birthDate', e.target.value)} className={inputClass} /></label>
