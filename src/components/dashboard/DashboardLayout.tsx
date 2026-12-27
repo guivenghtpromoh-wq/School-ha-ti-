@@ -121,6 +121,7 @@ export const DashboardLayout: React.FC = () => {
           { id: 'DOCUMENTS', label: language === 'ht' ? 'Dokiman lekòl' : 'Documents scolaires', icon: FileText },
           { id: 'EARLY_WARNING', label: language === 'ht' ? 'Siyal avètisman bonè' : 'Alerte précoce', icon: ShieldAlert },
           { id: 'SUPPORT', label: language === 'ht' ? 'Sipò teknik' : 'Assistance', icon: MessageSquare },
+          { id: 'MESSAGES', label: t('e2ee_messages'), icon: MessageSquare },
           { id: 'FEATURE_lesson-planning', label: 'Planification pédagogique', icon: BookOpen },
           { id: 'FEATURE_digital-lab', label: 'Laboratoire numérique', icon: Layers },
           { id: 'FEATURE_competitions', label: 'Concours et olympiades', icon: Award },
