@@ -190,7 +190,7 @@ export const students = pgTable('students', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
 }, (table) => [
   uniqueIndex('students_org_matricule_uq').on(table.organizationId, table.matricule),
-  check('students_lifecycle_status_check', sql`${table.status} IN ('ENROLLED','ACTIVE','SUSPENDED','TRANSFERRED','GRADUATED','ARCHIVED')`),
+  check('students_lifecycle_status_check', sql`${table.status} IN ('ENROLLED','ACTIVE','SUSPENDED','TRANSFERRED','GRADUATED','ARCHIVED','WITHDRAWN')`),
 ]);
 
 // 14. GUARDIANS (Parents/Tuteurs)
