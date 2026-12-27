@@ -3029,7 +3029,7 @@ apiRouter.get('/students/:id/dossier', requireAuth, requireRole(['DIRECTION', 'A
       .where(and(eq(students.id, studentId), eq(students.organizationId, orgId))).limit(1);
     if (!student) return res.status(404).json({ error: 'Élève introuvable.' });
 
-    const [family, enrollments, classHistory] = await Promise.all([
+    const [family, enrollments, classHistory, schoolDocuments] = await Promise.all([
       db.select({
         guardianId: studentGuardians.guardianId,
         relationship: studentGuardians.relationship,
@@ -3061,9 +3061,15 @@ apiRouter.get('/students/:id/dossier', requireAuth, requireRole(['DIRECTION', 'A
         .innerJoin(academicYears, and(eq(academicYears.id, studentClassHistory.academicYearId), eq(academicYears.organizationId, orgId)))
         .where(and(eq(studentClassHistory.studentId, studentId), eq(studentClassHistory.organizationId, orgId)))
         .orderBy(desc(studentClassHistory.effectiveDate), desc(studentClassHistory.recordedAt)),
+      db.select({
+        id: documents.id, title: documents.title, category: documents.category,
+        uploadedByUserId: documents.uploadedByUserId, createdAt: documents.createdAt,
+      }).from(documents).where(and(
+        eq(documents.studentId, studentId), eq(documents.organizationId, orgId),
+      )).orderBy(desc(documents.createdAt)),
     ]);
     res.setHeader('Cache-Control', 'private, no-store');
-    return res.json({ student, family, enrollments, classHistory });
+    return res.json({ student, family, enrollments, classHistory, documents: schoolDocuments });
   } catch (err: any) {
     return sendError(res, err, req, 'GET_STUDENT_DOSSIER');
   }
