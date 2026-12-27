@@ -2,7 +2,7 @@
 
 **Branche :** `feat/direction-permissions-governance`  
 **PR unique :** #122  
-**Statut :** Phases 1, 2 et 3 validées par CI complète ; Phase 4 en cours ; Phase 5 non commencée.
+**Statut :** Phases 1, 2, 3 et 4 validées par CI complète ; Phase 5 non commencée.
 
 ## Objectif
 
@@ -122,15 +122,19 @@ Travaux intégrés dans la branche :
 **Restant avant validation de la Phase 3 :** vérifier la migration PostgreSQL, TypeScript, les tests d'intégration et la CI complète sur la PR ; corriger les échecs éventuels. Les historiques existants ne sont pas rétro-remplis avec des dates inventées.
 
 
-## Avancement Phase 4 — en cours
+## Validation Phase 4 — terminée
 
-- Ajout d'une machine à états administratifs contrôlée : inscrit, actif, suspendu, transféré, diplômé et archivé ; les transitions interdites sont rejetées.
-- Ajout d'un journal métier dédié aux événements du parcours, séparé des journaux techniques, avec acteur, motif, date d'effet et horodatage d'enregistrement.
-- Les événements sont protégés contre les modifications et suppressions au niveau PostgreSQL.
-- Les transferts sortants clôturent l'inscription annuelle active comme retirée ; la diplomation et l'archivage clôturent l'inscription annuelle comme terminée.
-- Ajout de la réinscription annuelle transactionnelle, avec contrôle de l'établissement, prévention des doublons et historique de changement de classe.
-- Les notifications aux responsables restent génériques et ne divulguent ni statut précis, ni motif, ni donnée sensible.
-- Les routes de consultation et de mutation sont protégées par les permissions de gestion des élèves et l'isolation par établissement.
-- Les événements historiques ne sont pas inventés : la chronologie commence à partir des actions enregistrées par cette fonctionnalité.
+- Machine à états administratifs contrôlée : inscrit, actif, suspendu, transféré, diplômé, archivé et prise en charge du statut historique retiré ; les transitions interdites sont rejetées.
+- Journal métier des événements séparé des journaux techniques, avec acteur, motif, date d'effet et horodatage d'enregistrement.
+- Immutabilité des événements garantie au niveau PostgreSQL.
+- Les transferts sortants clôturent l'inscription annuelle active comme retirée ; la diplomation et l'archivage la clôturent comme terminée.
+- Réinscription annuelle transactionnelle avec validation de l'année, de la période, de l'établissement, prévention des doublons et historique des changements de classe.
+- Notifications génériques aux responsables, sans statut précis, motif ni donnée sensible.
+- Routes protégées par les permissions de gestion des élèves et l'isolation inter-établissements.
+- Les accès scolaires existants reconnaissent le statut actif sans réouvrir les accès des élèves suspendus, transférés, diplômés, archivés ou retirés.
+- Les changements de statut directs par l'ancienne route de modification du dossier sont refusés ; les décisions passent par le parcours dédié.
+- Les événements historiques ne sont pas reconstitués avec des dates inventées.
 
-**Restant avant validation de la Phase 4 :** tests des transitions autorisées/interdites, de l'isolation inter-établissements, de l'immutabilité des événements, de la réinscription et de ses effets sur les inscriptions annuelles ; migration PostgreSQL, TypeScript et CI complète.
+**Validation CI :** commit `41635886390d35ae52094188031901f2712d6349` — CI Push et CI Pull Request réussies, scans de secrets Push/PR réussis, migrations PostgreSQL, TypeScript, tests automatisés, build frontend et build du conteneur de production réussis.
+
+La Phase 4 est validée. Le PR reste ouvert, en brouillon et non fusionné.
