@@ -992,6 +992,7 @@ describe('Academic role access with isolated school records', () => {
     await db.delete(guardians).where(eq(guardians.id, ids.guardian));
     await db.delete(teacherAssignments).where(eq(teacherAssignments.id, ids.assignment));
     await db.delete(teachers).where(eq(teachers.id, ids.teacher));
+    await db.delete(documents).where(eq(documents.organizationId, ids.org));
     await db.delete(students).where(eq(students.organizationId, ids.org));
     await db.delete(terms).where(eq(terms.id, ids.term));
     await db.delete(academicYears).where(eq(academicYears.id, ids.year));
