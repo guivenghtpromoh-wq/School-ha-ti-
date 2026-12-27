@@ -9,6 +9,14 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'Student family migration blocked: duplicate student/guardian links exist. Reconcile them before retrying; no records were changed.';
   END IF;
+  IF EXISTS (
+    SELECT 1 FROM student_guardians
+    WHERE is_primary = TRUE
+    GROUP BY organization_id, student_id
+    HAVING COUNT(*) > 1
+  ) THEN
+    RAISE EXCEPTION 'Student family migration blocked: multiple primary guardians exist for a student. Reconcile them before retrying; no records were changed.';
+  END IF;
 END $$;
 --> statement-breakpoint
 ALTER TABLE student_guardians
@@ -22,6 +30,10 @@ WHERE g.id = sg.guardian_id
 --> statement-breakpoint
 CREATE UNIQUE INDEX student_guardians_org_student_guardian_uq
   ON student_guardians (organization_id, student_id, guardian_id);
+--> statement-breakpoint
+CREATE UNIQUE INDEX student_guardians_one_primary_per_student_uq
+  ON student_guardians (organization_id, student_id)
+  WHERE is_primary = TRUE;
 --> statement-breakpoint
 CREATE TABLE student_enrollments (
   id TEXT PRIMARY KEY NOT NULL,
