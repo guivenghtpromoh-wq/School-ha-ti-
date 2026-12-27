@@ -303,8 +303,9 @@ describe('Institutional Setup & API Flow Integration', () => {
       .send({ classId: 'cls_phase3_b', classChangeReason: 'Réorganisation pédagogique de la classe.' });
     expect(reassigned.status).toBe(200);
 
-    const history = await db.select().from(studentClassHistory)
-      .where(eq(studentClassHistory.studentId, phase3StudentId));
+    const history = (await db.select().from(studentClassHistory)
+      .where(eq(studentClassHistory.studentId, phase3StudentId)))
+      .sort((a, b) => a.recordedAt.getTime() - b.recordedAt.getTime());
     expect(history).toHaveLength(2);
     expect(history[0].fromClassId).toBeNull();
     expect(history[0].toClassId).toBe('cls_phase3_a');
