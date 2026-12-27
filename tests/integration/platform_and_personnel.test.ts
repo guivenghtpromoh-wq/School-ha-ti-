@@ -651,11 +651,13 @@ describe('Platform Admin & Personnel Module Full-Lifecycle Tests', () => {
     // must reach request validation rather than being rejected by authorization.
     expect(deniedGuardianMutation.status).toBe(400);
 
-    const deniedStudentMutation = await request(app)
+    const allowedStudentMutationValidation = await request(app)
       .post('/api/students')
       .set('Authorization', `Bearer ${directionSessionToken}`)
       .send({});
-    expect(deniedStudentMutation.status).toBe(403);
+    // Direction has ordinary student-management authority; the empty payload
+    // must reach request validation rather than being rejected by authorization.
+    expect(allowedStudentMutationValidation.status).toBe(400);
 
     // Director cannot perform teaching workflows without a separate grant.
     const deniedHomework = await request(app)
