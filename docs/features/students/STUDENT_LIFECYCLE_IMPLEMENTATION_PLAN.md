@@ -2,7 +2,7 @@
 
 **Branche :** `feat/direction-permissions-governance`  
 **PR unique :** #122  
-**Statut :** planifié — aucune phase du cycle de vie déclarée terminée.
+**Statut :** Phase 1 documentée ; validation CI en cours. Phases 2 à 5 non commencées.
 
 ## Objectif
 
@@ -17,9 +17,11 @@ Les portails publics de préinscription déjà développés dans le dépôt ne d
 - Définir le dossier élève, les responsables légaux, les liens familiaux et l'historique d'inscription.
 - Définir les contraintes tenant, unicité des matricules, intégrité référentielle et stratégie de migration réversible.
 - Identifier les données sensibles et les permissions propres à chaque action.
-- Ajouter les tests de fondation et documenter les décisions.
+- Documenter les écarts, invariants de sécurité, modèle cible, matrice de permissions et stratégie de migration réversible dans `PHASE_1_STUDENT_LIFECYCLE_AUDIT.md`.
+- Définir les tests de fondation à exécuter avec les migrations des phases fonctionnelles.
+- Ne pas créer de tables isolées avant d'avoir les routes et parcours qui les utilisent ; aucune migration destructive dans cette phase.
 
-**Critères de sortie :** modèle cohérent validé par migrations sur PostgreSQL isolé ; aucun accès inter-établissements ; tests de contraintes et de transitions.
+**Critères de sortie :** audit et décisions métier versionnés ; invariants tenant et permissions explicités ; CI complète réussie sur la PR. Les migrations PostgreSQL et tests de contraintes seront exécutés lors de l'ajout effectif des entités, dans les phases 2 à 5.
 
 ## Phase 2 — Admission et inscription définitive
 
