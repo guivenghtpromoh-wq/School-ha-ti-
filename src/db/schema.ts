@@ -190,6 +190,7 @@ export const students = pgTable('students', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
 }, (table) => [
   uniqueIndex('students_org_matricule_uq').on(table.organizationId, table.matricule),
+  check('students_lifecycle_status_check', sql`${table.status} IN ('ENROLLED','ACTIVE','SUSPENDED','TRANSFERRED','GRADUATED','ARCHIVED')`),
 ]);
 
 // 14. GUARDIANS (Parents/Tuteurs)
@@ -250,6 +251,23 @@ export const studentClassHistory = pgTable('student_class_history', {
   index('student_class_history_org_student_date_idx').on(table.organizationId, table.studentId, table.effectiveDate),
 ]);
 
+// Immutable administrative history for the student lifecycle.
+export const studentLifecycleEvents = pgTable('student_lifecycle_events', {
+  id: text('id').primaryKey(),
+  organizationId: text('organization_id').references(() => organizations.id).notNull(),
+  studentId: text('student_id').references(() => students.id).notNull(),
+  eventType: text('event_type').notNull(),
+  fromStatus: text('from_status').notNull(),
+  toStatus: text('to_status').notNull(),
+  reason: text('reason').notNull(),
+  effectiveDate: text('effective_date').notNull(),
+  actorUserId: text('actor_user_id').references(() => users.id).notNull(),
+  metadata: jsonb('metadata').default(sql`'{}'::jsonb`).notNull(),
+  recordedAt: timestamp('recorded_at').defaultNow().notNull(),
+}, (table) => [
+  index('student_lifecycle_events_org_student_date_idx').on(table.organizationId, table.studentId, table.effectiveDate.desc(), table.recordedAt.desc()),
+  check('student_lifecycle_events_event_type_check', sql`${table.eventType} IN ('STATUS_CHANGED','SUSPENDED','REACTIVATED','TRANSFERRED','GRADUATED','ARCHIVED','REENROLLED')`),
+]);
 // 16. TIMETABLE (Emploi du temps)
 export const timetables = pgTable('timetables', {
   id: text('id').primaryKey(),
