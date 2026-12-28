@@ -1,4 +1,5 @@
 import { WebSocket } from 'ws';
+import crypto from 'node:crypto';
 import { redisClient } from './redis.ts';
 
 export interface AuthenticatedSocket extends WebSocket {
@@ -7,6 +8,7 @@ export interface AuthenticatedSocket extends WebSocket {
   role?: string;
   isAlive?: boolean;
   sessionTokenHash?: string;
+  presenceConnectionId?: string;
   virtualRoomIds?: Set<string>;
   messagingCallIds?: Set<string>;
 }
@@ -53,12 +55,13 @@ export class SignalingBroker {
     sockets.add(ws);
     this.localSockets.set(userId, sockets);
 
-    // Track presence in Redis
+    // Each socket owns a renewable lease across devices and server instances.
+    ws.presenceConnectionId ||= crypto.randomUUID();
     redisClient.setPresence(userId, {
       organizationId: ws.organizationId,
       role: ws.role,
       status: 'ONLINE',
-    }).catch((err) => console.warn('[SIGNALING] Failed to set presence in Redis:', err));
+    }, 60, ws.presenceConnectionId).catch((err) => console.warn('[SIGNALING] Failed to set presence in Redis:', err));
 
     // Subscribe to Redis cluster channel for this user
     if (!this.redisUnsubscribers.has(userId)) {
@@ -78,24 +81,36 @@ export class SignalingBroker {
 
   public unregisterSocket(userId: string, ws?: AuthenticatedSocket) {
     const sockets = this.localSockets.get(userId);
+    if (ws && !sockets?.has(ws)) return;
     if (sockets) {
       if (ws) sockets.delete(ws);
       else sockets.clear();
-      if (sockets.size > 0) return;
+    }
+    const hasLocalSockets = Boolean(sockets?.size);
+    if (!hasLocalSockets) {
       this.localSockets.delete(userId);
+      const unsub = this.redisUnsubscribers.get(userId);
+      if (unsub) {
+        unsub();
+        this.redisUnsubscribers.delete(userId);
+      }
     }
 
-    // Clean up Redis subscription
-    const unsub = this.redisUnsubscribers.get(userId);
-    if (unsub) {
-      unsub();
-      this.redisUnsubscribers.delete(userId);
-    }
+    // Remove only this device's lease. Other devices/instances keep the user online.
+    void (async () => {
+      const stillOnline = await redisClient.removePresence(userId, ws?.presenceConnectionId);
+      if (!hasLocalSockets && !stillOnline) await redisClient.setLastSeen(userId);
+    })().catch((err) => console.warn('[SIGNALING] Failed to persist last-seen presence:', err));
+  }
 
-    // Preserve a bounded last-seen timestamp before removing the live heartbeat.
-    Promise.all([redisClient.setLastSeen(userId), redisClient.removePresence(userId)]).catch((err) =>
-      console.warn('[SIGNALING] Failed to persist last-seen presence:', err)
-    );
+  /** Renew the Redis lease after a successful WebSocket pong. */
+  public async refreshPresence(userId: string, ws: AuthenticatedSocket): Promise<void> {
+    if (ws.readyState !== WebSocket.OPEN || !ws.presenceConnectionId || !this.localSockets.get(userId)?.has(ws)) return;
+    await redisClient.setPresence(userId, {
+      organizationId: ws.organizationId,
+      role: ws.role,
+      status: 'ONLINE',
+    }, 60, ws.presenceConnectionId);
   }
 
   public getSocket(userId: string): AuthenticatedSocket | undefined {
