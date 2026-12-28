@@ -548,7 +548,10 @@ async function startServer() {
     const currentUserId = ws.userId;
     const currentOrgId = ws.organizationId;
     ws.isAlive = true;
-    ws.on('pong', () => { ws.isAlive = true; });
+    ws.on('pong', () => {
+      ws.isAlive = true;
+      void signalingBroker.refreshPresence(currentUserId, ws).catch((err) => console.warn('[SIGNALING_PRESENCE] Heartbeat renewal failed:', err));
+    });
     const heartbeatTimer = setInterval(() => {
       if (ws.readyState !== WebSocket.OPEN) return;
       if (ws.isAlive === false) {
