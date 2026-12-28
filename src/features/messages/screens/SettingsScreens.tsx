@@ -30,6 +30,7 @@ export const ProfileScreen: React.FC<{ onExit: () => void }> = ({ onExit }) => {
   const { user, organization, logout, refreshUser } = useAuth();
   const nav = useNav();
   const data = useMessagesData();
+  const toast = useToast();
   const { scrolled, onScroll } = useScrolled(120);
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [savingPhoto, setSavingPhoto] = useState(false);
