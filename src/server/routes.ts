@@ -7341,10 +7341,11 @@ const handleSendMessage = async (req: AuthenticatedRequest, res: Response) => {
     }
 
     const id = 'msg_' + crypto.randomUUID();
+    let persistedAt = new Date();
     let realtimeRecipientIds: string[] = [];
     const realtimeNotificationIds: Record<string, string> = {};
     await db.transaction(async (tx) => {
-      await tx.insert(messages).values({
+      const [persistedMessage] = await tx.insert(messages).values({
         id,
         conversationId,
         senderId: req.user!.id,
@@ -7353,7 +7354,14 @@ const handleSendMessage = async (req: AuthenticatedRequest, res: Response) => {
         senderPublicKey,
         attachmentUrl: safeAttachmentUrl,
         isRead: false,
-      });
+      }).returning({ createdAt: messages.createdAt });
+      if (!persistedMessage) throw new Error('Le message n’a pas été enregistré.');
+      persistedAt = persistedMessage.createdAt;
+      // Keep inbox ordering in sync with the persisted message timestamp. GREATEST
+      // prevents concurrent sends from moving the conversation timestamp backwards.
+      await tx.update(conversations).set({
+        lastMessageAt: sql`GREATEST(COALESCE(${conversations.lastMessageAt}, '-infinity'::timestamptz), ${persistedAt})`,
+      }).where(and(eq(conversations.id, conversationId), eq(conversations.organizationId, organizationId)));
       if (messagingAttachmentId) {
         const [linked] = await tx.update(messagingAttachments).set({ messageId: id }).where(and(
           eq(messagingAttachments.id, messagingAttachmentId),
@@ -7399,7 +7407,7 @@ const handleSendMessage = async (req: AuthenticatedRequest, res: Response) => {
     }));
     void sendMessagingPushToUsers(organizationId, messagePushTargets);
 
-    return res.status(201).json({ id, conversationId, senderId: req.user!.id, ciphertext, iv, senderPublicKey, attachmentUrl: safeAttachmentUrl, attachmentId: messagingAttachmentId, attachmentMimeType: messagingAttachmentMimeType, attachmentFileName: messagingAttachmentFileName, readReceiptCount: 0, createdAt: new Date().toISOString() });
+    return res.status(201).json({ id, conversationId, senderId: req.user!.id, ciphertext, iv, senderPublicKey, attachmentUrl: safeAttachmentUrl, attachmentId: messagingAttachmentId, attachmentMimeType: messagingAttachmentMimeType, attachmentFileName: messagingAttachmentFileName, readReceiptCount: 0, createdAt: persistedAt.toISOString() });
   } catch (err: any) {
     return sendError(res, err, req, 'SEND_MESSAGE');
   }
