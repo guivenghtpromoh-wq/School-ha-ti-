@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { apiFetch, computeFingerprint } from '../../../api/client';
 import { useAuth } from '../../../context/AuthContext';
 import { Icon } from '../icons/Icon';
@@ -27,11 +27,42 @@ const settingsLinks: { route: Route; icon: IconName; bg: string; label: StringKe
 
 export const ProfileScreen: React.FC<{ onExit: () => void }> = ({ onExit }) => {
   const { t, lang, setLanguage } = useMessagesLocale();
-  const { user, organization, logout } = useAuth();
+  const { user, organization, logout, refreshUser } = useAuth();
   const nav = useNav();
   const data = useMessagesData();
   const { scrolled, onScroll } = useScrolled(120);
   const [confirmLogout, setConfirmLogout] = useState(false);
+  const [savingPhoto, setSavingPhoto] = useState(false);
+  const photoInputRef = useRef<HTMLInputElement>(null);
+  const changePhoto = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 1_500_000) {
+      toast(t('actionFailed'), { tone: 'warn' });
+      return;
+    }
+    setSavingPhoto(true);
+    try {
+      const current = await apiFetch<{ profile: Record<string, any> }>('/auth/profile');
+      const avatarData = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('IMAGE_READ_FAILED'));
+        reader.onerror = () => reject(new Error('IMAGE_READ_FAILED'));
+        reader.readAsDataURL(file);
+      });
+      await apiFetch('/auth/profile', {
+        method: 'PUT',
+        body: JSON.stringify({ ...current.profile, avatarData }),
+      });
+      await refreshUser();
+      toast(lang === 'ht' ? 'Foto pwofil la mete ajou.' : 'Photo de profil mise à jour.');
+    } catch {
+      toast(t('actionFailed'), { tone: 'warn' });
+    } finally {
+      setSavingPhoto(false);
+    }
+  };
   const name = (user as { fullName?: string } | null)?.fullName || user?.name || user?.email || '';
   const phone = (user as { phone?: string } | null)?.phone || user?.telephone;
 
@@ -41,6 +72,10 @@ export const ProfileScreen: React.FC<{ onExit: () => void }> = ({ onExit }) => {
       <div className="shm-scroll shm-scroll--nav-pad" onScroll={onScroll} id="shm-main" tabIndex={-1}>
         <div className="shm-hero">
           <Avatar name={name} src={user?.avatarUrl} seed={user?.id} size={96} label={name} />
+          <input ref={photoInputRef} type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => void changePhoto(event)} style={{ display: 'none' }} aria-label={lang === 'ht' ? 'Chwazi yon foto pwofil' : 'Choisir une photo de profil'} />
+          <button type="button" className="shm-btn shm-btn--ghost" style={{ minHeight: 36, padding: '4px 10px', fontSize: 13 }} disabled={savingPhoto} onClick={() => photoInputRef.current?.click()}>
+            <Icon name="edit" size="small" />{savingPhoto ? t('loading') : lang === 'ht' ? 'Chanje foto a' : 'Modifier la photo'}
+          </button>
           <h1 className="shm-t-section" style={{ margin: '8px 0 0' }}>{name}</h1>
           <p className="shm-t-secondary" style={{ margin: 0 }}>{[user?.role ? t(`role${user.role}` as StringKey) : '', organization?.name].filter(Boolean).join(' · ')}</p>
           <p className="shm-t-secondary" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 6 }}><Icon name="info" size="info" />{t('profileManagedBySchool')}</p>
