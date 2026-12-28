@@ -589,6 +589,54 @@ describe('School messaging tenant and membership security', () => {
     expect(invalidMedia.status).toBe(415);
     const crossTenantMedia = await request(app).get('/api/messaging/statuses/' + photoStatus.body.id + '/media').set('Authorization', 'Bearer ' + tenantBToken);
     expect(crossTenantMedia.status).toBe(404);
+
+    const [statusPeer] = await db.select().from(users).where(eq(users.id, ids.memberA)).limit(1);
+    const statusPeerToken = await createSession(statusPeer!);
+    const validMediaEnvelopes = [
+      { recipientId: ids.userA, ciphertext: Buffer.from('wrapped-author-key').toString('base64'), iv: Buffer.alloc(12, 1).toString('base64') },
+      { recipientId: ids.memberA, ciphertext: Buffer.from('wrapped-peer-key').toString('base64'), iv: Buffer.alloc(12, 2).toString('base64') },
+    ];
+    const encryptedPayload = {
+      v: 2,
+      mimeType: 'image/jpeg',
+      fileSize: 1,
+      fileName: { ciphertext: Buffer.from('status.jpg').toString('base64'), iv: Buffer.alloc(12, 3).toString('base64') },
+      payload: { ciphertext: Buffer.alloc(17, 4).toString('base64'), iv: Buffer.alloc(12, 5).toString('base64') },
+      envelopes: Object.fromEntries(validMediaEnvelopes.map((item) => [item.recipientId, { ciphertext: item.ciphertext, iv: item.iv }])),
+    };
+    const validPhoto = await request(app).post('/api/messaging/statuses').set('Authorization', 'Bearer ' + tenantAToken)
+      .send({ statusType: 'PHOTO', senderPublicKey: authorKey, envelopes: validMediaEnvelopes });
+    expect(validPhoto.status).toBe(201);
+    const photoUpload = await request(app).post('/api/messaging/statuses/' + validPhoto.body.id + '/media')
+      .set('Authorization', 'Bearer ' + tenantAToken).set('X-File-Name', 'status.jpg').set('X-File-Mime', 'image/jpeg').set('X-File-Encrypted', 'e2ee-v1')
+      .set('Content-Type', 'application/octet-stream').send(Buffer.from(JSON.stringify(encryptedPayload)));
+    expect(photoUpload.status, JSON.stringify(photoUpload.body)).toBe(201);
+    expect(photoUpload.headers['cache-control']).toContain('no-store');
+    const photoDownload = await request(app).get('/api/messaging/statuses/' + validPhoto.body.id + '/media').set('Authorization', 'Bearer ' + statusPeerToken);
+    expect(photoDownload.status).toBe(200);
+    expect(photoDownload.headers['x-original-mime']).toBe('image/jpeg');
+    expect(photoDownload.headers['cache-control']).toContain('no-store');
+
+    const videoEnvelopes = validMediaEnvelopes.map((item) => ({ ...item }));
+    const validVideo = await request(app).post('/api/messaging/statuses').set('Authorization', 'Bearer ' + tenantAToken)
+      .send({ statusType: 'VIDEO', senderPublicKey: authorKey, envelopes: videoEnvelopes });
+    expect(validVideo.status).toBe(201);
+    const encryptedVideo = {
+      ...encryptedPayload,
+      mimeType: 'video/mp4',
+      fileName: { ...encryptedPayload.fileName, ciphertext: Buffer.from('status.mp4').toString('base64') },
+    };
+    const videoUpload = await request(app).post('/api/messaging/statuses/' + validVideo.body.id + '/media')
+      .set('Authorization', 'Bearer ' + tenantAToken).set('X-File-Name', 'status.mp4').set('X-File-Mime', 'video/mp4').set('X-File-Encrypted', 'e2ee-v1')
+      .set('Content-Type', 'application/octet-stream').send(Buffer.from(JSON.stringify(encryptedVideo)));
+    expect(videoUpload.status, JSON.stringify(videoUpload.body)).toBe(201);
+    const videoDownload = await request(app).get('/api/messaging/statuses/' + validVideo.body.id + '/media').set('Authorization', 'Bearer ' + statusPeerToken);
+    expect(videoDownload.status).toBe(200);
+    expect(videoDownload.headers['x-original-mime']).toBe('video/mp4');
+
+    await request(app).delete('/api/messaging/statuses/' + validPhoto.body.id).set('Authorization', 'Bearer ' + tenantAToken).expect(200);
+    await request(app).delete('/api/messaging/statuses/' + validVideo.body.id).set('Authorization', 'Bearer ' + tenantAToken).expect(200);
+    await db.delete(sessions).where(eq(sessions.userId, ids.memberA));
     await request(app).delete('/api/messaging/statuses/' + photoStatus.body.id).set('Authorization', 'Bearer ' + tenantAToken);
     const deleted = await request(app).delete('/api/messaging/statuses/' + created.body.id).set('Authorization', 'Bearer ' + tenantAToken);
     expect(deleted.status).toBe(200);
