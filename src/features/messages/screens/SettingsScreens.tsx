@@ -54,7 +54,7 @@ export const ProfileScreen: React.FC<{ onExit: () => void }> = ({ onExit }) => {
       });
       await apiFetch('/auth/profile', {
         method: 'PUT',
-        body: JSON.stringify({ ...current.profile, avatarData }),
+        body: JSON.stringify({ ...current.profile, birthDate: current.profile.birthDate || null, gender: current.profile.gender || null, avatarData }),
       });
       await refreshUser();
       toast(lang === 'ht' ? 'Foto pwofil la mete ajou.' : 'Photo de profil mise à jour.');
