@@ -1,0 +1,81 @@
+# Messagerie — audit d’intégration fonctionnelle
+
+Date de l’audit : 2026-12-27  
+Branche de travail : `feat/messaging-functional-integration`  
+Branche de base : `feat/school-haiti-complete-platform`  
+Périmètre : messagerie School Haïti uniquement.
+
+## 1. Règles de périmètre
+
+- Conserver l’interface actuelle et ses parcours.
+- Ne pas refaire les couleurs, la navigation, les écrans ou la mise en page.
+- Ajouter uniquement les commandes strictement nécessaires à une fonction absente, notamment la modification de la photo de profil.
+- Ne pas modifier les autres espaces School Haïti.
+- Conserver l’authentification School Haïti, les permissions serveur, l’isolation par établissement et le chiffrement E2EE.
+- Aucun déploiement, aucune fusion et aucune modification de production dans ce chantier.
+
+## 2. Architecture constatée
+
+- Entrée : `src/messaging/MessagingApp.tsx`, qui monte `src/features/messages/MessagesApp.tsx`.
+- Données et actions : `src/features/messages/hooks/useMessagesData.tsx`.
+- Fil de discussion : `src/features/messages/hooks/useConversation.ts`.
+- Client API : `src/api/client.ts`, qui envoie les requêtes vers `/api` avec les cookies de session et le jeton CSRF.
+- Backend : `src/server/routes.ts`.
+- Temps réel : socket de signalisation partagé via `CallProvider`, avec événements de messagerie relayés par Redis.
+- Présence : heartbeat Redis dans `src/server/signaling.ts`.
+
+Le code n’indique donc pas une messagerie entièrement sans backend : les routes et les appels frontend existent déjà. Il faut maintenant vérifier leur fonctionnement bout en bout et les écarts entre le code, la configuration des services et l’expérience réelle.
+
+## 3. Constatations vérifiées dans le code
+
+### 3.1 Envoi et réception des messages
+
+- Le client chiffre le contenu avant l’envoi et transmet `ciphertext`, `iv` et `senderPublicKey`.
+- `POST /api/conversations/:id/messages` persiste le message après vérification du compte, de l’établissement, de l’appartenance à la conversation et de la clé publique.
+- Le backend prépare les notifications des autres membres et le relais temps réel `NEW_MESSAGE`.
+- Le client destinataire écoute `NEW_MESSAGE`, recharge l’aperçu, puis le fil recharge les messages depuis l’API.
+- Un mécanisme de polling de secours est présent : 15 secondes lorsque le canal temps réel est fermé, 60 secondes lorsqu’il est ouvert.
+- La lecture et les confirmations de lecture utilisent `POST /api/conversations/:id/read`.
+
+**À reproduire en test réel :** deux comptes distincts du même établissement, deux sessions, envoi dans les deux sens, fermeture/réouverture du fil, reconnexion réseau et vérification que le destinataire déchiffre le contenu. Le code seul ne prouve pas que la configuration WebSocket/Redis du service actuellement utilisé est correcte.
+
+### 3.2 Statuts
+
+- Le frontend appelle `GET /api/messaging/statuses` et `GET /api/messaging/statuses/audience`.
+- Les statuts textuels sont chiffrés côté client avant `POST /api/messaging/statuses`.
+- Les photos et vidéos sont chiffrées avant leur téléversement vers `POST /api/messaging/statuses/:id/media`.
+- Le backend vérifie l’audience autorisée, les enveloppes par destinataire et l’établissement.
+- Les statuts expirent après 24 heures et un traitement serveur supprime les éléments expirés.
+- Les événements temps réel de création, suppression, média prêt et consultation sont traités côté client.
+
+**À valider :** publication et lecture entre deux comptes, affichage du texte, média, audience, vues, suppression, expiration, et stockage privé réellement configuré. La disponibilité de la configuration de stockage en production n’est pas certifiée par cet audit statique.
+
+### 3.3 Profil et photo
+
+- L’écran « Vous » de la messagerie affiche le nom, le rôle, l’établissement et la photo actuelle, mais ne propose aucun bouton pour modifier la photo. Il affiche le texte indiquant que le profil est géré par l’établissement.
+- Le backend contient deux enregistrements de route `GET /api/auth/profile` et deux enregistrements `PUT /api/auth/profile` dans `src/server/routes.ts`.
+- Le premier gestionnaire `PUT` est enregistré avant le second. Il ne traite pas `avatarData`. Le second gestionnaire, qui contient le téléversement de l’avatar, est donc masqué par la première route Express.
+- Le test `tests/integration/profile_self_service.test.ts` vérifie les champs personnels et leur synchronisation avec les dossiers élève/personnel, mais ne vérifie pas le téléversement ni la restitution d’une photo.
+
+<badge color="danger">Anomalie confirmée</badge> Le parcours actuel de modification de la photo n’est pas raccordé à l’écran et la route backend prévue pour l’avatar est masquée par une route dupliquée. La correction devra unifier les gestionnaires et ajouter un contrôle discret sur l’avatar existant, sans refonte de l’écran.
+
+## 4. Plan de travail — cinq phases dans un seul PR
+
+1. **Audit et configuration** — cartographier les routes, événements, variables et services nécessaires ; ajouter les tests de contrat qui manquent.
+2. **Messages persistants** — corriger et tester l’envoi, la réception, l’historique, les pièces jointes et les erreurs de synchronisation.
+3. **Temps réel** — fiabiliser la connexion WebSocket/Redis, le polling de secours, les accusés de lecture, les non-lus et la présence.
+4. **Profils et statuts** — réparer le parcours photo, vérifier la synchronisation du profil et certifier les statuts texte/photo/vidéo.
+5. **Validation finale** — tests multi-comptes et multi-rôles, isolation entre établissements, tests mobiles, typecheck, tests backend/frontend et build.
+
+Chaque phase devra être vérifiée avant d’être déclarée terminée. Les cinq phases resteront dans la même branche et le même PR.
+
+## 5. Points non certifiés à ce stade
+
+- Livraison réelle entre deux comptes connectés sur les services déployés.
+- Connexion WebSocket via le proxy Cloudflare vers Railway et reprise après coupure.
+- Configuration Redis et persistance des événements inter-instances.
+- Téléversement et téléchargement des pièces jointes sur le stockage privé actuellement utilisé.
+- Fonctionnement du téléversement de photo de profil après correction.
+- Parcours réel des statuts sur Android.
+
+Aucune donnée fictive ne sera ajoutée à un environnement réel pour effectuer ces vérifications.
