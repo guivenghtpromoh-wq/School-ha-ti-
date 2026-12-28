@@ -79,7 +79,7 @@ export const ProfileScreen: React.FC<{ onExit: () => void }> = ({ onExit }) => {
           </button>
           <h1 className="shm-t-section" style={{ margin: '8px 0 0' }}>{name}</h1>
           <p className="shm-t-secondary" style={{ margin: 0 }}>{[user?.role ? t(`role${user.role}` as StringKey) : '', organization?.name].filter(Boolean).join(' · ')}</p>
-          <p className="shm-t-secondary" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 6 }}><Icon name="info" size="info" />{t('profileManagedBySchool')}</p>
+          <p className="shm-t-secondary" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 6 }}><Icon name="info" size="info" />{lang === 'ht' ? 'Ou ka chanje foto pwofil ou isit la.' : 'Vous pouvez modifier votre photo ici.'}</p>
         </div>
 
         <Group header={t('account')}>
