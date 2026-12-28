@@ -93,7 +93,25 @@ Chaque phase devra être vérifiée avant d’être déclarée terminée. Les ci
 - Tests de statuts : enveloppes E2EE par destinataire, audience et confidentialité, consultation, expiration, suppression, téléversement et téléchargement de médias chiffrés PHOTO et VIDEO, rejet des enveloppes incompatibles et isolation inter-établissements.
 - CI School Haïti et analyse de sécurité historique : réussite sur le commit `a035a7d2fd44ec0c75a282a13faaa90a04c03d6e`.
 
-## 7. Points non certifiés à ce stade
+## 7. Phase 5 — validation finale automatisée
+
+Validation effectuée sur le commit `b15626fa78eff4a2a21ce56565fe2cde616218c9` :
+
+- CI School Haïti : réussite.
+- Analyse historique des secrets : réussite.
+- TypeScript : réussite.
+- Suite complète des tests automatisés : réussite.
+- Build frontend : réussite.
+- Build du conteneur persistant de production : réussite.
+- Validation de la chaîne de migrations PostgreSQL 16 : réussite.
+- Audit des dépendances, licences et vulnérabilités : réussite.
+- Tests d’intégration : comptes de plusieurs établissements, membre extérieur à une conversation, accès refusé hors établissement, préférences individuelles, reçus de lecture, profils et médias de statuts.
+- Tests multi-rôles : profils et parcours utilisateur Direction/Professeur/élève selon les fixtures existantes.
+- Tests responsive : breakpoints compacts, tablette et desktop couverts par les tests UI.
+
+La validation automatisée de la Phase 5 est terminée. Elle confirme le comportement du code et des tests dans l’environnement CI ; elle ne remplace pas une recette sur les services réels et sur appareils Android physiques.
+
+## 8. Vérifications externes non certifiées
 
 - Livraison réelle entre deux comptes connectés sur les services déployés.
 - Connexion WebSocket via le proxy Cloudflare vers Railway et reprise après coupure.
@@ -101,4 +119,4 @@ Chaque phase devra être vérifiée avant d’être déclarée terminée. Les ci
 - Téléversement et téléchargement des pièces jointes sur le stockage privé de production.
 - Parcours réel de la messagerie et des statuts sur Android, avec deux comptes et deux appareils.
 
-Aucune donnée fictive ne sera ajoutée à un environnement réel pour effectuer ces vérifications.
+Ces vérifications nécessitent un environnement de recette autorisé, les services réellement configurés et deux comptes de test dédiés. Aucun déploiement ni aucune donnée fictive n’ont été créés pour ce PR.
