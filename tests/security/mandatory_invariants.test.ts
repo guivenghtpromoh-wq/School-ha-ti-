@@ -12,6 +12,7 @@ import {
   guardians,
   studentGuardians,
   classes,
+  classSubjects,
   subjects,
   academicYears,
   invoices,
@@ -29,9 +30,11 @@ import {
   platformPermissions,
   schoolRequests,
   personnel,
+  personnelPermissions,
   personnelDocuments,
 } from '../../src/db/schema.ts';
 import { hashPassword, createSession, createReauthToken, verifySessionToken, generateActivationCode, revokeSession } from '../../src/server/auth.ts';
+import { seedDirectionPersonnelPermissions } from '../helpers/seedDirectionPersonnelPermissions.ts';
 import { eq, and } from 'drizzle-orm';
 import { User } from '../../src/types/index.ts';
 import { uploadFile } from '../../src/server/storage.ts';
@@ -252,6 +255,22 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
         isActive: true,
       }).onConflictDoNothing();
     }
+
+    // Direction receives only the explicit grants required by these legacy invariant scenarios.
+    await seedDirectionPersonnelPermissions(schoolAId, dirUserA.id, [
+      'finance.cash.read',
+      'finance.cash.manage',
+      'finance.invoices.read',
+      'finance.invoices.manage',
+      'finance.payments.manage',
+      'students.manage',
+      'personnel.create',
+      'personnel.archive',
+      'personnel.invitations.manage',
+      'academic.attendance.take',
+      'personnel.documents.read',
+      'personnel.documents.manage',
+    ]);
 
     // Sessions
     dirTokenA = await createSession(dirUserA);
@@ -508,6 +527,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
       .send({
         invoiceId: invoiceAId,
         studentId: studentAId,
+        payerName: 'Parent de test',
         amountReceived: '1000.00',
         paymentMethod: 'CASH',
       });
@@ -521,6 +541,7 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
       .send({
         invoiceId: invoiceAId,
         studentId: studentAId,
+        payerName: 'Parent de test',
         amountReceived: '999999.00',
         paymentMethod: 'CASH',
       });
@@ -531,18 +552,16 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
 
   // 10. PROTECTION DES AUDIT LOGS
   it('10. Protection des audit logs: Audit logs are server-authoritative, immutable, and strictly tenant-isolated', async () => {
-    // Query audit logs with Direction A
-    const res = await request(app)
+    // The Director must never read the school audit log.
+    const directionRes = await request(app)
       .get('/api/direction/audit-logs')
-      .set('Authorization', `Bearer ${dirTokenA}`);
+      .set('Authorization', 'Bearer ' + dirTokenA);
+    expect(directionRes.status).toBe(403);
 
-    expect(res.status).toBe(200);
-    expect(Array.isArray(res.body)).toBe(true);
-    res.body.forEach((log: any) => {
-      expect(log.organizationId).toBe(schoolAId);
-      expect(log).not.toHaveProperty('password');
-      expect(log).not.toHaveProperty('tokenHash');
-    });
+    const legacyRouteRes = await request(app)
+      .get('/api/audit-logs')
+      .set('Authorization', 'Bearer ' + dirTokenA);
+    expect(legacyRouteRes.status).toBe(403);
   });
 
   // 11. INVITATION DIRECTION
@@ -853,7 +872,31 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
     const foreignDownload = await request(app)
       .get('/api/documents/local/' + encodeURIComponent(filename))
       .set('Authorization', 'Bearer ' + dirTokenB);
-    expect(foreignDownload.status).toBe(404);
+    expect([403, 404]).toContain(foreignDownload.status);
+
+    const medicalUpload = await uploadFile({
+      fileName: 'tenant-medical-report-' + crypto.randomUUID() + '.pdf',
+      buffer: fileContent,
+      contentType: 'application/pdf',
+      organizationId: schoolAId,
+      category: 'MEDICAL',
+    });
+    if (medicalUpload.storageType === 'LOCAL') {
+      const medicalFilename = decodeURIComponent(medicalUpload.fileUrl.split('/').pop() || '');
+      await db.insert(documents).values({
+        id: 'doc_med_local_' + crypto.randomUUID().slice(0, 8),
+        organizationId: schoolAId,
+        title: 'Dossier médical confidentiel',
+        category: 'MEDICAL',
+        fileUrl: '/api/documents/local/' + encodeURIComponent(medicalFilename),
+        studentId: null,
+        uploadedByUserId: dirUserA.id,
+      });
+      const deniedMedicalDownload = await request(app)
+        .get('/api/documents/local/' + encodeURIComponent(medicalFilename))
+        .set('Authorization', 'Bearer ' + dirTokenA);
+      expect(deniedMedicalDownload.status).toBe(403);
+    }
   });
 
 
@@ -1036,6 +1079,14 @@ describe('Mandatory Invariants — Prompt Section 37 (16 Required Security Tests
       { id: subjectAId, organizationId: schoolAId, name: 'Matière A', code: 'REL-A', coefficient: 1 },
       { id: subjectBId, organizationId: schoolBId, name: 'Matière B', code: 'REL-B', coefficient: 1 },
     ]);
+    await db.insert(classSubjects).values({
+      id: 'cs_rel_valid_' + crypto.randomUUID().slice(0, 8),
+      organizationId: schoolAId,
+      classId: attendanceClassAId,
+      subjectId: subjectAId,
+      maxScore: 100,
+      coefficient: 1,
+    });
     await db.insert(teachers).values({
       id: teacherAId, organizationId: schoolAId, userId: teacherUserA.id, matricule: 'REL-' + crypto.randomUUID().slice(0, 8), specialty: 'Test', hireDate: '',
     });

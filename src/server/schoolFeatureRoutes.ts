@@ -57,7 +57,20 @@ export const SCHOOL_FEATURES = [
   ] },
 ] as const;
 
-const featureByKey = new Map<string, (typeof SCHOOL_FEATURES)[number]>(SCHOOL_FEATURES.map((feature) => [feature.key, feature] as const));
+// The Director's former 15 complementary modules are reduced to this
+// explicitly approved set. Enforce the same allowlist in every API operation.
+const DIRECTION_FEATURE_KEYS = new Set([
+  'lesson-planning',
+  'digital-lab',
+  'competitions',
+  'student-portfolio',
+  'facility-maintenance',
+  'school-events',
+]);
+const DIRECTION_SCHOOL_FEATURES = SCHOOL_FEATURES.filter((feature) => DIRECTION_FEATURE_KEYS.has(feature.key));
+const featureByKey = new Map<string, (typeof SCHOOL_FEATURES)[number]>(
+  DIRECTION_SCHOOL_FEATURES.map((feature) => [feature.key, feature] as const),
+);
 
 function getOrganizationId(req: AuthenticatedRequest, res: Response): string | null {
   const id = req.user?.organizationId;
@@ -148,7 +161,7 @@ async function audit(req: AuthenticatedRequest, org: string, action: string, id:
   await logAudit({ organizationId: org, userId: req.user!.id, action, entity: 'SCHOOL_FEATURE_RECORD', entityId: id, details: `Module ${featureKey}: ${action}` });
 }
 
-schoolFeatureRouter.get('/operations/features', ...directionOnly, (_req, res) => res.json(SCHOOL_FEATURES));
+schoolFeatureRouter.get('/operations/features', ...directionOnly, (_req, res) => res.json(DIRECTION_SCHOOL_FEATURES));
 
 schoolFeatureRouter.get('/operations/features/:featureKey/records', ...directionOnly, async (req: AuthenticatedRequest, res) => {
   const org = getOrganizationId(req, res); if (!org) return;

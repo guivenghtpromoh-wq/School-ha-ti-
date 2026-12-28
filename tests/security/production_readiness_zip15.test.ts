@@ -14,6 +14,7 @@ import {
   documents,
 } from '../../src/db/schema.ts';
 import { hashPassword, createSession } from '../../src/server/auth.ts';
+import { seedDirectionPersonnelPermissions } from '../helpers/seedDirectionPersonnelPermissions.ts';
 import { validateEnvironment } from '../../src/server/env.ts';
 import { eq, sql } from 'drizzle-orm';
 import type { User } from '../../src/types/index.ts';
@@ -99,6 +100,7 @@ describe('ZIP 15 — Production Readiness & Security Tests (17 Invariants)', () 
       },
     ]);
 
+    await seedDirectionPersonnelPermissions(schoolAId, dirUserA.id, ['personnel.create']);
     dirTokenA = await createSession(dirUserA);
     dirTokenB = await createSession(dirUserB);
 
@@ -183,10 +185,11 @@ describe('ZIP 15 — Production Readiness & Security Tests (17 Invariants)', () 
         lastName: 'Creation',
         gender: 'M',
         functionTitle: 'Professeur',
-        contractType: 'CDI',
       });
 
     expect(res.status).toBe(201);
+    // Ordinary personnel creation must not assign a contract by default.
+    expect(res.body.personnel.contractType).toBe('');
     // Must be bound to School A, NEVER School B
     expect(res.body.personnel.organizationId).toBe(schoolAId);
     expect(res.body.personnel.organizationId).not.toBe(schoolBId);

@@ -7,6 +7,7 @@ import {
   requireAssessmentAccess,
   requireFinanceAccess,
   requireConversationMembership,
+  requireDocumentAccess,
 } from '../../src/server/authorization.ts';
 import { initDatabase, db } from '../../src/db/index.ts';
 import {
@@ -18,12 +19,14 @@ import {
   studentGuardians,
   teacherAssignments,
   classes,
+  classSubjects,
   subjects,
   academicYears,
   terms,
   assessments,
   conversations,
   conversationMembers,
+  documents,
 } from '../../src/db/schema.ts';
 import { eq } from 'drizzle-orm';
 import { User } from '../../src/types/index.ts';
@@ -132,6 +135,7 @@ describe('IDOR & Object-Level Access Control Security Invariants', () => {
     await db.delete(students).where(eq(students.organizationId, orgA));
     await db.delete(teachers).where(eq(teachers.organizationId, orgA));
     await db.delete(guardians).where(eq(guardians.organizationId, orgA));
+    await db.delete(classSubjects).where(eq(classSubjects.organizationId, orgA));
     await db.delete(classes).where(eq(classes.organizationId, orgA));
     await db.delete(subjects).where(eq(subjects.organizationId, orgA));
     await db.delete(users).where(eq(users.organizationId, orgA));
@@ -211,6 +215,10 @@ describe('IDOR & Object-Level Access Control Security Invariants', () => {
       { id: 'sbj_math', organizationId: orgA, name: 'Mathématiques', code: 'MATH' },
       { id: 'sbj_phys', organizationId: orgA, name: 'Physique', code: 'PHYS' },
     ]);
+    await db.insert(classSubjects).values({
+      id: 'cs_idor_a_math', organizationId: orgA, classId: 'cls_a_1',
+      subjectId: 'sbj_math', maxScore: 100, coefficient: 1,
+    });
 
     // 4. Students
     await db.insert(students).values([
@@ -293,6 +301,11 @@ describe('IDOR & Object-Level Access Control Security Invariants', () => {
     await db.insert(conversations).values([
       { id: 'conv_1', organizationId: orgA, isGroup: false },
     ]);
+    await db.insert(documents).values({
+      id: 'doc_student_lifecycle', organizationId: orgA, title: 'Document lié à l’élève',
+      category: 'STUDENT', fileUrl: 'storage://private/student-lifecycle',
+      studentId: 'std_rec_1', uploadedByUserId: studentUserA1.id,
+    });
     await db.insert(conversationMembers).values([
       { id: 'cm_1', conversationId: 'conv_1', userId: studentUserA1.id },
       { id: 'cm_2', conversationId: 'conv_1', userId: parentUserA1.id },
@@ -329,6 +342,24 @@ describe('IDOR & Object-Level Access Control Security Invariants', () => {
     it('should allow teacher to access student in a class they teach', async () => {
       const allowed = await requireStudentAccess(teacherUserA1, 'std_rec_1');
       expect(allowed).toBe(true);
+    });
+
+    it('should block student, parent and teacher access after suspension and every final exit while preserving Direction history access', async () => {
+      for (const status of ['SUSPENDED', 'TRANSFERRED', 'GRADUATED', 'ARCHIVED']) {
+        await db.update(students).set({ status }).where(eq(students.id, 'std_rec_1'));
+        expect(await requireStudentAccess(studentUserA1, 'std_rec_1')).toBe(false);
+        expect(await requireStudentAccess(parentUserA1, 'std_rec_1')).toBe(false);
+        expect(await requireStudentAccess(teacherUserA1, 'std_rec_1')).toBe(false);
+        expect(await requireFinanceAccess(studentUserA1, 'std_rec_1')).toBe(false);
+        expect(await requireFinanceAccess(parentUserA1, 'std_rec_1')).toBe(false);
+        expect(await requireAssessmentAccess(studentUserA1, 'asm_1')).toBe(false);
+        expect(await requireAssessmentAccess(parentUserA1, 'asm_1')).toBe(false);
+        expect(await requireDocumentAccess(studentUserA1, 'doc_student_lifecycle')).toBe(false);
+        expect(await requireDocumentAccess(parentUserA1, 'doc_student_lifecycle')).toBe(false);
+        expect(await requireConversationMembership(studentUserA1, 'conv_1')).toBe(false);
+        expect(await requireStudentAccess(dirUserA, 'std_rec_1')).toBe(true);
+      }
+      await db.update(students).set({ status: 'ENROLLED' }).where(eq(students.id, 'std_rec_1'));
     });
 
     it('should block user from another tenant even with DIRECTION role (Multi-tenant IDOR)', async () => {
@@ -423,6 +454,7 @@ describe('IDOR & Object-Level Access Control Security Invariants', () => {
   afterAll(async () => {
     for (const orgId of [orgA, orgB]) {
       await db.delete(conversationMembers);
+      await db.delete(documents).where(eq(documents.organizationId, orgId));
       await db.delete(conversations).where(eq(conversations.organizationId, orgId));
       await db.delete(assessments).where(eq(assessments.organizationId, orgId));
       await db.delete(teacherAssignments).where(eq(teacherAssignments.organizationId, orgId));
@@ -430,6 +462,7 @@ describe('IDOR & Object-Level Access Control Security Invariants', () => {
       await db.delete(guardians).where(eq(guardians.organizationId, orgId));
       await db.delete(students).where(eq(students.organizationId, orgId));
       await db.delete(teachers).where(eq(teachers.organizationId, orgId));
+      await db.delete(classSubjects).where(eq(classSubjects.organizationId, orgId));
       await db.delete(classes).where(eq(classes.organizationId, orgId));
       await db.delete(subjects).where(eq(subjects.organizationId, orgId));
       await db.delete(terms).where(eq(terms.academicYearId, 'ay_idor_1'));

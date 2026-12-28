@@ -71,8 +71,8 @@ export const DocumentsManager: React.FC = () => {
   const [studentId, setStudentId] = useState('');
   const [file, setFile] = useState<File | null>(null);
 
-  const canRead = user?.role === 'DIRECTION' || permissions.includes('documents.read');
-  const canManage = user?.role === 'DIRECTION' || permissions.includes('documents.manage');
+  const canRead = ['DIRECTION', 'PROFESSEUR', 'ELEVE', 'PARENT'].includes(user?.role || '') || permissions.includes('documents.read');
+  const canManage = user?.role === 'PROFESSEUR' || permissions.includes('documents.manage');
 
   const loadDocuments = useCallback(async () => {
     if (!canRead) {

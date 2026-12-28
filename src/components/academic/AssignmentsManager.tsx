@@ -29,7 +29,8 @@ export const AssignmentsManager: React.FC = () => {
   const { showToast } = useToast();
   const { user } = useAuth();
   const isDirection = user?.role === 'DIRECTION';
-  const canCreate = isDirection || user?.role === 'PROFESSEUR';
+  const [permissions, setPermissions] = useState<string[]>([]);
+  const canCreate = user?.role === 'PROFESSEUR' || (isDirection && permissions.includes('academic.assignments.manage'));
 
   const [assignments, setAssignments] = useState<Assignment[]>([]);
   const [classes, setClasses] = useState<ClassOption[]>([]);
@@ -68,7 +69,16 @@ export const AssignmentsManager: React.FC = () => {
     }
   };
 
-  useEffect(() => { void loadData(); }, [classFilter, user?.role]);
+  useEffect(() => {
+    if (!isDirection) return;
+    let cancelled = false;
+    apiFetch<{ permissions: string[] }>('/auth/permissions')
+      .then((data) => { if (!cancelled) setPermissions(Array.isArray(data.permissions) ? data.permissions : []); })
+      .catch(() => { if (!cancelled) setPermissions([]); });
+    return () => { cancelled = true; };
+  }, [isDirection]);
+
+  useEffect(() => { void loadData(); }, [classFilter, user?.role, canCreate]);
 
   const filteredAssignments = useMemo(() => {
     const query = searchTerm.trim().toLocaleLowerCase('fr');

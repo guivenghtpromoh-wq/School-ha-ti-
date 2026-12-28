@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { apiFetch } from '../../api/client';
 import { useToast } from '../../context/ToastContext';
 import { useAuth } from '../../context/AuthContext';
@@ -19,8 +19,7 @@ type Course = {
   status: string;
 };
 type ClassOption = { id: string; name: string; level?: string };
-type SubjectOption = { id: string; name: string; code: string };
-type TeacherOption = { id: string; fullName: string };
+type CourseOption = { subjectId: string; subjectName: string; subjectCode: string; teacherId: string; teacherName: string };
 type Lesson = { id: string; title: string; content?: string; videoUrl?: string; orderIndex: number };
 type VirtualClassSession = { id: string; title: string; description?: string; scheduledAt: string; durationMinutes: number; meetingUrl?: string; status: 'SCHEDULED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED'; lessonId?: string | null; myAttendance?: string | null };
 
@@ -36,12 +35,12 @@ export const CoursesManager: React.FC = () => {
   const { user } = useAuth();
   const { t } = useLanguage();
   const isDirection = user?.role === 'DIRECTION';
-  const canManage = user?.role === 'DIRECTION' || user?.role === 'PROFESSEUR';
+  const [permissions, setPermissions] = useState<string[]>([]);
+  const canManage = user?.role === 'PROFESSEUR' || (isDirection && permissions.includes('academic.courses.manage'));
 
   const [courses, setCourses] = useState<Course[]>([]);
   const [classes, setClasses] = useState<ClassOption[]>([]);
-  const [subjects, setSubjects] = useState<SubjectOption[]>([]);
-  const [teachers, setTeachers] = useState<TeacherOption[]>([]);
+  const [courseOptions, setCourseOptions] = useState<CourseOption[]>([]);
   const [loading, setLoading] = useState(false);
   const [newModal, setNewModal] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -76,6 +75,8 @@ export const CoursesManager: React.FC = () => {
   const [sessionAttendance, setSessionAttendance] = useState<any[]>([]);
   const [attendanceLoading, setAttendanceLoading] = useState(false);
   const [activeVirtualSessionId, setActiveVirtualSessionId] = useState('');
+  const courseLoadRequestRef = useRef(0);
+  const attendanceLoadRequestRef = useRef(0);
 
 
   const filteredCourses = useMemo(() => {
@@ -88,14 +89,10 @@ export const CoursesManager: React.FC = () => {
     try {
       const requests = await Promise.all([
         apiFetch<Course[]>('/courses'),
-        canManage ? apiFetch<SubjectOption[]>('/subjects') : Promise.resolve([]),
         canManage ? apiFetch<ClassOption[]>('/classes?limit=100') : Promise.resolve([]),
-        isDirection ? apiFetch<TeacherOption[]>('/teachers?limit=100') : Promise.resolve([]),
       ]);
       setCourses(Array.isArray(requests[0]) ? requests[0] : []);
-      setSubjects(Array.isArray(requests[1]) ? requests[1] : []);
-      setClasses(Array.isArray(requests[2]) ? requests[2] : []);
-      setTeachers(Array.isArray(requests[3]) ? requests[3].map((item: any) => ({ id: item.id, fullName: item.fullName || item.name || '' })) : []);
+      setClasses(Array.isArray(requests[1]) ? requests[1] : []);
     } catch (err: any) {
       showToast(err.message || 'Impossible de charger les supports pédagogiques.', 'error');
     } finally {
@@ -103,7 +100,41 @@ export const CoursesManager: React.FC = () => {
     }
   };
 
-  useEffect(() => { void loadData(); }, [user?.role]);
+  useEffect(() => {
+    if (!isDirection) return;
+    let cancelled = false;
+    apiFetch<{ permissions: string[] }>('/auth/permissions')
+      .then((data) => { if (!cancelled) setPermissions(Array.isArray(data.permissions) ? data.permissions : []); })
+      .catch(() => { if (!cancelled) setPermissions([]); });
+    return () => { cancelled = true; };
+  }, [isDirection]);
+
+  useEffect(() => { void loadData(); }, [user?.role, canManage]);
+
+  useEffect(() => {
+    let active = true;
+    setCourseOptions([]);
+    setSubjectId('');
+    setTeacherId('');
+    async function loadCourseOptions() {
+      if (!canManage || !classId) return;
+      try {
+        const rows = await apiFetch<CourseOption[]>(`/courses/eligible-options?classId=${encodeURIComponent(classId)}`);
+        if (!active) return;
+        const available = Array.isArray(rows) ? rows : [];
+        setCourseOptions(available);
+        setSubjectId(available[0]?.subjectId || '');
+        setTeacherId(available[0]?.teacherId || '');
+      } catch (error: any) {
+        if (active) {
+          setCourseOptions([]);
+          showToast(error.message || 'Impossible de charger les matières affectées à cette classe.', 'error');
+        }
+      }
+    }
+    loadCourseOptions();
+    return () => { active = false; };
+  }, [classId, canManage, showToast]);
 
   const resetCourseForm = () => {
     setTitle('');
@@ -118,6 +149,10 @@ export const CoursesManager: React.FC = () => {
   const handleCreateCourse = async (event: React.FormEvent) => {
     event.preventDefault();
     if (saving) return;
+    if (!courseOptions.some(option => option.subjectId === subjectId && option.teacherId === teacherId)) {
+      showToast('Choisissez une matière et son professeur responsable pour cette classe.', 'error');
+      return;
+    }
     setSaving(true);
     try {
       await apiFetch('/courses', {
@@ -144,10 +179,13 @@ export const CoursesManager: React.FC = () => {
   };
 
   const openCourse = async (course: Course) => {
+    const requestId = ++courseLoadRequestRef.current;
+    attendanceLoadRequestRef.current += 1;
     setSelectedCourse(course);
     setLessons([]);
     setLessonsLoading(true);
     setVirtualSessions([]);
+    setActiveVirtualSessionId('');
     setAttendanceSessionId('');
     setSessionAttendance([]);
     try {
@@ -155,12 +193,13 @@ export const CoursesManager: React.FC = () => {
         apiFetch<Lesson[]>(`/courses/${encodeURIComponent(course.id)}/lessons`),
         apiFetch<VirtualClassSession[]>(`/courses/${encodeURIComponent(course.id)}/virtual-sessions`),
       ]);
+      if (courseLoadRequestRef.current !== requestId) return;
       setLessons(Array.isArray(lessonData) ? lessonData : []);
       setVirtualSessions(Array.isArray(sessionData) ? sessionData : []);
     } catch (err: any) {
-      showToast(err.message || 'Impossible de charger les leçons et séances de ce cours.', 'error');
+      if (courseLoadRequestRef.current === requestId) showToast(err.message || 'Impossible de charger les leçons et séances de ce cours.', 'error');
     } finally {
-      setLessonsLoading(false);
+      if (courseLoadRequestRef.current === requestId) setLessonsLoading(false);
     }
   };
 
@@ -249,15 +288,22 @@ export const CoursesManager: React.FC = () => {
 
   const loadSessionAttendance = async (sessionId: string) => {
     if (!selectedCourse) return;
+    const courseId = selectedCourse.id;
+    const requestId = ++attendanceLoadRequestRef.current;
     setAttendanceLoading(true);
     setAttendanceSessionId(sessionId);
     try {
-      const data = await apiFetch<any[]>(`/courses/${encodeURIComponent(selectedCourse.id)}/virtual-sessions/${encodeURIComponent(sessionId)}/attendance`);
+      const data = await apiFetch<any[]>(`/courses/${encodeURIComponent(courseId)}/virtual-sessions/${encodeURIComponent(sessionId)}/attendance`);
+      if (attendanceLoadRequestRef.current !== requestId || courseLoadRequestRef.current === 0) return;
       setSessionAttendance(Array.isArray(data) ? data : []);
     } catch (err: any) {
-      setSessionAttendance([]);
-      showToast(err.message || 'Impossible de charger le registre de présence.', 'error');
-    } finally { setAttendanceLoading(false); }
+      if (attendanceLoadRequestRef.current === requestId) {
+        setSessionAttendance([]);
+        showToast(err.message || 'Impossible de charger le registre de présence.', 'error');
+      }
+    } finally {
+      if (attendanceLoadRequestRef.current === requestId) setAttendanceLoading(false);
+    }
   };
 
   const handleAddLesson = async (event: React.FormEvent) => {
@@ -331,7 +377,7 @@ export const CoursesManager: React.FC = () => {
         <div className="rounded-xl border border-[#E8ECEA] bg-white p-4">
           <div className="flex flex-col gap-2 border-b border-[#E8ECEA] pb-3 sm:flex-row sm:items-start sm:justify-between">
             <div><p className="text-[10px] font-bold uppercase tracking-wide text-[#69736D]">Contenu du cours</p><h3 className="mt-1 text-sm font-bold text-[#0A0A0A]">{selectedCourse.title}</h3><p className="mt-1 text-xs text-[#69736D]">{selectedCourse.className} · {selectedCourse.subjectName}</p></div>
-            <button type="button" onClick={() => setSelectedCourse(null)} className="self-start rounded-lg border border-[#D8DED9] px-3 py-1.5 text-xs font-semibold">Fermer</button>
+            <button type="button" onClick={() => { courseLoadRequestRef.current += 1; attendanceLoadRequestRef.current += 1; setSelectedCourse(null); setLessons([]); setVirtualSessions([]); setActiveVirtualSessionId(''); setAttendanceSessionId(''); setSessionAttendance([]); setLessonsLoading(false); setAttendanceLoading(false); }} className="self-start rounded-lg border border-[#D8DED9] px-3 py-1.5 text-xs font-semibold">Fermer</button>
           </div>
           <div className="space-y-3 py-3">
             {lessons.map((lesson) => (
@@ -414,10 +460,17 @@ export const CoursesManager: React.FC = () => {
                   <select required value={classId} onChange={(event) => setClassId(event.target.value)} className={inputClass}><option value="">Choisir une classe</option>{classes.map((item) => <option key={item.id} value={item.id}>{item.name}{item.level ? ` — ${item.level}` : ''}</option>)}</select>
                 </label>
                 <label className="text-xs font-semibold">Matière *
-                  <select required value={subjectId} onChange={(event) => setSubjectId(event.target.value)} className={inputClass}><option value="">Choisir une matière</option>{subjects.map((item) => <option key={item.id} value={item.id}>{item.name} ({item.code})</option>)}</select>
+                  <select required value={subjectId} onChange={(event) => {
+                    const selected = courseOptions.find(option => option.subjectId === event.target.value);
+                    setSubjectId(event.target.value);
+                    setTeacherId(selected?.teacherId || '');
+                  }} disabled={!courseOptions.length} className={inputClass}>
+                    {!courseOptions.length && <option value="">Aucune matière affectée à cette classe</option>}
+                    {courseOptions.map((item) => <option key={item.subjectId} value={item.subjectId}>{item.subjectName} ({item.subjectCode})</option>)}
+                  </select>
                 </label>
                 {isDirection && <label className="text-xs font-semibold sm:col-span-2">Enseignant responsable *
-                  <select required value={teacherId} onChange={(event) => setTeacherId(event.target.value)} className={inputClass}><option value="">Choisir un enseignant</option>{teachers.map((item) => <option key={item.id} value={item.id}>{item.fullName}</option>)}</select>
+                  <input readOnly value={courseOptions.find(option => option.subjectId === subjectId)?.teacherName || 'Aucun professeur affecté'} className={inputClass} />
                 </label>}
                 <label className="text-xs font-semibold sm:col-span-2">Titre du support *
                   <input required maxLength={180} value={title} onChange={(event) => setTitle(event.target.value)} className={inputClass} placeholder="Ex. Introduction aux fractions" />
@@ -432,7 +485,7 @@ export const CoursesManager: React.FC = () => {
                   <input type="url" value={resourceUrl} onChange={(event) => setResourceUrl(event.target.value)} className={inputClass} placeholder="https://" />
                 </label>
               </div>
-              <div className="flex justify-end gap-2 border-t border-[#E8ECEA] pt-3"><button type="button" onClick={() => setNewModal(false)} className="min-h-11 rounded-lg border border-[#D8DED9] px-4 py-2.5 text-sm font-semibold">Annuler</button><button type="submit" disabled={saving || !classId || !subjectId || !title.trim() || (isDirection && !teacherId)} className="rounded-lg bg-[#0B3D2E] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{saving ? 'Publication…' : 'Publier le support'}</button></div>
+              <div className="flex justify-end gap-2 border-t border-[#E8ECEA] pt-3"><button type="button" onClick={() => setNewModal(false)} className="min-h-11 rounded-lg border border-[#D8DED9] px-4 py-2.5 text-sm font-semibold">Annuler</button><button type="submit" disabled={saving || !classId || !subjectId || !courseOptions.some(option => option.subjectId === subjectId && option.teacherId === teacherId) || !title.trim()} className="rounded-lg bg-[#0B3D2E] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{saving ? 'Publication…' : 'Publier le support'}</button></div>
             </form>
           </div>
         </div>

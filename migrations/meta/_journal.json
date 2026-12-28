@@ -85,6 +85,69 @@
       "when": 1797474000000,
       "tag": "0036_campuslink_social",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798070000000,
+      "tag": "0037_class_subjects",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798156800000,
+      "tag": "0079_attendance_timetable_slot",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798243200000,
+      "tag": "0080_finance_payment_payer",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798329600000,
+      "tag": "0081_class_based_fee_installments",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1798416000000,
+      "tag": "0082_student_admission_intake",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1798502400000,
+      "tag": "0083_admission_private_documents",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1798503000000,
+      "tag": "0084_students_org_matricule_unique",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1798589400000,
+      "tag": "0085_student_family_annual_enrollment",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1798675800000,
+      "tag": "0086_student_lifecycle_events",
+      "breakpoints": true
     }
   ]
 }

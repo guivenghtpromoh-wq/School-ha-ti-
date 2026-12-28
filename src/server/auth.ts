@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs';
 import { Request, Response, NextFunction } from 'express';
 import { db } from '../db/index.ts';
 import { users, sessions, platformIdentities, platformPermissions, personnel, personnelPermissions } from '../db/schema.ts';
-import { eq, and } from 'drizzle-orm';
+import { eq, and, isNull, or, gt } from 'drizzle-orm';
 import { User, Role, AuthScope, PlatformPermission } from '../types/index.ts';
 
 // Get and enforce session secret (Directive 36)
@@ -261,7 +261,8 @@ export function csrfProtection(req: Request, res: Response, next: NextFunction) 
     req.path.includes('/auth/forgot-password') ||
     req.path.includes('/auth/reset-password') ||
     req.path.includes('/auth/verify') ||
-    req.path.includes('/school-requests')
+    req.path.includes('/school-requests') ||
+    req.path.includes('/public/admissions')
   ) {
     return next();
   }
@@ -536,16 +537,28 @@ export function requirePersonnelPermission(permission: string) {
       return res.status(403).json({ error: 'Accès réservé au personnel scolaire habilité.' });
     }
     try {
+      const profiles = await db.select({ id: personnel.id }).from(personnel).where(and(
+        eq(personnel.organizationId, req.user.organizationId),
+        eq(personnel.userId, req.user.id),
+        eq(personnel.status, 'ACTIVE'),
+      ));
+      // Baseline Direction authority covers ordinary personnel creation only.
+      // Sensitive HR fields and all other staff capabilities still require grants.
+      if (req.user.role === 'DIRECTION' && permission === 'personnel.create') return next();
+      // Ambiguous legacy account-to-profile links must never combine grants
+      // or select an arbitrary profile for authorization.
+      if (profiles.length !== 1) {
+        return res.status(403).json({ error: 'Une fiche de personnel active unique est requise pour cette habilitation.', requiredPermission: permission });
+      }
       const grant = await db
         .select({ id: personnelPermissions.id })
         .from(personnelPermissions)
-        .innerJoin(personnel, eq(personnel.id, personnelPermissions.personnelId))
         .where(and(
           eq(personnelPermissions.organizationId, req.user.organizationId),
-          eq(personnel.organizationId, req.user.organizationId),
-          eq(personnel.userId, req.user.id),
-          eq(personnel.status, 'ACTIVE'),
+          eq(personnelPermissions.personnelId, profiles[0].id),
           eq(personnelPermissions.permission, permission),
+          isNull(personnelPermissions.revokedAt),
+          or(isNull(personnelPermissions.expiresAt), gt(personnelPermissions.expiresAt, new Date())),
         ))
         .limit(1);
       if (grant.length === 0) {
@@ -559,8 +572,19 @@ export function requirePersonnelPermission(permission: string) {
   };
 }
 
-// Direction retains the operational authority it already had. Other staff members
-// must hold an explicit capability on their active personnel record.
+// Operational actions require an explicit, active grant for every staff role,
+// including DIRECTION. The role alone is not an operational permission.
+const DIRECTION_DEFAULT_OPERATIONAL_PERMISSIONS = new Set([
+  // Ordinary school operations retained in the Director's baseline role.
+  'students.manage',
+  'guardians.manage',
+  'academic.structure.manage',
+  'academic.timetables.manage',
+  // The approved six-module scope includes maintenance oversight.
+  'maintenance.read',
+  'maintenance.manage',
+]);
+
 export function requireOperationalPermission(permission: string) {
   const staffPermission = requirePersonnelPermission(permission);
   return (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
@@ -568,8 +592,30 @@ export function requireOperationalPermission(permission: string) {
     if (req.user.scope !== 'SCHOOL' || !req.user.organizationId) {
       return res.status(403).json({ error: 'Accès réservé aux utilisateurs scolaires.' });
     }
-    if (req.user.role === 'DIRECTION') return next();
+    // Director's baseline includes read-only student/guardian oversight.
+    // Mutations and specialized support-plan records still require explicit grants.
+    if (req.user.role === 'DIRECTION' && (
+      ['students.read', 'guardians.read', 'personnel.read'].includes(permission) ||
+      DIRECTION_DEFAULT_OPERATIONAL_PERMISSIONS.has(permission)
+    )) {
+      return next();
+    }
     return staffPermission(req, res, next);
+  };
+}
+
+// Teachers retain their established academic workflow. Direction must hold
+// an explicit permission for the same write action.
+export function requireDirectionOrTeacherPermission(permission: string) {
+  const directorGrant = requirePersonnelPermission(permission);
+  return (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    if (!req.user) return res.status(401).json({ error: 'Non authentifié.' });
+    if (req.user.scope !== 'SCHOOL' || !req.user.organizationId) {
+      return res.status(403).json({ error: 'Accès réservé aux utilisateurs scolaires.' });
+    }
+    if (req.user.role === 'PROFESSEUR') return next();
+    if (req.user.role === 'DIRECTION') return directorGrant(req, res, next);
+    return res.status(403).json({ error: 'Action pédagogique non autorisée.' });
   };
 }
 
@@ -622,8 +668,8 @@ export function requireDocumentUploadPermission(permission: string) {
     if (req.user.scope !== 'SCHOOL' || !req.user.organizationId) {
       return res.status(403).json({ error: 'Accès réservé aux utilisateurs scolaires.' });
     }
-    if (req.user.role === 'DIRECTION' || req.user.role === 'PROFESSEUR') return next();
-    if (req.user.role === 'ADMINISTRATION') return staffPermission(req, res, next);
+    if (req.user.role === 'PROFESSEUR') return next();
+    if (req.user.role === 'DIRECTION' || req.user.role === 'ADMINISTRATION') return staffPermission(req, res, next);
     return res.status(403).json({ error: 'Téléversement de documents non autorisé.' });
   };
 }
@@ -637,8 +683,8 @@ export function requireFinanceStaffPermission(permission: string) {
     if (req.user.scope !== 'SCHOOL' || !req.user.organizationId) {
       return res.status(403).json({ error: 'Accès réservé aux utilisateurs scolaires.' });
     }
-    if (req.user.role === 'COMPTABILITE') return staffPermission(req, res, next);
-    if (req.user.role === 'DIRECTION' || req.user.role === 'ELEVE' || req.user.role === 'PARENT') return next();
+    if (req.user.role === 'COMPTABILITE' || req.user.role === 'DIRECTION') return staffPermission(req, res, next);
+    if (req.user.role === 'ELEVE' || req.user.role === 'PARENT') return next();
     return res.status(403).json({ error: 'Accès financier non autorisé.' });
   };
 }
