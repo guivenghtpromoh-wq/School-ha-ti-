@@ -1194,6 +1194,7 @@ describe('School messaging tenant and membership security', () => {
     await db.delete(messages).where(inArray(messages.conversationId, [ids.groupA, ids.groupB]));
     await db.delete(conversationMembers).where(inArray(conversationMembers.conversationId, [ids.groupA, ids.groupB]));
     if (directConversationId) {
+      await db.delete(messages).where(eq(messages.conversationId, directConversationId));
       await db.delete(conversationMembers).where(eq(conversationMembers.conversationId, directConversationId));
       await db.delete(conversations).where(eq(conversations.id, directConversationId));
     }
