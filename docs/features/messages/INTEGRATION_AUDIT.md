@@ -69,7 +69,15 @@ Le code n’indique donc pas une messagerie entièrement sans backend : les rout
 
 Chaque phase devra être vérifiée avant d’être déclarée terminée. Les cinq phases resteront dans la même branche et le même PR.
 
-## 5. Points non certifiés à ce stade
+## 5. Phase 3 — corrections de fiabilité en cours
+
+- La présence Redis est désormais conçue comme un bail par connexion WebSocket/appareil, avec expiration et renouvellement à chaque réponse `pong`. La fermeture d’un appareil retire uniquement son propre bail ; les autres appareils et instances continuent de maintenir l’utilisateur en ligne.
+- Le serveur renouvelle le bail toutes les 30 secondes via le heartbeat WebSocket ; le bail Redis expire après 60 secondes en l’absence de renouvellement.
+- Le client resynchronise conversations, invitations et notifications à la reconnexion et au retour au premier plan. Le polling existant reste le mécanisme de secours.
+- En cas d’échec de l’API de lecture, le compteur non lu est restauré au lieu de rester masqué.
+- Le Pub/Sub WebSocket exige une connexion Redis native `REDIS_URL` (`redis://` ou `rediss://`). Upstash REST seul ne fournit pas de souscription Redis persistante ; la validation de l’environnement de production échoue désormais clairement si cette connexion manque.
+
+## 6. Points non certifiés à ce stade
 
 - Livraison réelle entre deux comptes connectés sur les services déployés.
 - Connexion WebSocket via le proxy Cloudflare vers Railway et reprise après coupure.
