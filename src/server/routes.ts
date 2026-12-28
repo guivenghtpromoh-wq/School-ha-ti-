@@ -1053,7 +1053,7 @@ const updateOwnProfile = async (req: AuthenticatedRequest, res: Response) => {
     const input = profileSchema.parse(req.body);
     let avatarUrl: string | undefined;
     if (input.avatarData) {
-      const match = input.avatarData.match(/^data:(image\\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/);
+      const match = input.avatarData.match(/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/);
       if (!match) return res.status(400).json({ error: 'Image invalide. Formats acceptés : PNG, JPG ou WEBP.' });
       const imageBuffer = Buffer.from(match[2], 'base64');
       if (!imageBuffer.length || imageBuffer.length > 1_500_000) {
@@ -1070,7 +1070,7 @@ const updateOwnProfile = async (req: AuthenticatedRequest, res: Response) => {
       });
       avatarUrl = uploaded.fileUrl;
     }
-    const updateValues: Record<string, unknown> = {
+    const updateValues: Record<string, any> = {
       fullName: input.fullName, phone: input.phone, bio: input.bio,
       birthDate: input.birthDate || '', gender: input.gender || '', address: input.address,
       city: input.city, country: input.country, emergencyContact: input.emergencyContact,
