@@ -570,11 +570,10 @@ describe('Institutional Setup & API Flow Integration', () => {
     [code] = await db.select().from(activationCodes).where(eq(activationCodes.id, 'act_lifecycle_revocation')).limit(1);
     expect(code?.isRevoked).toBe(true);
 
-    await db.delete(sessions).where(eq(sessions.userId, lifecycleUserId));
-    await db.delete(activationCodes).where(eq(activationCodes.id, 'act_lifecycle_revocation'));
-    await db.delete(studentLifecycleEvents).where(eq(studentLifecycleEvents.studentId, lifecycleStudentId));
-    await db.delete(students).where(eq(students.id, lifecycleStudentId));
-    await db.delete(users).where(eq(users.id, lifecycleUserId));
+    // Keep this fixture and its immutable lifecycle events until the isolated
+    // integration database is disposed. The database trigger intentionally rejects
+    // DELETE on lifecycle events, including test teardown.
+
   });
 
   it('should export an administrative archive only to authorized users and without private storage URLs', async () => {
@@ -597,11 +596,8 @@ describe('Institutional Setup & API Flow Integration', () => {
   });
 
   afterAll(async () => {
-    await db.delete(sessions).where(eq(sessions.userId, 'usr_student_lifecycle_revocation'));
-    await db.delete(activationCodes).where(eq(activationCodes.id, 'act_lifecycle_revocation'));
-    await db.delete(studentLifecycleEvents).where(eq(studentLifecycleEvents.studentId, 'std_lifecycle_revocation'));
-    await db.delete(students).where(eq(students.id, 'std_lifecycle_revocation'));
-    await db.delete(users).where(eq(users.id, 'usr_student_lifecycle_revocation'));
+    // Immutable lifecycle fixture is retained until this isolated test database
+    // is disposed; deleting its events would violate the production immutability trigger.
     const [testAdmission] = await db.select({ id: admissions.id, convertedStudentId: admissions.convertedStudentId })
       .from(admissions).where(eq(admissions.parentEmail, 'responsable.admission@test.ht')).limit(1);
     if (testAdmission?.id) {
@@ -659,7 +655,7 @@ describe('Institutional Setup & API Flow Integration', () => {
     await db.delete(users).where(eq(users.id, 'usr_teacher_academic'));
     await db.delete(users).where(eq(users.id, 'usr_student_academic'));
     await db.delete(users).where(eq(users.id, 'usr_parent_academic'));
-    await db.delete(organizations).where(eq(organizations.id, 'org_test_1'));
+    // org_test_1 is retained with the immutable lifecycle fixture above.
     await db.delete(organizations).where(eq(organizations.id, 'org_test_2'));
     await db.delete(schoolRequests).where(eq(schoolRequests.email, 'direction@trinite.edu.ht'));
   });
