@@ -7,6 +7,7 @@ import {
   requireAssessmentAccess,
   requireFinanceAccess,
   requireConversationMembership,
+  requireDocumentAccess,
 } from '../../src/server/authorization.ts';
 import { initDatabase, db } from '../../src/db/index.ts';
 import {
@@ -25,6 +26,7 @@ import {
   assessments,
   conversations,
   conversationMembers,
+  documents,
 } from '../../src/db/schema.ts';
 import { eq } from 'drizzle-orm';
 import { User } from '../../src/types/index.ts';
@@ -299,6 +301,11 @@ describe('IDOR & Object-Level Access Control Security Invariants', () => {
     await db.insert(conversations).values([
       { id: 'conv_1', organizationId: orgA, isGroup: false },
     ]);
+    await db.insert(documents).values({
+      id: 'doc_student_lifecycle', organizationId: orgA, title: 'Document lié à l’élève',
+      category: 'STUDENT', fileUrl: 'storage://private/student-lifecycle',
+      studentId: 'std_rec_1', uploadedByUserId: studentUserA1.id,
+    });
     await db.insert(conversationMembers).values([
       { id: 'cm_1', conversationId: 'conv_1', userId: studentUserA1.id },
       { id: 'cm_2', conversationId: 'conv_1', userId: parentUserA1.id },
@@ -347,6 +354,9 @@ describe('IDOR & Object-Level Access Control Security Invariants', () => {
         expect(await requireFinanceAccess(parentUserA1, 'std_rec_1')).toBe(false);
         expect(await requireAssessmentAccess(studentUserA1, 'asm_1')).toBe(false);
         expect(await requireAssessmentAccess(parentUserA1, 'asm_1')).toBe(false);
+        expect(await requireDocumentAccess(studentUserA1, 'doc_student_lifecycle')).toBe(false);
+        expect(await requireDocumentAccess(parentUserA1, 'doc_student_lifecycle')).toBe(false);
+        expect(await requireConversationMembership(studentUserA1, 'conv_1')).toBe(false);
         expect(await requireStudentAccess(dirUserA, 'std_rec_1')).toBe(true);
       }
       await db.update(students).set({ status: 'ENROLLED' }).where(eq(students.id, 'std_rec_1'));
@@ -444,6 +454,7 @@ describe('IDOR & Object-Level Access Control Security Invariants', () => {
   afterAll(async () => {
     for (const orgId of [orgA, orgB]) {
       await db.delete(conversationMembers);
+      await db.delete(documents).where(eq(documents.organizationId, orgId));
       await db.delete(conversations).where(eq(conversations.organizationId, orgId));
       await db.delete(assessments).where(eq(assessments.organizationId, orgId));
       await db.delete(teacherAssignments).where(eq(teacherAssignments.organizationId, orgId));

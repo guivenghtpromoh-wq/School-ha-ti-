@@ -517,6 +517,65 @@ describe('Institutional Setup & API Flow Integration', () => {
     })).rejects.toThrow(/immutable/i);
   });
 
+  it('revokes linked student sessions and activation codes on suspension and final exit', async () => {
+    const lifecycleUserId = 'usr_student_lifecycle_revocation';
+    const lifecycleStudentId = 'std_lifecycle_revocation';
+    const lifecycleMatricule = 'ELV-LIFECYCLE-REV';
+    await db.insert(users).values({
+      id: lifecycleUserId, organizationId: 'org_test_1', institutionalId: 'ELE-LIFECYCLE-REV',
+      email: 'student.lifecycle.revocation@test.ht', passwordHash: 'test_hash',
+      role: 'ELEVE', fullName: 'Élève Révocation', phone: '', isActive: true,
+    });
+    await db.insert(students).values({
+      id: lifecycleStudentId, organizationId: 'org_test_1', userId: lifecycleUserId,
+      matricule: lifecycleMatricule, firstName: 'Élève', lastName: 'Révocation',
+      gender: 'N', birthDate: '2010-01-01', status: 'ACTIVE',
+    });
+    await db.insert(activationCodes).values({
+      id: 'act_lifecycle_revocation', organizationId: 'org_test_1',
+      codeHash: 'hash_lifecycle_revocation_unique', codeMasked: '****-REV',
+      role: 'ELEVE', targetIdentifier: lifecycleMatricule, targetName: 'Élève Révocation',
+      expiresAt: new Date(Date.now() + 86400000), isRevoked: false, isUsed: false,
+    });
+
+    const studentUser = (await db.select().from(users).where(eq(users.id, lifecycleUserId)).limit(1))[0];
+    await createSession(studentUser);
+    const suspended = await request(app).post(`/api/students/${lifecycleStudentId}/lifecycle`)
+      .set('Authorization', `Bearer ${tenantADirectionToken}`)
+      .send({ status: 'SUSPENDED', reason: 'Suspension de contrôle', effectiveDate: '2026-12-27' });
+    expect(suspended.status).toBe(200);
+    let lifecycleSessions = await db.select().from(sessions).where(eq(sessions.userId, lifecycleUserId));
+    expect(lifecycleSessions.length).toBe(1);
+    expect(lifecycleSessions.every(session => session.isRevoked)).toBe(true);
+    let [code] = await db.select().from(activationCodes).where(eq(activationCodes.id, 'act_lifecycle_revocation')).limit(1);
+    expect(code?.isRevoked).toBe(false);
+
+    const reactivated = await request(app).post(`/api/students/${lifecycleStudentId}/lifecycle`)
+      .set('Authorization', `Bearer ${tenantADirectionToken}`)
+      .send({ status: 'ACTIVE', reason: 'Fin de suspension', effectiveDate: '2026-12-28' });
+    expect(reactivated.status).toBe(200);
+    const [activeUser] = await db.select().from(users).where(eq(users.id, lifecycleUserId)).limit(1);
+    expect(activeUser?.isActive).toBe(true);
+    await createSession(activeUser);
+
+    const transferred = await request(app).post(`/api/students/${lifecycleStudentId}/lifecycle`)
+      .set('Authorization', `Bearer ${tenantADirectionToken}`)
+      .send({ status: 'TRANSFERRED', reason: 'Transfert vers un autre établissement', effectiveDate: '2026-12-29' });
+    expect(transferred.status).toBe(200);
+    const [finalUser] = await db.select().from(users).where(eq(users.id, lifecycleUserId)).limit(1);
+    expect(finalUser?.isActive).toBe(false);
+    lifecycleSessions = await db.select().from(sessions).where(eq(sessions.userId, lifecycleUserId));
+    expect(lifecycleSessions.length).toBe(2);
+    expect(lifecycleSessions.every(session => session.isRevoked)).toBe(true);
+    [code] = await db.select().from(activationCodes).where(eq(activationCodes.id, 'act_lifecycle_revocation')).limit(1);
+    expect(code?.isRevoked).toBe(true);
+
+    await db.delete(sessions).where(eq(sessions.userId, lifecycleUserId));
+    await db.delete(activationCodes).where(eq(activationCodes.id, 'act_lifecycle_revocation'));
+    await db.delete(students).where(eq(students.id, lifecycleStudentId));
+    await db.delete(users).where(eq(users.id, lifecycleUserId));
+  });
+
   it('should export an administrative archive only to authorized users and without private storage URLs', async () => {
     const authorized = await request(app).get(`/api/students/${phase3StudentId}/archive-export`)
       .set('Authorization', `Bearer ${tenantADirectionToken}`);

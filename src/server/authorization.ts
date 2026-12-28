@@ -280,7 +280,12 @@ export async function requireFinanceAccess(user: User, studentId?: string): Prom
  * Verify conversation membership for E2EE messaging
  */
 export async function requireConversationMembership(user: User, conversationId: string): Promise<boolean> {
-  if (!user.organizationId) return false;
+  if (!user.organizationId || !user.isActive) return false;
+  if (user.role === 'ELEVE') {
+    const student = await getStudentForUser(user.id, user.organizationId);
+    if (!student || !['ENROLLED', 'ACTIVE'].includes(student.status)) return false;
+  }
+  if (user.role === 'PROFESSEUR' && !await getTeacherForUser(user.id, user.organizationId)) return false;
 
   const member = await db
     .select({ id: conversationMembers.id })
@@ -451,13 +456,11 @@ export async function requireDocumentAccess(user: User, documentId: string): Pro
 
   if (user.role === 'DIRECTION') return true;
 
-  // Uploader can always access their uploaded document
-  if (doc.uploadedByUserId === user.id) return true;
+  // A linked document inherits the student's lifecycle restrictions,
+  // including when the requester originally uploaded the file.
+  if (doc.studentId) return await requireStudentAccess(user, doc.studentId);
 
-  // If document is linked to a specific student
-  if (doc.studentId) {
-    return await requireStudentAccess(user, doc.studentId);
-  }
+  if (doc.uploadedByUserId === user.id) return true;
 
   // If general document without studentId:
   // Teachers can access general documents
