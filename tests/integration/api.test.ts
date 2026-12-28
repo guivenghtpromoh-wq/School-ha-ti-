@@ -44,7 +44,7 @@ describe('Institutional Setup & API Flow Integration', () => {
       { id: 'usr_doc_tenant_a', organizationId: 'org_test_1', institutionalId: 'DIR-DOC-A', email: 'direction.doc.a@test.ht', passwordHash: 'test_hash', role: 'DIRECTION', fullName: 'Direction A', phone: '', isActive: true },
       { id: 'usr_doc_tenant_b', organizationId: 'org_test_2', institutionalId: 'DIR-DOC-B', email: 'direction.doc.b@test.ht', passwordHash: 'test_hash', role: 'DIRECTION', fullName: 'Direction B', phone: '', isActive: true },
     ]).onConflictDoNothing();
-    await seedDirectionPersonnelPermissions('org_test_1', 'usr_doc_tenant_a', ['academic.report_cards.manage', 'admissions.read', 'admissions.manage']);
+    await seedDirectionPersonnelPermissions('org_test_1', 'usr_doc_tenant_a', ['academic.report_cards.manage', 'admissions.read', 'admissions.manage', 'students.read', 'students.manage']);
     await seedDirectionPersonnelPermissions('org_test_2', 'usr_doc_tenant_b', ['admissions.read']);
     const [tenantAUser] = await db.select().from(users).where(eq(users.id, 'usr_doc_tenant_a')).limit(1);
     tenantADirectionToken = await createSession(tenantAUser);
