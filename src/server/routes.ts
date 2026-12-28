@@ -1040,8 +1040,8 @@ const updateOwnProfile = async (req: AuthenticatedRequest, res: Response) => {
   try {
     const profileSchema = z.object({
       fullName: z.string().trim().min(2).max(120),
-      phone: z.string().trim().max(30).optional().default(''),
-      bio: z.string().trim().max(300).optional().default(''),
+      phone: z.string().trim().max(40).optional().default(''),
+      bio: z.string().trim().max(500).optional().default(''),
       birthDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
       gender: z.enum(['F', 'M', 'OTHER', 'PREFER_NOT_TO_SAY']).nullable().optional(),
       address: z.string().trim().max(240).optional().default(''),
