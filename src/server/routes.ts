@@ -7357,11 +7357,6 @@ const handleSendMessage = async (req: AuthenticatedRequest, res: Response) => {
       }).returning({ createdAt: messages.createdAt });
       if (!persistedMessage) throw new Error('Le message n’a pas été enregistré.');
       persistedAt = persistedMessage.createdAt;
-      // Keep inbox ordering in sync with the persisted message timestamp. GREATEST
-      // prevents concurrent sends from moving the conversation timestamp backwards.
-      await tx.update(conversations).set({
-        lastMessageAt: sql`GREATEST(COALESCE(${conversations.lastMessageAt}, '-infinity'::timestamptz), ${persistedAt})`,
-      }).where(and(eq(conversations.id, conversationId), eq(conversations.organizationId, organizationId)));
       if (messagingAttachmentId) {
         const [linked] = await tx.update(messagingAttachments).set({ messageId: id }).where(and(
           eq(messagingAttachments.id, messagingAttachmentId),
