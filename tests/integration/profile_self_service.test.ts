@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import crypto from 'crypto';
 import { createExpressApp } from '../../server.ts';
@@ -14,6 +14,17 @@ import {
 import { createSession } from '../../src/server/auth.ts';
 import type { Role, User } from '../../src/types/index.ts';
 import { eq } from 'drizzle-orm';
+
+vi.mock('../../src/server/storage.ts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/server/storage.ts')>();
+  return {
+    ...actual,
+    uploadFile: vi.fn(async ({ fileName, organizationId }: { fileName: string; organizationId: string }) => ({
+      fileUrl: `https://storage.test/${organizationId}/${fileName}`,
+    })),
+  };
+});
+import { uploadFile } from '../../src/server/storage.ts';
 
 const SCHOOL_ROLES: Role[] = [
   'DIRECTION',
@@ -143,6 +154,35 @@ describe('Self-service profile — all school roles', () => {
       expect(after.body.profile.fullName).toBe(fullName);
       expect(after.body.profile.city).toBe(payload.city);
     }
+  });
+
+  it('uploads and returns the authenticated user profile photo through the single profile route', async () => {
+    const token = tokens.PROFESSEUR;
+    const avatarData = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l1sAAAAASUVORK5CYII=';
+    const update = await request(app)
+      .put('/api/auth/profile')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ fullName: 'Compte PROFESSEUR', avatarData });
+
+    expect(update.status, JSON.stringify(update.body)).toBe(200);
+    expect(update.body.profile.avatarUrl).toBe(`https://storage.test/${organizationId}/profile-avatar.png`);
+    expect(vi.mocked(uploadFile)).toHaveBeenCalledWith(expect.objectContaining({
+      organizationId,
+      category: 'profile-avatar',
+      contentType: 'image/png',
+    }));
+
+    const reload = await request(app)
+      .get('/api/auth/profile')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+    expect(reload.body.profile.avatarUrl).toBe(update.body.profile.avatarUrl);
+
+    const invalid = await request(app)
+      .put('/api/auth/profile')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ fullName: 'Compte PROFESSEUR', avatarData: 'data:text/html;base64,PHNjcmlwdD4=' });
+    expect(invalid.status).toBe(400);
   });
 
   it('synchronizes linked student and personnel directory records', async () => {
