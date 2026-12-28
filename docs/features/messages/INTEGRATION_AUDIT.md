@@ -81,16 +81,24 @@ Chaque phase devra être vérifiée avant d’être déclarée terminée. Les ci
 
 - Tests unitaires de signalisation : présence heartbeat, renouvellement de bail uniquement pour une socket active, déconnexion d’un appareil sans déconnecter les autres, et notifications de messages.
 - Tests d’autorisation du relais : destinataire actif et membre de la conversation, rejet des comptes d’un autre établissement, des membres retirés, des comptes inactifs et des identifiants usurpés.
-- CI School Haïti : réussite sur le commit `737f0495d5070c218ae6c346ce959a4b69a8bbae`.
+- CI School Haïti : réussite sur le commit `69efab5d026b43fe15fda9f210d4849fb8f0ed20`.
 - Analyse de sécurité historique : réussite sur le même commit.
 
-## 6. Points non certifiés à ce stade
+## 6. Phase 4 — profils et statuts : implémentation et validation
+
+- Les gestionnaires dupliqués `GET /auth/profile` et `PUT /auth/profile` ont été supprimés au profit d’un seul parcours de lecture et de mise à jour.
+- Le gestionnaire unique accepte `avatarData`, valide les images PNG/JPEG/WEBP et limite la photo à 1,5 Mo avant de l’envoyer au stockage privé de l’établissement.
+- L’écran Profil conserve sa disposition ; un contrôle discret « Modifier la photo » est placé sous l’avatar. Après l’enregistrement, `refreshUser()` actualise l’avatar depuis la session School Haïti.
+- Tests de profil : rôles scolaires, mise à jour et relecture de la photo, rejet d’un format non autorisé.
+- Tests de statuts : enveloppes E2EE par destinataire, audience et confidentialité, consultation, expiration, suppression, téléversement et téléchargement de médias chiffrés PHOTO et VIDEO, rejet des enveloppes incompatibles et isolation inter-établissements.
+- CI School Haïti et analyse de sécurité historique : réussite sur le commit `a035a7d2fd44ec0c75a282a13faaa90a04c03d6e`.
+
+## 7. Points non certifiés à ce stade
 
 - Livraison réelle entre deux comptes connectés sur les services déployés.
 - Connexion WebSocket via le proxy Cloudflare vers Railway et reprise après coupure.
-- Configuration Redis et persistance des événements inter-instances.
-- Téléversement et téléchargement des pièces jointes sur le stockage privé actuellement utilisé.
-- Fonctionnement du téléversement de photo de profil après correction.
-- Parcours réel des statuts sur Android.
+- Configuration Redis et persistance des événements inter-instances sur l’environnement réellement déployé.
+- Téléversement et téléchargement des pièces jointes sur le stockage privé de production.
+- Parcours réel de la messagerie et des statuts sur Android, avec deux comptes et deux appareils.
 
 Aucune donnée fictive ne sera ajoutée à un environnement réel pour effectuer ces vérifications.
