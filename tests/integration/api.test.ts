@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import { createExpressApp } from '../../server.ts';
 import { initDatabase, db, client } from '../../src/db/index.ts';
-import { organizations, academicYears, classes, guardians, studentGuardians, studentEnrollments, studentClassHistory, schoolRequests, virtualClassSessions, virtualClassAttendance, users, personnel, personnelPermissions, documents, sessions, admissions, admissionDocuments, students, activationCodes, auditLogs, sessions } from '../../src/db/schema.ts';
+import { organizations, academicYears, classes, guardians, studentGuardians, studentEnrollments, studentClassHistory, schoolRequests, virtualClassSessions, virtualClassAttendance, users, personnel, personnelPermissions, documents, sessions, admissions, admissionDocuments, students, activationCodes, auditLogs } from '../../src/db/schema.ts';
 import { and, eq, sql } from 'drizzle-orm';
 import { deleteFile } from '../../src/server/storage.ts';
 import { createSession } from '../../src/server/auth.ts';
