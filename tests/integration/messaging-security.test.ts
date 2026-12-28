@@ -713,10 +713,15 @@ describe('School messaging tenant and membership security', () => {
       .set('Authorization', 'Bearer ' + outsiderToken);
     expect(deniedHistory.status).toBe(404);
 
+    const readSignal = vi.spyOn(redisClient, 'sendSignaling').mockResolvedValue(undefined);
     const markedRead = await request(app).post('/api/conversations/' + directConversationId + '/read')
       .set('Authorization', 'Bearer ' + recipientToken);
     expect(markedRead.status).toBe(200);
     expect(markedRead.body.read).toBe(true);
+    expect(readSignal).toHaveBeenCalledWith(ids.userA, expect.objectContaining({
+      type: 'MESSAGE_READ', conversationId: directConversationId, readerId: ids.memberA,
+    }));
+    readSignal.mockRestore();
     const senderHistory = await request(app).get('/api/conversations/' + directConversationId + '/messages?latest=true&page=1&limit=50&paginated=true')
       .set('Authorization', 'Bearer ' + tenantAToken);
     expect(senderHistory.body.data[0].readReceiptCount).toBe(1);
