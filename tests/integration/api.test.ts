@@ -598,6 +598,7 @@ describe('Institutional Setup & API Flow Integration', () => {
   afterAll(async () => {
     await db.delete(sessions).where(eq(sessions.userId, 'usr_student_lifecycle_revocation'));
     await db.delete(activationCodes).where(eq(activationCodes.id, 'act_lifecycle_revocation'));
+    await db.delete(studentLifecycleEvents).where(eq(studentLifecycleEvents.studentId, 'std_lifecycle_revocation'));
     await db.delete(students).where(eq(students.id, 'std_lifecycle_revocation'));
     await db.delete(users).where(eq(users.id, 'usr_student_lifecycle_revocation'));
     const [testAdmission] = await db.select({ id: admissions.id, convertedStudentId: admissions.convertedStudentId })
