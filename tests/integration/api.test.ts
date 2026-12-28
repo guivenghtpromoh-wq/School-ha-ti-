@@ -572,6 +572,7 @@ describe('Institutional Setup & API Flow Integration', () => {
 
     await db.delete(sessions).where(eq(sessions.userId, lifecycleUserId));
     await db.delete(activationCodes).where(eq(activationCodes.id, 'act_lifecycle_revocation'));
+    await db.delete(studentLifecycleEvents).where(eq(studentLifecycleEvents.studentId, lifecycleStudentId));
     await db.delete(students).where(eq(students.id, lifecycleStudentId));
     await db.delete(users).where(eq(users.id, lifecycleUserId));
   });
