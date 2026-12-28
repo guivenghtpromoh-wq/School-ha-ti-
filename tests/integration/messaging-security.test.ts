@@ -669,6 +669,54 @@ describe('School messaging tenant and membership security', () => {
     expect([403, 404]).toContain(upload.status);
   });
 
+  it('delivers persisted E2EE messages to the other member and records read receipts', async () => {
+    const [recipient] = await db.select().from(users).where(eq(users.id, ids.memberA)).limit(1);
+    if (!recipient) throw new Error('Messaging recipient fixture was not created.');
+    const recipientToken = await createSession(recipient);
+    const created = await request(app).post('/api/conversations')
+      .set('Authorization', 'Bearer ' + tenantAToken)
+      .send({ recipientId: ids.memberA });
+    expect([200, 201]).toContain(created.status);
+    directConversationId = created.body.id;
+
+    const senderKey = (await db.select({ key: users.publicKeyE2ee }).from(users).where(eq(users.id, ids.userA)).limit(1))[0].key!;
+    const signal = vi.spyOn(redisClient, 'sendSignaling').mockResolvedValue(undefined);
+    const sent = await request(app).post('/api/conversations/' + directConversationId + '/messages')
+      .set('Authorization', 'Bearer ' + tenantAToken)
+      .send({ ciphertext: 'Y2lwaGVydGV4dA==', iv: 'MDEyMzQ1Njc4OWFi', senderPublicKey: senderKey });
+    expect(sent.status).toBe(201);
+    expect(sent.body).toMatchObject({ conversationId: directConversationId, senderId: ids.userA, ciphertext: 'Y2lwaGVydGV4dA==' });
+    expect(Number.isNaN(Date.parse(sent.body.createdAt))).toBe(false);
+    expect(signal).toHaveBeenCalledWith(ids.memberA, expect.objectContaining({ type: 'NEW_MESSAGE', conversationId: directConversationId, messageId: sent.body.id }));
+    signal.mockRestore();
+
+    const persisted = await db.select().from(messages).where(eq(messages.id, sent.body.id)).limit(1);
+    expect(persisted).toHaveLength(1);
+    const inboxRow = await db.select().from(conversations).where(eq(conversations.id, directConversationId)).limit(1);
+    expect(inboxRow[0].lastMessageAt?.toISOString()).toBe(sent.body.createdAt);
+
+    const recipientHistory = await request(app).get('/api/conversations/' + directConversationId + '/messages?latest=true&page=1&limit=50&paginated=true')
+      .set('Authorization', 'Bearer ' + recipientToken);
+    expect(recipientHistory.status).toBe(200);
+    expect(recipientHistory.body.data).toHaveLength(1);
+    expect(recipientHistory.body.data[0]).toMatchObject({ id: sent.body.id, senderId: ids.userA, ciphertext: 'Y2lwaGVydGV4dA==' });
+
+    const outsider = await db.select().from(users).where(eq(users.id, ids.outsiderA)).limit(1);
+    const outsiderToken = await createSession(outsider[0]);
+    const deniedHistory = await request(app).get('/api/conversations/' + directConversationId + '/messages')
+      .set('Authorization', 'Bearer ' + outsiderToken);
+    expect(deniedHistory.status).toBe(404);
+
+    const markedRead = await request(app).post('/api/conversations/' + directConversationId + '/read')
+      .set('Authorization', 'Bearer ' + recipientToken);
+    expect(markedRead.status).toBe(200);
+    expect(markedRead.body.read).toBe(true);
+    const senderHistory = await request(app).get('/api/conversations/' + directConversationId + '/messages?latest=true&page=1&limit=50&paginated=true')
+      .set('Authorization', 'Bearer ' + tenantAToken);
+    expect(senderHistory.body.data[0].readReceiptCount).toBe(1);
+    await db.delete(sessions).where(eq(sessions.userId, ids.outsiderA));
+  });
+
   it('stores message reactions for active members only and isolates tenants', async () => {
     const messageId = 'msg_security_reaction';
     await db.insert(messages).values({ id: messageId, conversationId: ids.groupA, senderId: ids.userA, ciphertext: 'Y2lwaGVydGV4dA==', iv: 'MDEyMzQ1Njc4OWFi', senderPublicKey: '{}'});
