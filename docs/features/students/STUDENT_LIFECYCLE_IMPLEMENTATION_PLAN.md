@@ -2,7 +2,7 @@
 
 **Branche :** `feat/direction-permissions-governance`  
 **PR unique :** #122  
-**Statut :** Phases 1, 2, 3 et 4 validées par CI complète ; Phase 5 en cours.
+**Statut :** Phases 1 à 4 validées ; Phase 5 — code et CI validés, clôture opérationnelle en attente.
 
 ## Objectif
 
@@ -140,7 +140,7 @@ Travaux intégrés dans la branche :
 La Phase 4 est validée. Le PR reste ouvert, en brouillon et non fusionné.
 
 
-## Avancement Phase 5 — en cours
+## Avancement Phase 5 — code et CI validés, clôture opérationnelle en attente
 
 Audit du périmètre de sortie et d'archivage :
 
@@ -172,3 +172,15 @@ Points restant avant validation :
 - Exécuter migrations, TypeScript, tests, audits, builds frontend et conteneur de production sur le commit final, puis corriger tout échec.
 
 La Phase 5 n'est pas considérée comme terminée avant réussite de la CI complète et validation des limites opérationnelles de sauvegarde/restauration.
+
+
+### Validation CI Phase 5 — commit `94142ec707b36c1090750b1f898b794dc0484875`
+
+- CI Push : réussite.
+- CI Pull Request : réussite.
+- Scans de secrets Push et Pull Request : réussite.
+- Migrations PostgreSQL 16 isolées et chaîne de migrations commise : réussite.
+- TypeScript, tests automatisés, audit sécurité des dépendances, audit des licences, build frontend et conteneur de production : réussite.
+- La fixture auteur référencée par les événements de cycle de vie immuables est conservée dans le nettoyage de test ; ses sessions de test sont supprimées.
+
+**Contrôles opérationnels non exécutés :** restauration réelle PostgreSQL + objets de stockage dans un environnement isolé, approbation des durées de conservation par catégorie documentaire et vérification opérationnelle de la quarantaine/purge. La Phase 5 ne peut pas être annoncée comme entièrement terminée tant que ces contrôles ne sont pas documentés.
