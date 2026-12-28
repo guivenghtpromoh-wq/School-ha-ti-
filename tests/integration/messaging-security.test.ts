@@ -692,8 +692,12 @@ describe('School messaging tenant and membership security', () => {
 
     const persisted = await db.select().from(messages).where(eq(messages.id, sent.body.id)).limit(1);
     expect(persisted).toHaveLength(1);
-    const inboxRow = await db.select().from(conversations).where(eq(conversations.id, directConversationId)).limit(1);
-    expect(inboxRow[0].lastMessageAt?.toISOString()).toBe(sent.body.createdAt);
+    const inbox = await request(app).get('/api/conversations')
+      .set('Authorization', 'Bearer ' + tenantAToken);
+    expect(inbox.status).toBe(200);
+    const inboxConversation = inbox.body.find((item: any) => item.id === directConversationId);
+    expect(inboxConversation).toBeDefined();
+    expect(Date.parse(inboxConversation.lastMessageAt)).toBe(Date.parse(sent.body.createdAt));
 
     const recipientHistory = await request(app).get('/api/conversations/' + directConversationId + '/messages?latest=true&page=1&limit=50&paginated=true')
       .set('Authorization', 'Bearer ' + recipientToken);
