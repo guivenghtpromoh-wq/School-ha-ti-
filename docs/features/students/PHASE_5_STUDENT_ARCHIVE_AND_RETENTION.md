@@ -61,6 +61,16 @@ Une restauration de production n'est pas exécutée dans le cadre de cette PR. A
 
 Une sauvegarde déclarée « réussie » sans exercice de restauration ne satisfait pas le critère de restauration.
 
+## Audit complémentaire des routes de présence et des documents
+
+Audit effectué sur les routes de la branche :
+
+- Les routes de consultation des séances et des feuilles de présence sont réservées à la Direction et aux professeurs ; les professeurs doivent être affectés à la classe et, pour une matière, à l'affectation correspondante.
+- La création/mise à jour d'une feuille de présence vérifie en lot que chaque élève appartient au tenant et à la classe ciblée et que son statut est `ENROLLED` ou `ACTIVE`. Une sortie ne peut donc pas être ajoutée à une nouvelle feuille de présence.
+- Les documents liés à un élève appliquent le contrôle de statut via `requireStudentAccess` pour les accès élève/parent/professeur. La Direction conserve l'accès administratif historique dans son tenant.
+- Les téléchargements locaux et protégés vérifient le tenant, le rattachement du document et les permissions particulières pour les catégories médicales, disciplinaires et RH. Les URLs privées ne sont pas exposées dans l'export d'archive.
+- Les registres historiques restent consultables par la Direction et par un professeur autorisé sur sa classe ; cette consultation historique ne réactive pas l'accès portail de l'élève sorti.
+
 ## Vérifications automatisées ajoutées
 
 - Accès étudiant, parent et professeur refusé après suspension et sortie ; accès historique Direction maintenu.
@@ -71,10 +81,10 @@ Une sauvegarde déclarée « réussie » sans exercice de restauration ne satisf
 
 ## Limites restantes avant clôture
 
-- CI finale obligatoire pour exécuter les nouveaux tests d'intégration et de sécurité.
-- Compléter l'inventaire des routes de présence et des routes documentaires qui n'utilisent pas les helpers centraux, puis ajouter les tests manquants.
+- CI finale : terminée avec succès sur le commit `94142ec707b36c1090750b1f898b794dc0484875` (Push et Pull Request).
+- Compléter les tests ciblés d'accès aux feuilles de présence historiques après sortie, si la politique de l'établissement exige de restreindre également l'historique aux professeurs.
 - Ajouter une validation opérationnelle documentée de restauration dans un environnement isolé.
 - Définir les durées de conservation propres à chaque catégorie avec les responsables de l'établissement.
 - Exécuter CI complète : migrations, TypeScript, tests, audits, builds frontend et conteneur.
 
-**Statut : en cours.** Cette phase ne sera déclarée terminée qu'après correction de tous les échecs et validation de la CI complète. Les opérations de restauration réelle et l'approbation des durées légales de conservation restent des contrôles d'exploitation, pas des affirmations de CI.
+**Statut : code et CI validés ; clôture opérationnelle en attente.** La CI Push et Pull Request a réussi sur `94142ec707b36c1090750b1f898b794dc0484875`, y compris migrations PostgreSQL isolées, tests automatisés, TypeScript, audits de dépendances/licences, build frontend et conteneur de production. Les validations de restauration réelle et l'approbation des durées légales de conservation restent obligatoires avant de déclarer la Phase 5 entièrement terminée ; elles ne peuvent pas être remplacées par des tests simulés.
