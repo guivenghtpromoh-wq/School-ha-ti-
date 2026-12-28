@@ -424,7 +424,8 @@ export const redisClient = {
     }
     if (isProduction) throw new Error('[REDIS_PRODUCTION_VIOLATION] Presence leases cannot fall back to memory in production.');
 
-    const leases = (await this.get<Record<string, number>>(key)) || {};
+    const storedLeases = await this.get(key);
+    const leases: Record<string, number> = storedLeases && typeof storedLeases === 'object' ? storedLeases as Record<string, number> : {};
     for (const [id, expiry] of Object.entries(leases)) if (expiry <= now) delete leases[id];
     if (action === 'remove') delete leases[connectionId];
     else if (action === 'touch') leases[connectionId] = now + ttlSeconds * 1000;
@@ -476,11 +477,6 @@ export const redisClient = {
   async getLastSeen(userId: string): Promise<string | null> {
     const value = await this.get(`presence:lastSeen:${userId}`);
     return typeof value === 'string' ? value : null;
-  },
-
-  async removePresence(userId: string): Promise<void> {
-    await this.del(`presence:${userId}`);
-    await this.publish('presence:updates', { type: 'PRESENCE_REMOVED', userId });
   },
 
   /**
