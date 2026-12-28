@@ -161,11 +161,14 @@ Travaux Phase 5 déjà intégrés, validation en attente :
 
 Points restant avant validation :
 
-- Tester les révocations de sessions et de codes d'activation sur les transitions de sortie.
-- Vérifier que les endpoints pédagogiques, financiers, documentaires et de messagerie n'offrent aucun accès résiduel aux comptes sortis.
-- Audit complémentaire : le contrôle `requireFinanceAccess` permettait encore à un élève de consulter ses propres factures après changement de statut. Le contrôle exige désormais un statut `ENROLLED` ou `ACTIVE` ; les tests IDOR couvrent la suspension, le transfert, la diplomation et l'archivage pour les accès dossier, finances et évaluations.
-- Définir une politique de conservation par catégorie documentaire et un processus de purge approuvé, sans supprimer automatiquement les archives légales.
-- Ajouter/valider les contrôles de restauration en environnement isolé et la matrice multi-rôles / multi-établissements.
-- Exécuter migrations, TypeScript, tests, audits, builds frontend et conteneur de production, puis corriger tout échec.
+- Tests d'intégration ajoutés pour vérifier la révocation des sessions lors d'une suspension, leur maintien en révocation après réactivation, puis la désactivation du compte, la révocation de toutes les sessions et des codes d'activation lors d'un transfert.
+- Contrôle d'accès transversal renforcé : les tests IDOR couvrent désormais dossier, finances, évaluations, documents liés à l'élève (y compris lorsque l'élève est le téléverseur) et messagerie pour suspension, transfert, diplomation et archivage.
+- Correction d'un contournement documentaire : l'identité du téléverseur ne permet plus de contourner le statut du dossier lorsque le document est lié à un élève.
+- Les membres ELEVE ne peuvent plus utiliser une ancienne appartenance à une conversation après suspension/sortie ; les professeurs doivent conserver un profil personnel actif.
+- Le contrôle `requireFinanceAccess` exige un statut `ENROLLED` ou `ACTIVE` pour les accès élève/parent aux factures ; les tests couvrent les statuts de sortie.
+- Vérifier aussi les parcours de présence et toutes les routes de téléchargement/consultation documentaire qui ne passent pas par les helpers centraux.
+- Définir une politique de conservation par catégorie documentaire avec approbation des responsables de l'établissement ; aucune durée légale ne sera inventée.
+- Exécuter un exercice réel de restauration PostgreSQL + stockage dans un environnement isolé, avec accès autorisé et preuves d'intégrité.
+- Exécuter migrations, TypeScript, tests, audits, builds frontend et conteneur de production sur le commit final, puis corriger tout échec.
 
 La Phase 5 n'est pas considérée comme terminée avant réussite de la CI complète et validation des limites opérationnelles de sauvegarde/restauration.

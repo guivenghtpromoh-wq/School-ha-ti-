@@ -63,15 +63,16 @@ Une sauvegarde déclarée « réussie » sans exercice de restauration ne satisf
 
 ## Vérifications automatisées ajoutées
 
-- Accès étudiant, parent et professeur refusé après archivage ; accès historique Direction maintenu.
+- Accès étudiant, parent et professeur refusé après suspension et sortie ; accès historique Direction maintenu.
 - Export administratif autorisé uniquement dans le tenant et sans URL de stockage.
-- Révocation des sessions et codes d'activation intégrée aux transitions de sortie.
+- Tests d'intégration de révocation des sessions à la suspension, réactivation sans rétablir les anciennes sessions, puis désactivation du compte et révocation des sessions/codes d'activation au transfert.
+- Tests IDOR transversaux pour dossier, finances, évaluations, documents liés à l'élève et messagerie ; un téléverseur ne contourne pas les restrictions de statut d'un document rattaché à un élève.
 - Les tests de régression existants des phases 1 à 4 restent obligatoires.
 
 ## Limites restantes avant clôture
 
-- Vérifier les révocations par tests d'intégration avec un compte élève réellement lié et des sessions/codes actifs.
-- Contrôler les routes transversales (notes, présence, finances, documents, messagerie) avec un compte suspendu, transféré, diplômé et archivé.
+- CI finale obligatoire pour exécuter les nouveaux tests d'intégration et de sécurité.
+- Compléter l'inventaire des routes de présence et des routes documentaires qui n'utilisent pas les helpers centraux, puis ajouter les tests manquants.
 - Ajouter une validation opérationnelle documentée de restauration dans un environnement isolé.
 - Définir les durées de conservation propres à chaque catégorie avec les responsables de l'établissement.
 - Exécuter CI complète : migrations, TypeScript, tests, audits, builds frontend et conteneur.
