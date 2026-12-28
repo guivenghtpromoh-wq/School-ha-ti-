@@ -140,7 +140,7 @@ export function validateEnvironment(): ValidatedEnv {
     // WebSocket signaling needs Redis Pub/Sub subscriptions. Upstash REST alone
     // can publish key/value commands but cannot keep a native SUBSCRIBE connection.
     const nativeRedisUrl = process.env.REDIS_URL?.trim() || '';
-    if (!/^rediss?:\\/\\//.test(nativeRedisUrl)) {
+    if (!/^rediss?:\/\//.test(nativeRedisUrl)) {
       errors.push('REDIS_URL doit contenir une URL Redis native redis:// ou rediss:// en production pour le Pub/Sub WebSocket ; UPSTASH_REDIS_REST_URL seul ne suffit pas.');
     }
     if (process.env.UPSTASH_REDIS_REST_URL && !process.env.UPSTASH_REDIS_REST_TOKEN?.trim()) {
