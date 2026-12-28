@@ -7234,6 +7234,7 @@ apiRouter.delete('/conversations/:id/members/:userId', requireAuth, async (req: 
 // Send Message (Ciphertext payload for E2EE)
 const handleSendMessage = async (req: AuthenticatedRequest, res: Response) => {
   try {
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
     const conversationId = req.params.id || req.body?.conversationId;
     const { ciphertext, iv, senderPublicKey, attachmentUrl } = req.body || {};
     const organizationId = req.user?.organizationId;
@@ -8499,6 +8500,7 @@ apiRouter.post('/conversations/:id/messages', requireAuth, messagingSendRateLimi
 // Get Messages for Conversation
 const handleGetMessages = async (req: AuthenticatedRequest, res: Response) => {
   try {
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
     const organizationId = req.user?.organizationId;
     if (!organizationId || req.user?.scope === 'PLATFORM') {
       return res.status(403).json({ error: 'Accès réservé aux membres d’un établissement.' });
