@@ -647,7 +647,7 @@ describe('Institutional Setup & API Flow Integration', () => {
     await db.delete(personnel).where(eq(personnel.organizationId, 'org_test_2'));
     await db.delete(sessions).where(eq(sessions.userId, 'usr_doc_tenant_a'));
     await db.delete(sessions).where(eq(sessions.userId, 'usr_doc_tenant_b'));
-    await db.delete(users).where(eq(users.id, 'usr_doc_tenant_a'));
+    // Retain usr_doc_tenant_a: immutable student lifecycle events reference it as their actor.
     await db.delete(users).where(eq(users.id, 'usr_doc_tenant_b'));
     await db.delete(sessions).where(eq(sessions.userId, 'usr_teacher_academic'));
     await db.delete(sessions).where(eq(sessions.userId, 'usr_student_academic'));
