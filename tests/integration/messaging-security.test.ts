@@ -685,6 +685,7 @@ describe('School messaging tenant and membership security', () => {
       .set('Authorization', 'Bearer ' + tenantAToken)
       .send({ ciphertext: 'Y2lwaGVydGV4dA==', iv: 'MDEyMzQ1Njc4OWFi', senderPublicKey: senderKey });
     expect(sent.status).toBe(201);
+    expect(sent.headers['cache-control']).toContain('no-store');
     expect(sent.body).toMatchObject({ conversationId: directConversationId, senderId: ids.userA, ciphertext: 'Y2lwaGVydGV4dA==' });
     expect(Number.isNaN(Date.parse(sent.body.createdAt))).toBe(false);
     expect(signal).toHaveBeenCalledWith(ids.memberA, expect.objectContaining({ type: 'NEW_MESSAGE', conversationId: directConversationId, messageId: sent.body.id }));
@@ -702,6 +703,7 @@ describe('School messaging tenant and membership security', () => {
     const recipientHistory = await request(app).get('/api/conversations/' + directConversationId + '/messages?latest=true&page=1&limit=50&paginated=true')
       .set('Authorization', 'Bearer ' + recipientToken);
     expect(recipientHistory.status).toBe(200);
+    expect(recipientHistory.headers['cache-control']).toContain('no-store');
     expect(recipientHistory.body.data).toHaveLength(1);
     expect(recipientHistory.body.data[0]).toMatchObject({ id: sent.body.id, senderId: ids.userA, ciphertext: 'Y2lwaGVydGV4dA==' });
 
