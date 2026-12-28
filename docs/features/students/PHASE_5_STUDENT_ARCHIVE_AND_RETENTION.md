@@ -48,6 +48,19 @@ Principes obligatoires :
 
 ## Sauvegarde et restauration — procédure de validation
 
+Les scripts opérationnels versionnés sont `scripts/backup-postgres.sh` et `scripts/restore-postgres.sh`, appelés par `npm run db:backup` et `npm run db:restore`.
+
+### Exercice PostgreSQL contrôlé
+
+1. Préparer un environnement de restauration isolé, une base vide et une URL de connexion distincte de la production.
+2. Fournir `BACKUP_SOURCE_DATABASE_URL`, `BACKUP_ENCRYPTION_KEY` et, si nécessaire, `BACKUP_DIR` au script de sauvegarde. La clé de chiffrement doit être stockée séparément de l'artefact.
+3. Vérifier le fichier `.sha256` généré et transférer l'artefact chiffré vers un emplacement de sauvegarde indépendant.
+4. Pour restaurer, fournir `BACKUP_FILE`, `BACKUP_ENCRYPTION_KEY`, `RESTORE_DATABASE_URL`, `PRODUCTION_DATABASE_URL` et `RESTORE_TARGET_APPROVED=YES` uniquement après vérification manuelle de la cible isolée.
+5. Le script contrôle le checksum, le déchiffrement, la lisibilité de l'archive et le fait que la base cible soit vide avant d'appeler `pg_restore`. Il refuse une URL textuellement identique à l'URL de production.
+6. Après restauration, appliquer les contrôles d'intégrité ci-dessous et consigner le résultat. Ne jamais utiliser une base de production comme cible de cet exercice.
+
+La CI valide la syntaxe des scripts et leurs garde-fous au moyen d'outils PostgreSQL simulés. Ce test ne constitue pas un exercice de restauration réelle.
+
 Une restauration de production n'est pas exécutée dans le cadre de cette PR. Avant mise en production, l'équipe d'exploitation doit :
 
 1. Vérifier qu'une sauvegarde PostgreSQL récente et chiffrée est disponible.
@@ -60,6 +73,22 @@ Une restauration de production n'est pas exécutée dans le cadre de cette PR. A
 8. Documenter le point de restauration, la durée, les écarts et l'approbation de l'équipe responsable.
 
 Une sauvegarde déclarée « réussie » sans exercice de restauration ne satisfait pas le critère de restauration.
+
+### Registre de conservation à approuver
+
+Aucune durée n'est préremplie : les champs doivent être décidés par l'établissement et validés par le responsable juridique ou compétent. Tant que ce registre n'est pas approuvé, aucune purge automatique de documents officiels ou de dossiers élèves ne doit être activée.
+
+| Catégorie | Durée approuvée | Déclencheur de calcul | Responsable approbateur | Gel légal / litige |
+|---|---|---|---|---|
+| Dossier administratif élève | À définir | À définir | À renseigner | À définir |
+| Inscriptions annuelles et historique de classe | À définir | À définir | À renseigner | À définir |
+| Pièces justificatives d'admission | À définir | À définir | À renseigner | À définir |
+| Documents scolaires officiels | À définir | À définir | À renseigner | À définir |
+| Documents médicaux | À définir selon règles spécifiques | À définir | À renseigner | À définir |
+| Documents disciplinaires | À définir selon règles spécifiques | À définir | À renseigner | À définir |
+| Fichiers temporaires et objets orphelins | À définir après quarantaine | Date de mise en quarantaine | À renseigner | Exclusion obligatoire |
+| Événements d'audit immuables | À définir selon obligations applicables | À définir | À renseigner | Exclusion obligatoire |
+
 
 ## Audit complémentaire des routes de présence et des documents
 
@@ -82,9 +111,8 @@ Audit effectué sur les routes de la branche :
 ## Limites restantes avant clôture
 
 - CI finale : terminée avec succès sur le commit `94142ec707b36c1090750b1f898b794dc0484875` (Push et Pull Request).
-- Compléter les tests ciblés d'accès aux feuilles de présence historiques après sortie, si la politique de l'établissement exige de restreindre également l'historique aux professeurs.
-- Ajouter une validation opérationnelle documentée de restauration dans un environnement isolé.
-- Définir les durées de conservation propres à chaque catégorie avec les responsables de l'établissement.
-- Exécuter CI complète : migrations, TypeScript, tests, audits, builds frontend et conteneur.
+- Tests ciblés de consultation des registres historiques après sortie : à compléter si l'établissement décide de restreindre aussi l'historique enseignant ; la règle actuelle conserve l'historique à la Direction et aux professeurs autorisés sur leur classe.
+- Exercice réel de restauration PostgreSQL et des objets privés : non exécuté, car il nécessite un jeu de sauvegarde et des accès d'exploitation qui ne sont pas fournis dans le dépôt.
+- Durées de conservation par catégorie : à faire approuver par les responsables de l'établissement avant toute purge.
 
 **Statut : code et CI validés ; clôture opérationnelle en attente.** La CI Push et Pull Request a réussi sur `94142ec707b36c1090750b1f898b794dc0484875`, y compris migrations PostgreSQL isolées, tests automatisés, TypeScript, audits de dépendances/licences, build frontend et conteneur de production. Les validations de restauration réelle et l'approbation des durées légales de conservation restent obligatoires avant de déclarer la Phase 5 entièrement terminée ; elles ne peuvent pas être remplacées par des tests simulés.
