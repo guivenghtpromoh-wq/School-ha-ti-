@@ -69,13 +69,20 @@ Le code n’indique donc pas une messagerie entièrement sans backend : les rout
 
 Chaque phase devra être vérifiée avant d’être déclarée terminée. Les cinq phases resteront dans la même branche et le même PR.
 
-## 5. Phase 3 — corrections de fiabilité en cours
+## 5. Phase 3 — temps réel : implémentation et validation
 
 - La présence Redis est désormais conçue comme un bail par connexion WebSocket/appareil, avec expiration et renouvellement à chaque réponse `pong`. La fermeture d’un appareil retire uniquement son propre bail ; les autres appareils et instances continuent de maintenir l’utilisateur en ligne.
 - Le serveur renouvelle le bail toutes les 30 secondes via le heartbeat WebSocket ; le bail Redis expire après 60 secondes en l’absence de renouvellement.
 - Le client resynchronise conversations, invitations et notifications à la reconnexion et au retour au premier plan. Le polling existant reste le mécanisme de secours.
 - En cas d’échec de l’API de lecture, le compteur non lu est restauré au lieu de rester masqué.
-- Le Pub/Sub WebSocket exige une connexion Redis native `REDIS_URL` (`redis://` ou `rediss://`). Upstash REST seul ne fournit pas de souscription Redis persistante ; la validation de l’environnement de production échoue désormais clairement si cette connexion manque.
+- Le Pub/Sub WebSocket exige une connexion Redis native `REDIS_URL` (`redis://` ou `rediss://`). Upstash REST seul ne fournit pas de souscription Redis persistante ; `validateEnvironment()` refuse le démarrage en production si cette connexion manque.
+
+### Validation Phase 3
+
+- Tests unitaires de signalisation : présence heartbeat, renouvellement de bail uniquement pour une socket active, déconnexion d’un appareil sans déconnecter les autres, et notifications de messages.
+- Tests d’autorisation du relais : destinataire actif et membre de la conversation, rejet des comptes d’un autre établissement, des membres retirés, des comptes inactifs et des identifiants usurpés.
+- CI School Haïti : réussite sur le commit `737f0495d5070c218ae6c346ce959a4b69a8bbae`.
+- Analyse de sécurité historique : réussite sur le même commit.
 
 ## 6. Points non certifiés à ce stade
 
