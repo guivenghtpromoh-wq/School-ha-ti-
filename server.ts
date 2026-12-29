@@ -16,6 +16,7 @@ import crypto from 'crypto';
 import dotenv from 'dotenv';
 import { validateEnvironment } from './src/server/env.ts';
 import { SignalingBroker, type AuthenticatedSocket } from './src/server/signaling.ts';
+import { authorizeMessageRelay } from './src/server/authorization.ts';
 import { generateSecureBase32Secret } from './src/utils/totp.ts';
 import { encryptBootstrapMfaSecret } from './src/server/crypto.ts';
 
@@ -424,7 +425,14 @@ async function startServer() {
         const recipientId = data.type === 'NEW_MESSAGE' ? data.recipientId : data.targetUserId;
         if (['CALL_OFFER', 'CALL_ANSWER', 'ICE_CANDIDATE', 'CALL_HANGUP'].includes(data.type) &&
             (typeof data.callId !== 'string' || !/^[a-f0-9-]{36}$/i.test(data.callId))) return;
-        if (['CALL_OFFER', 'ICE_CANDIDATE', 'NEW_MESSAGE'].includes(data.type)) {
+        if (data.type === 'NEW_MESSAGE') {
+          // Conversation membership + message authorship + tenant check; forwards ids only.
+          const relay = await authorizeMessageRelay(currentUserId, currentOrgId, data);
+          if (!relay) return;
+          await signalingBroker.handleMessage(currentUserId, currentOrgId, relay);
+          return;
+        }
+        if (['CALL_OFFER', 'ICE_CANDIDATE'].includes(data.type)) {
           if (typeof recipientId !== 'string' || !recipientId || recipientId.length > 160) return;
           const [recipient] = await db
             .select({ id: users.id })

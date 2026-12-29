@@ -12,8 +12,10 @@ import {
   classes,
   subjects,
   documents,
+  users,
+  messages,
 } from '../db/schema.ts';
-import { eq, and } from 'drizzle-orm';
+import { eq, and, inArray } from 'drizzle-orm';
 import type { User } from '../types/index.ts';
 
 /**
@@ -284,6 +286,72 @@ export async function requireConversationMembership(user: User, conversationId: 
     .limit(1);
 
   return member.length > 0;
+}
+
+export interface MessageRelayPayload {
+  type: 'NEW_MESSAGE';
+  recipientId: string;
+  conversationId: string;
+  messageId: string;
+}
+
+const RELAY_ID_MAX = 160;
+const isRelayId = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= RELAY_ID_MAX;
+
+/**
+ * Authorizes a realtime NEW_MESSAGE relay (WebSocket) and returns the only fields allowed
+ * to be forwarded, or null. Never trusts client-provided ids:
+ * - the conversation belongs to the sender's organization;
+ * - sender and recipient are distinct members of that conversation;
+ * - the recipient is an active user of the same organization;
+ * - the message exists in that conversation and was written by the sender.
+ */
+export async function authorizeMessageRelay(
+  senderId: string,
+  senderOrgId: string,
+  raw: Record<string, unknown>,
+): Promise<MessageRelayPayload | null> {
+  const { recipientId, conversationId, messageId } = raw;
+  if (!senderId || !senderOrgId) return null;
+  if (!isRelayId(recipientId) || !isRelayId(conversationId) || !isRelayId(messageId)) return null;
+  if (recipientId === senderId) return null;
+
+  const [conversation] = await db
+    .select({ id: conversations.id })
+    .from(conversations)
+    .where(and(eq(conversations.id, conversationId), eq(conversations.organizationId, senderOrgId)))
+    .limit(1);
+  if (!conversation) return null;
+
+  const members = await db
+    .select({ userId: conversationMembers.userId })
+    .from(conversationMembers)
+    .where(and(
+      eq(conversationMembers.conversationId, conversationId),
+      inArray(conversationMembers.userId, [senderId, recipientId]),
+    ));
+  const memberIds = new Set(members.map((m) => m.userId));
+  if (!memberIds.has(senderId) || !memberIds.has(recipientId)) return null;
+
+  const [recipient] = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(and(eq(users.id, recipientId), eq(users.organizationId, senderOrgId), eq(users.isActive, true)))
+    .limit(1);
+  if (!recipient) return null;
+
+  const [message] = await db
+    .select({ id: messages.id })
+    .from(messages)
+    .where(and(
+      eq(messages.id, messageId),
+      eq(messages.conversationId, conversationId),
+      eq(messages.senderId, senderId),
+    ))
+    .limit(1);
+  if (!message) return null;
+
+  return { type: 'NEW_MESSAGE', recipientId, conversationId, messageId };
 }
 
 /**
