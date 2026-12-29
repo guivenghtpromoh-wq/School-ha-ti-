@@ -85,6 +85,13 @@
       "when": 1797474000000,
       "tag": "0036_campuslink_social",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798041600000,
+      "tag": "0037_academic_calendar",
+      "breakpoints": true
     }
   ]
 }
