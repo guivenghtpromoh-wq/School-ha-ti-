@@ -298,9 +298,9 @@ export const CoursesManager: React.FC = () => {
           <label className="block text-xs font-semibold text-[#46534B]">Rechercher un support
             <input type="search" value={courseSearch} onChange={event=>setCourseSearch(event.target.value)} placeholder="Titre, enseignant, matière…" className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D8E1DA] px-3 text-sm outline-none focus:border-[#0B3D2E]" />
           </label>
-          <label className="block text-xs font-semibold text-[#46534B]">Classe
+          {user?.role !== 'ELEVE' && <label className="block text-xs font-semibold text-[#46534B]">Classe
             <select value={courseClassFilter} onChange={event=>setCourseClassFilter(event.target.value)} className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D8E1DA] bg-white px-3 text-sm"><option value="ALL">Toutes les classes</option>{Array.from(new Map(courses.map(course=>[course.classId,course.className||course.classId])).entries()).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select>
-          </label>
+          </label>}
           <label className="block text-xs font-semibold text-[#46534B]">Matière
             <select value={courseSubjectFilter} onChange={event=>setCourseSubjectFilter(event.target.value)} className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D8E1DA] bg-white px-3 text-sm"><option value="ALL">Toutes les matières</option>{Array.from(new Map(courses.map(course=>[course.subjectId,course.subjectName||course.subjectId])).entries()).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select>
           </label>
