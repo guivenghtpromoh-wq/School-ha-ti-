@@ -1,6 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { Phone, PhoneOff, Mic, MicOff, Video, VideoOff } from 'lucide-react';
 
 export type CallType = 'AUDIO' | 'VIDEO';
 
@@ -25,7 +24,25 @@ interface CallContextType {
   endCall: () => void;
   toggleMute: () => void;
   toggleVideo: () => void;
+  /** Real-time signaling socket state (shared by calls and messaging). */
+  signalingState: SignalingState;
+  /** Last call failure, cleared when a new call starts. Never simulated. */
+  callError: CallError | null;
+  clearCallError: () => void;
+  /** Peer connection state, used for the reconnection UI. */
+  connectionState: RTCPeerConnectionState | 'idle';
+  /** Name of the peer of the current call (outgoing or accepted). */
+  activePeerName: string | null;
+  /** User id of the peer of the current call. */
+  activePeerId: string | null;
+  /** Subscribe to non-call signaling events (e.g. NEW_MESSAGE). Returns an unsubscribe function. */
+  subscribeSignal: (listener: (msg: any) => void) => () => void;
+  /** Relay a NEW_MESSAGE notification through the existing signaling server. */
+  notifyNewMessage: (recipientId: string, conversationId: string, messageId: string) => boolean;
 }
+
+export type SignalingState = 'connecting' | 'open' | 'closed';
+export type CallError = 'SIGNALING_UNAVAILABLE' | 'MEDIA_PERMISSION_DENIED' | 'MEDIA_UNAVAILABLE' | 'CONNECTION_FAILED';
 
 const CallContext = createContext<CallContextType | undefined>(undefined);
 
@@ -50,6 +67,19 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const pendingRemoteIceRef = useRef<RTCIceCandidateInit[]>([]);
   const signalingReadyRef = useRef(false);
   const iceServersRef = useRef<RTCIceServer[]>([{ urls: 'stun:stun.l.google.com:19302' }]);
+  const [signalingState, setSignalingState] = useState<SignalingState>('connecting');
+  const [callError, setCallError] = useState<CallError | null>(null);
+  const [connectionState, setConnectionState] = useState<RTCPeerConnectionState | 'idle'>('idle');
+  const [activePeerName, setActivePeerName] = useState<string | null>(null);
+  const [activePeerId, setActivePeerId] = useState<string | null>(null);
+  const signalListenersRef = useRef<Set<(msg: any) => void>>(new Set());
+
+  const classifyMediaError = (err: unknown): CallError => {
+    const name = (err as { name?: string })?.name;
+    if (name === 'NotAllowedError' || name === 'SecurityError') return 'MEDIA_PERMISSION_DENIED';
+    if (name === 'NotFoundError' || name === 'NotReadableError' || name === 'OverconstrainedError') return 'MEDIA_UNAVAILABLE';
+    return 'CONNECTION_FAILED';
+  };
 
   const sendSignaling = (payload: Record<string, unknown>): boolean => {
     const ws = wsRef.current;
@@ -102,6 +132,9 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setIncomingCaller(null);
     setIsMuted(false);
     setIsVideoOff(false);
+    setConnectionState('idle');
+    setActivePeerName(null);
+    setActivePeerId(null);
   };
 
   useEffect(() => {
@@ -124,6 +157,10 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const ws = new WebSocket(protocol + '//' + window.location.host + '/ws/signaling');
     wsRef.current = ws;
+    setSignalingState('connecting');
+    ws.onopen = () => {
+      if (wsRef.current === ws) setSignalingState('open');
+    };
 
     ws.onmessage = async (evt) => {
       try {
@@ -165,6 +202,10 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
           }
         } else if (msg.type === 'CALL_HANGUP') {
           if (msg.callId === callIdRef.current) cleanupCall();
+        } else {
+          for (const listener of signalListenersRef.current) {
+            try { listener(msg); } catch { /* listener errors must not break signaling */ }
+          }
         }
       } catch (err) {
         console.error('Signaling error', err);
@@ -174,6 +215,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     ws.onclose = () => {
       if (wsRef.current === ws) {
         wsRef.current = null;
+        setSignalingState('closed');
         if (callIdRef.current) cleanupCall();
       }
     };
@@ -201,6 +243,11 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (callId) sendSignaling({ type: 'ICE_CANDIDATE', callId, targetUserId, candidate });
     };
 
+    pc.onconnectionstatechange = () => {
+      setConnectionState(pc.connectionState);
+      if (pc.connectionState === 'failed') setCallError('CONNECTION_FAILED');
+    };
+
     pc.ontrack = (event) => {
       if (event.streams && event.streams[0]) setRemoteStream(event.streams[0]);
     };
@@ -213,6 +260,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!user || !targetUserId || callIdRef.current) return;
     if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) {
       console.error('The secure signaling connection is not ready.');
+      setCallError('SIGNALING_UNAVAILABLE');
       return;
     }
 
@@ -224,6 +272,10 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       pendingRemoteIceRef.current = [];
       signalingReadyRef.current = false;
       setCallType(type);
+      setCallError(null);
+      setActivePeerName(targetName);
+      setActivePeerId(targetUserId);
+      setConnectionState('new');
 
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: type === 'VIDEO' });
       localStreamRef.current = stream;
@@ -237,7 +289,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
         type: 'CALL_OFFER',
         callId,
         targetUserId,
-        callerName: user.name || user.email,
+        callerName: (user as { fullName?: string }).fullName || user.name || user.email,
         callType: type,
         sdp: pc.localDescription,
       });
@@ -247,6 +299,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setIsInCall(true);
     } catch (err) {
       console.error('Failed to start call', err);
+      setCallError(classifyMediaError(err));
       cleanupCall();
     }
   };
@@ -261,6 +314,10 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       setIsReceivingCall(false);
       setCallType(incomingCaller.type);
+      setCallError(null);
+      setActivePeerName(incomingCaller.name);
+      setActivePeerId(incomingCaller.id);
+      setConnectionState('new');
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: true,
         video: incomingCaller.type === 'VIDEO',
@@ -287,6 +344,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setIsInCall(true);
     } catch (err) {
       console.error('Failed to accept call', err);
+      setCallError(classifyMediaError(err));
       cleanupCall();
     }
   };
@@ -319,9 +377,26 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const subscribeSignal = (listener: (msg: any) => void) => {
+    signalListenersRef.current.add(listener);
+    return () => { signalListenersRef.current.delete(listener); };
+  };
+
+  // Only identifiers are relayed: message content stays end-to-end encrypted in the API.
+  const notifyNewMessage = (recipientId: string, conversationId: string, messageId: string) =>
+    sendSignaling({ type: 'NEW_MESSAGE', recipientId, conversationId, messageId });
+
   return (
     <CallContext.Provider
       value={{
+        signalingState,
+        callError,
+        clearCallError: () => setCallError(null),
+        connectionState,
+        activePeerName,
+        activePeerId,
+        subscribeSignal,
+        notifyNewMessage,
         isInCall,
         isReceivingCall,
         incomingCaller,
@@ -351,133 +426,21 @@ export const useCall = (): CallContextType => {
   return context;
 };
 
+/**
+ * Call UI. The visual layer now lives in the School Haïti Messages module
+ * (features/messages/components/CallOverlay); the WebRTC logic above is unchanged.
+ */
+const CallOverlay = React.lazy(() => import('../features/messages/components/CallOverlay').then((m) => ({ default: m.CallOverlay })));
+
 export const CallModal: React.FC = () => {
-  const {
-    isInCall,
-    isReceivingCall,
-    incomingCaller,
-    callType,
-    isMuted,
-    isVideoOff,
-    localStream,
-    remoteStream,
-    acceptCall,
-    rejectCall,
-    endCall,
-    toggleMute,
-    toggleVideo,
-  } = useCall();
-
-  const localVideoRef = useRef<HTMLVideoElement>(null);
-  const remoteVideoRef = useRef<HTMLVideoElement>(null);
-  const remoteAudioRef = useRef<HTMLAudioElement>(null);
-
-  useEffect(() => {
-    if (localVideoRef.current && localStream) {
-      localVideoRef.current.srcObject = localStream;
-    }
-  }, [localStream]);
-
-  useEffect(() => {
-    if (remoteVideoRef.current && remoteStream) remoteVideoRef.current.srcObject = remoteStream;
-    if (remoteAudioRef.current && remoteStream) remoteAudioRef.current.srcObject = remoteStream;
-  }, [remoteStream]);
-
-  if (isReceivingCall && incomingCaller) {
-    return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-        <div className="bg-[#141816] text-white rounded-xl max-w-sm w-full p-6 text-center border border-[#1B211E] shadow-2xl animate-pulse">
-          <div className="w-16 h-16 bg-[#18A66A]/20 text-[#18A66A] rounded-full flex items-center justify-center mx-auto mb-4">
-            <Phone className="w-8 h-8 animate-bounce" />
-          </div>
-          <h3 className="text-xl font-semibold mb-1">{incomingCaller.name}</h3>
-          <p className="text-sm text-[#A8B0AC] mb-6">
-            Appel {incomingCaller.type === 'VIDEO' ? 'Vidéo' : 'Audio'} entrant...
-          </p>
-          <div className="flex justify-center gap-4">
-            <button
-              onClick={rejectCall}
-              className="flex items-center gap-2 px-5 py-2.5 rounded-lg bg-red-600 hover:bg-red-700 text-white font-medium transition cursor-pointer"
-            >
-              <PhoneOff className="w-5 h-5" /> Refuser
-            </button>
-            <button
-              onClick={acceptCall}
-              className="flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#18A66A] hover:bg-[#0B3D2E] text-white font-medium transition cursor-pointer"
-            >
-              <Phone className="w-5 h-5" /> Répondre
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (!isInCall) return null;
-
+  const { isInCall, isReceivingCall, callError } = useCall();
+  // Stay mounted after the first call so the overlay can show "call ended" and record the journal entry.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => { if (isInCall || isReceivingCall || callError) setMounted(true); }, [isInCall, isReceivingCall, callError]);
+  if (!mounted && !isInCall && !isReceivingCall && !callError) return null;
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-[#0A0A0A] text-white">
-      <div className="p-4 flex items-center justify-between border-b border-[#1B211E]">
-        <div className="flex items-center gap-3">
-          <div className="w-3 h-3 rounded-full bg-[#18A66A] animate-pulse" />
-          <span className="text-sm font-medium tracking-wide">
-            Appel {callType === 'VIDEO' ? 'Vidéo' : 'Audio'} en cours — Chiffré WebRTC
-          </span>
-        </div>
-      </div>
-
-      <div className="flex-1 relative flex items-center justify-center p-4">
-        {callType === 'VIDEO' ? (
-          <div className="relative w-full h-full max-w-5xl bg-[#141816] rounded-xl overflow-hidden flex items-center justify-center border border-[#1B211E]">
-            <video ref={remoteVideoRef} autoPlay playsInline className="w-full h-full object-cover" />
-            <div className="absolute bottom-4 right-4 w-44 h-32 bg-[#1B211E] rounded-lg overflow-hidden border border-white/20 shadow-xl">
-              <video ref={localVideoRef} autoPlay playsInline muted className="w-full h-full object-cover" />
-            </div>
-          </div>
-        ) : (
-          <div className="text-center p-8 bg-[#141816] rounded-2xl border border-[#1B211E] max-w-md w-full">
-            <div className="w-24 h-24 rounded-full bg-[#0B3D2E] border-2 border-[#18A66A] text-[#18A66A] flex items-center justify-center mx-auto mb-4 text-3xl font-bold">
-              SH
-            </div>
-            <h4 className="text-xl font-semibold mb-1">Communication audio sécurisée</h4>
-            <p className="text-sm text-[#A8B0AC]">Qualité haute définition</p>
-            <audio ref={remoteAudioRef} autoPlay />
-          </div>
-        )}
-      </div>
-
-      <div className="p-4 bg-[#141816] border-t border-[#1B211E] flex items-center justify-center gap-4">
-        <button
-          onClick={toggleMute}
-          className={`p-3 rounded-full cursor-pointer transition ${
-            isMuted ? 'bg-red-500/20 text-red-500' : 'bg-[#1B211E] text-white hover:bg-white/10'
-          }`}
-          title={isMuted ? 'Activer micro' : 'Couper micro'}
-        >
-          {isMuted ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
-        </button>
-
-        {callType === 'VIDEO' && (
-          <button
-            onClick={toggleVideo}
-            className={`p-3 rounded-full cursor-pointer transition ${
-              isVideoOff ? 'bg-red-500/20 text-red-500' : 'bg-[#1B211E] text-white hover:bg-white/10'
-            }`}
-            title={isVideoOff ? 'Activer caméra' : 'Couper caméra'}
-          >
-            {isVideoOff ? <VideoOff className="w-5 h-5" /> : <Video className="w-5 h-5" />}
-          </button>
-        )}
-
-        <button
-          onClick={endCall}
-          className="flex items-center gap-2 px-6 py-3 rounded-full bg-red-600 hover:bg-red-700 text-white font-semibold shadow-lg transition cursor-pointer"
-        >
-          <PhoneOff className="w-5 h-5" /> Raccrocher
-        </button>
-      </div>
-    </div>
+    <React.Suspense fallback={null}>
+      <CallOverlay />
+    </React.Suspense>
   );
 };
-
-export default CallModal;
