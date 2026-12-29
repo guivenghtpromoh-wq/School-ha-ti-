@@ -10,6 +10,8 @@ import ActivateAccount from './components/auth/ActivateAccount';
 import SecureBootstrapScreen from './components/auth/SecureBootstrapScreen';
 import OnboardingScreen from './components/onboarding/OnboardingScreen';
 import PublicPortal from './components/public/PublicPortal';
+import SchoolRequestPage from './components/public/SchoolRequestPage';
+import StudentEnrollmentPage from './components/public/StudentEnrollmentPage';
 import PlatformAdminLayout from './components/platform/PlatformAdminLayout';
 import DashboardLayout from './components/dashboard/DashboardLayout';
 
@@ -50,6 +52,8 @@ const MainRoutes: React.FC = () => {
       <Route path="/bootstrap-platform-admin/:token" element={<SecureBootstrapRoute />} />
       <Route path="/bootstrap/platform-admin/:token" element={<SecureBootstrapRoute />} />
       <Route path="/auth/activate" element={<ActivateAccount />} />
+      <Route path="/adhesion-etablissement" element={<SchoolRequestPage />} />
+      <Route path="/inscription-eleve" element={<StudentEnrollmentPage />} />
       <Route path="/auth/personnel" element={<AuthScreen />} />
       <Route path="/auth/eleve-parent" element={<AuthScreen />} />
       <Route path="/auth" element={<Navigate to="/auth/personnel" replace />} />

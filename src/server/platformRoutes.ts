@@ -10,6 +10,7 @@ import {
   sessions,
   activationCodes,
   schoolRequests,
+  studentAdmissionRequests,
   platformPermissions,
   platformIdentities,
   platformBootstrapTokens,
@@ -603,6 +604,200 @@ platformRouter.post('/school-requests', publicRequestLimiter, async (req, res: R
       return res.status(400).json({ error: (err as any).issues?.[0]?.message || 'Données invalides.' });
     }
     res.status(500).json({ error: err.message || 'Erreur lors de l’enregistrement de la demande.' });
+  }
+});
+
+
+const publicAdmissionLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 12,
+  store: createRedisRateLimitStore('public-student-admissions'),
+  standardHeaders: true,
+  legacyHeaders: true,
+  validate: { xForwardedForHeader: false, forwardedHeader: false },
+  message: { error: 'Trop de demandes. Veuillez réessayer dans quelques minutes.' },
+});
+
+const publicAdmissionStatusLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  store: createRedisRateLimitStore('public-student-admission-status'),
+  standardHeaders: true,
+  legacyHeaders: true,
+  validate: { xForwardedForHeader: false, forwardedHeader: false },
+  message: { error: 'Trop de consultations. Veuillez réessayer plus tard.' },
+});
+
+const studentAdmissionSchema = z.object({
+  organizationId: z.string().min(1).max(160),
+  classId: z.string().min(1).max(160),
+  studentFirstName: z.string().trim().min(1).max(100),
+  studentLastName: z.string().trim().min(1).max(100),
+  birthDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date de naissance invalide.'),
+  gender: z.enum(['M', 'F', 'OTHER']),
+  guardianName: z.string().trim().min(3).max(160),
+  guardianPhone: z.string().trim().min(8).max(40),
+  guardianEmail: z.string().trim().email().max(254).or(z.literal('')).default(''),
+  address: z.string().trim().min(3).max(500),
+  notes: z.string().trim().max(2000).default(''),
+}).strict();
+
+function hashAdmissionTrackingCode(code: string): string {
+  return crypto.createHash('sha256').update(code.trim().toUpperCase()).digest('hex');
+}
+
+// Public directory: only active establishments are exposed.
+platformRouter.get('/public/enrollment-schools', async (_req, res: Response) => {
+  try {
+    const schools = await db.select({
+      id: organizations.id,
+      name: organizations.name,
+      address: organizations.address,
+    }).from(organizations)
+      .where(eq(organizations.status, 'ACTIVE'))
+      .orderBy(organizations.name)
+      .limit(500);
+    return res.json(schools);
+  } catch {
+    return res.status(500).json({ error: 'Impossible de charger les établissements.' });
+  }
+});
+
+// Public class list is tenant-scoped and hides classes whose capacity is reached.
+platformRouter.get('/public/enrollment-schools/:organizationId/classes', async (req, res: Response) => {
+  try {
+    const organizationId = req.params.organizationId;
+    const [school] = await db.select({ id: organizations.id }).from(organizations)
+      .where(and(eq(organizations.id, organizationId), eq(organizations.status, 'ACTIVE'))).limit(1);
+    if (!school) return res.status(404).json({ error: 'Établissement indisponible.' });
+
+    const schoolClasses = await db.select({
+      id: classes.id, name: classes.name, level: classes.level,
+      section: classes.section, capacity: classes.capacity,
+    }).from(classes).where(eq(classes.organizationId, organizationId)).orderBy(classes.name);
+
+    const available = [];
+    for (const schoolClass of schoolClasses) {
+      const [enrolled] = await db.select({ total: count() }).from(students).where(and(
+        eq(students.organizationId, organizationId),
+        eq(students.classId, schoolClass.id),
+        eq(students.status, 'ENROLLED'),
+      ));
+      const [reserved] = await db.select({ total: count() }).from(studentAdmissionRequests).where(and(
+        eq(studentAdmissionRequests.organizationId, organizationId),
+        eq(studentAdmissionRequests.classId, schoolClass.id),
+        ne(studentAdmissionRequests.status, 'REJECTED'),
+        ne(studentAdmissionRequests.status, 'CANCELLED'),
+        ne(studentAdmissionRequests.status, 'FINALIZED'),
+      ));
+      const availablePlaces = Math.max(0, schoolClass.capacity - Number(enrolled?.total || 0) - Number(reserved?.total || 0));
+      if (availablePlaces > 0) available.push({
+        id: schoolClass.id, name: schoolClass.name, level: schoolClass.level,
+        section: schoolClass.section, availablePlaces,
+      });
+    }
+    return res.json(available);
+  } catch {
+    return res.status(500).json({ error: 'Impossible de charger les classes de cet établissement.' });
+  }
+});
+
+// A public request is a pre-enrollment only: it never creates a user or student record.
+platformRouter.post('/public/student-admission-requests', publicAdmissionLimiter, async (req, res: Response) => {
+  try {
+    const data = studentAdmissionSchema.parse(req.body || {});
+    const birthDate = new Date(data.birthDate + 'T00:00:00.000Z');
+    if (Number.isNaN(birthDate.getTime()) || birthDate.toISOString().slice(0, 10) !== data.birthDate || birthDate > new Date()) {
+      return res.status(400).json({ error: 'La date de naissance doit être une date valide qui n’est pas dans le futur.' });
+    }
+
+    const [school] = await db.select({ id: organizations.id }).from(organizations)
+      .where(and(eq(organizations.id, data.organizationId), eq(organizations.status, 'ACTIVE'))).limit(1);
+    if (!school) return res.status(404).json({ error: 'Cet établissement n’accepte pas les demandes en ligne.' });
+
+    const [schoolClass] = await db.select({
+      id: classes.id, capacity: classes.capacity,
+    }).from(classes).where(and(
+      eq(classes.id, data.classId),
+      eq(classes.organizationId, data.organizationId),
+    )).limit(1);
+    if (!schoolClass) return res.status(400).json({ error: 'La classe sélectionnée ne correspond pas à cet établissement.' });
+
+    const trackingCode = 'SH-' + crypto.randomBytes(12).toString('hex').toUpperCase();
+    const requestId = 'adm_' + crypto.randomUUID();
+    await db.transaction(async (tx: any) => {
+      // Serialize requests for the same class so simultaneous submissions cannot overbook capacity.
+      await tx.execute(sql`SELECT id FROM classes
+        WHERE id = ${data.classId} AND organization_id = ${data.organizationId}
+        FOR UPDATE`);
+      const [lockedClass] = await tx.select({
+        id: classes.id, capacity: classes.capacity,
+      }).from(classes).where(and(
+        eq(classes.id, data.classId),
+        eq(classes.organizationId, data.organizationId),
+      )).limit(1);
+      if (!lockedClass) throw new Error('La classe sélectionnée n’est plus disponible.');
+      const [enrolled] = await tx.select({ total: count() }).from(students).where(and(
+        eq(students.organizationId, data.organizationId),
+        eq(students.classId, data.classId),
+        eq(students.status, 'ENROLLED'),
+      ));
+      const [reserved] = await tx.select({ total: count() }).from(studentAdmissionRequests).where(and(
+        eq(studentAdmissionRequests.organizationId, data.organizationId),
+        eq(studentAdmissionRequests.classId, data.classId),
+        ne(studentAdmissionRequests.status, 'REJECTED'),
+        ne(studentAdmissionRequests.status, 'CANCELLED'),
+        ne(studentAdmissionRequests.status, 'FINALIZED'),
+      ));
+      if (Number(enrolled?.total || 0) + Number(reserved?.total || 0) >= lockedClass.capacity) {
+        throw new Error('CAPACITY_REACHED');
+      }
+      await tx.insert(studentAdmissionRequests).values({
+        id: requestId,
+        organizationId: data.organizationId,
+        classId: data.classId,
+        studentFirstName: data.studentFirstName,
+        studentLastName: data.studentLastName,
+        birthDate: data.birthDate,
+        gender: data.gender,
+        guardianName: data.guardianName,
+        guardianPhone: data.guardianPhone,
+        guardianEmail: data.guardianEmail.toLowerCase(),
+        address: data.address,
+        notes: data.notes,
+        trackingCodeHash: hashAdmissionTrackingCode(trackingCode),
+        status: 'PENDING',
+      });
+    });
+
+    return res.status(201).json({
+      trackingCode,
+      message: 'Votre demande a été transmise à l’établissement. L’inscription ne sera définitive qu’après vérification et finalisation auprès de l’école.',
+    });
+  } catch (err: any) {
+    if (err instanceof z.ZodError) return res.status(400).json({ error: err.issues[0]?.message || 'Données invalides.' });
+    if (err?.message === 'CAPACITY_REACHED') return res.status(409).json({ error: 'Cette classe ne dispose plus de place disponible.' });
+    return res.status(500).json({ error: 'Impossible d’enregistrer la demande pour le moment.' });
+  }
+});
+
+platformRouter.get('/public/student-admission-requests/:trackingCode', publicAdmissionStatusLimiter, async (req, res: Response) => {
+  try {
+    const code = String(req.params.trackingCode || '').trim().toUpperCase();
+    if (!/^SH-[A-F0-9]{24}$/.test(code)) return res.status(400).json({ error: 'Code de suivi invalide.' });
+    const [request] = await db.select({
+      status: studentAdmissionRequests.status,
+      createdAt: studentAdmissionRequests.createdAt,
+      updatedAt: studentAdmissionRequests.updatedAt,
+      schoolName: organizations.name,
+    }).from(studentAdmissionRequests)
+      .innerJoin(organizations, eq(organizations.id, studentAdmissionRequests.organizationId))
+      .where(eq(studentAdmissionRequests.trackingCodeHash, hashAdmissionTrackingCode(code)))
+      .limit(1);
+    if (!request) return res.status(404).json({ error: 'Aucune demande ne correspond à ce code.' });
+    return res.json(request);
+  } catch {
+    return res.status(500).json({ error: 'Impossible de consulter le suivi de la demande.' });
   }
 });
 
