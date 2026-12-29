@@ -455,6 +455,14 @@ export const MessagesDataProvider: React.FC<{ children: React.ReactNode }> = ({ 
     const t = window.setInterval(() => { void reload(); emit('*', 'message'); }, every);
     return () => window.clearInterval(t);
   }, [signalingState, online, visible, state, reload]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Reconcile immediately after reconnect or when the app returns to the foreground.
+  // Periodic polling remains a fallback if a realtime event was missed while offline.
+  useEffect(() => {
+    if (!user || !online || !visible || signalingState !== 'open') return;
+    void reload();
+    void loadInvitations();
+    void pollNotifications();
+  }, [user?.id, online, visible, signalingState]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (online && state === 'error') void reload(); }, [online]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ---------- Actions */
@@ -507,11 +515,15 @@ export const MessagesDataProvider: React.FC<{ children: React.ReactNode }> = ({ 
   }, []);
 
   const markRead = useCallback(async (conversationId: string) => {
+    const previousUnread = convRef.current.find((c) => c.id === conversationId)?.unread ?? 0;
     setConversations((prev) => prev.map((c) => (c.id === conversationId ? { ...c, unread: 0 } : c)));
     try {
       const r = await apiFetch<{ unreadCount?: number }>(`${convPath(conversationId)}/read`, { method: 'POST' });
       if (typeof r?.unreadCount === 'number') setConversations((prev) => prev.map((c) => (c.id === conversationId ? { ...c, unread: r.unreadCount! } : c)));
-    } catch { /* next poll corrects the counter */ }
+    } catch {
+      // Restore the badge only if a newer refresh has not already changed it.
+      setConversations((prev) => prev.map((c) => (c.id === conversationId && c.unread === 0 ? { ...c, unread: previousUnread } : c)));
+    }
   }, []);
 
   const createGroup = useCallback(async (name: string, description: string, memberIds: string[]) => {

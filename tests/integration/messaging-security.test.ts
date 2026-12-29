@@ -589,6 +589,54 @@ describe('School messaging tenant and membership security', () => {
     expect(invalidMedia.status).toBe(415);
     const crossTenantMedia = await request(app).get('/api/messaging/statuses/' + photoStatus.body.id + '/media').set('Authorization', 'Bearer ' + tenantBToken);
     expect(crossTenantMedia.status).toBe(404);
+
+    const [statusPeer] = await db.select().from(users).where(eq(users.id, ids.memberA)).limit(1);
+    const statusPeerToken = await createSession(statusPeer!);
+    const validMediaEnvelopes = [
+      { recipientId: ids.userA, ciphertext: Buffer.from('wrapped-author-key').toString('base64'), iv: Buffer.alloc(12, 1).toString('base64') },
+      { recipientId: ids.memberA, ciphertext: Buffer.from('wrapped-peer-key').toString('base64'), iv: Buffer.alloc(12, 2).toString('base64') },
+    ];
+    const encryptedPayload = {
+      v: 2,
+      mimeType: 'image/jpeg',
+      fileSize: 1,
+      fileName: { ciphertext: Buffer.from('status.jpg').toString('base64'), iv: Buffer.alloc(12, 3).toString('base64') },
+      payload: { ciphertext: Buffer.alloc(17, 4).toString('base64'), iv: Buffer.alloc(12, 5).toString('base64') },
+      envelopes: Object.fromEntries(validMediaEnvelopes.map((item) => [item.recipientId, { ciphertext: item.ciphertext, iv: item.iv }])),
+    };
+    const validPhoto = await request(app).post('/api/messaging/statuses').set('Authorization', 'Bearer ' + tenantAToken)
+      .send({ statusType: 'PHOTO', senderPublicKey: authorKey, envelopes: validMediaEnvelopes });
+    expect(validPhoto.status).toBe(201);
+    const photoUpload = await request(app).post('/api/messaging/statuses/' + validPhoto.body.id + '/media')
+      .set('Authorization', 'Bearer ' + tenantAToken).set('X-File-Name', 'status.jpg').set('X-File-Mime', 'image/jpeg').set('X-File-Encrypted', 'e2ee-v1')
+      .set('Content-Type', 'application/octet-stream').send(Buffer.from(JSON.stringify(encryptedPayload)));
+    expect(photoUpload.status, JSON.stringify(photoUpload.body)).toBe(201);
+    expect(photoUpload.headers['cache-control']).toContain('no-store');
+    const photoDownload = await request(app).get('/api/messaging/statuses/' + validPhoto.body.id + '/media').set('Authorization', 'Bearer ' + statusPeerToken);
+    expect(photoDownload.status).toBe(200);
+    expect(photoDownload.headers['x-original-mime']).toBe('image/jpeg');
+    expect(photoDownload.headers['cache-control']).toContain('no-store');
+
+    const videoEnvelopes = validMediaEnvelopes.map((item) => ({ ...item }));
+    const validVideo = await request(app).post('/api/messaging/statuses').set('Authorization', 'Bearer ' + tenantAToken)
+      .send({ statusType: 'VIDEO', senderPublicKey: authorKey, envelopes: videoEnvelopes });
+    expect(validVideo.status).toBe(201);
+    const encryptedVideo = {
+      ...encryptedPayload,
+      mimeType: 'video/mp4',
+      fileName: { ...encryptedPayload.fileName, ciphertext: Buffer.from('status.mp4').toString('base64') },
+    };
+    const videoUpload = await request(app).post('/api/messaging/statuses/' + validVideo.body.id + '/media')
+      .set('Authorization', 'Bearer ' + tenantAToken).set('X-File-Name', 'status.mp4').set('X-File-Mime', 'video/mp4').set('X-File-Encrypted', 'e2ee-v1')
+      .set('Content-Type', 'application/octet-stream').send(Buffer.from(JSON.stringify(encryptedVideo)));
+    expect(videoUpload.status, JSON.stringify(videoUpload.body)).toBe(201);
+    const videoDownload = await request(app).get('/api/messaging/statuses/' + validVideo.body.id + '/media').set('Authorization', 'Bearer ' + statusPeerToken);
+    expect(videoDownload.status).toBe(200);
+    expect(videoDownload.headers['x-original-mime']).toBe('video/mp4');
+
+    await request(app).delete('/api/messaging/statuses/' + validPhoto.body.id).set('Authorization', 'Bearer ' + tenantAToken).expect(200);
+    await request(app).delete('/api/messaging/statuses/' + validVideo.body.id).set('Authorization', 'Bearer ' + tenantAToken).expect(200);
+    await db.delete(sessions).where(eq(sessions.userId, ids.memberA));
     await request(app).delete('/api/messaging/statuses/' + photoStatus.body.id).set('Authorization', 'Bearer ' + tenantAToken);
     const deleted = await request(app).delete('/api/messaging/statuses/' + created.body.id).set('Authorization', 'Bearer ' + tenantAToken);
     expect(deleted.status).toBe(200);
@@ -667,6 +715,65 @@ describe('School messaging tenant and membership security', () => {
       .send(Buffer.from('not-an-upload'));
     expect([403, 404]).toContain(read.status);
     expect([403, 404]).toContain(upload.status);
+  });
+
+  it('delivers persisted E2EE messages to the other member and records read receipts', async () => {
+    const [recipient] = await db.select().from(users).where(eq(users.id, ids.memberA)).limit(1);
+    if (!recipient) throw new Error('Messaging recipient fixture was not created.');
+    const recipientToken = await createSession(recipient);
+    const created = await request(app).post('/api/conversations')
+      .set('Authorization', 'Bearer ' + tenantAToken)
+      .send({ recipientId: ids.memberA });
+    expect([200, 201]).toContain(created.status);
+    directConversationId = created.body.id;
+
+    const senderKey = (await db.select({ key: users.publicKeyE2ee }).from(users).where(eq(users.id, ids.userA)).limit(1))[0].key!;
+    const signal = vi.spyOn(redisClient, 'sendSignaling').mockResolvedValue(undefined);
+    const sent = await request(app).post('/api/conversations/' + directConversationId + '/messages')
+      .set('Authorization', 'Bearer ' + tenantAToken)
+      .send({ ciphertext: 'Y2lwaGVydGV4dA==', iv: 'MDEyMzQ1Njc4OWFi', senderPublicKey: senderKey });
+    expect(sent.status).toBe(201);
+    expect(sent.headers['cache-control']).toContain('no-store');
+    expect(sent.body).toMatchObject({ conversationId: directConversationId, senderId: ids.userA, ciphertext: 'Y2lwaGVydGV4dA==' });
+    expect(Number.isNaN(Date.parse(sent.body.createdAt))).toBe(false);
+    expect(signal).toHaveBeenCalledWith(ids.memberA, expect.objectContaining({ type: 'NEW_MESSAGE', conversationId: directConversationId, messageId: sent.body.id }));
+    signal.mockRestore();
+
+    const persisted = await db.select().from(messages).where(eq(messages.id, sent.body.id)).limit(1);
+    expect(persisted).toHaveLength(1);
+    const inbox = await request(app).get('/api/conversations')
+      .set('Authorization', 'Bearer ' + tenantAToken);
+    expect(inbox.status).toBe(200);
+    const inboxConversation = inbox.body.find((item: any) => item.id === directConversationId);
+    expect(inboxConversation).toBeDefined();
+    expect(Date.parse(inboxConversation.lastMessageAt)).toBe(Date.parse(sent.body.createdAt));
+
+    const recipientHistory = await request(app).get('/api/conversations/' + directConversationId + '/messages?latest=true&page=1&limit=50&paginated=true')
+      .set('Authorization', 'Bearer ' + recipientToken);
+    expect(recipientHistory.status).toBe(200);
+    expect(recipientHistory.headers['cache-control']).toContain('no-store');
+    expect(recipientHistory.body.data).toHaveLength(1);
+    expect(recipientHistory.body.data[0]).toMatchObject({ id: sent.body.id, senderId: ids.userA, ciphertext: 'Y2lwaGVydGV4dA==' });
+
+    const outsider = await db.select().from(users).where(eq(users.id, ids.outsiderA)).limit(1);
+    const outsiderToken = await createSession(outsider[0]);
+    const deniedHistory = await request(app).get('/api/conversations/' + directConversationId + '/messages')
+      .set('Authorization', 'Bearer ' + outsiderToken);
+    expect(deniedHistory.status).toBe(404);
+
+    const readSignal = vi.spyOn(redisClient, 'sendSignaling').mockResolvedValue(undefined);
+    const markedRead = await request(app).post('/api/conversations/' + directConversationId + '/read')
+      .set('Authorization', 'Bearer ' + recipientToken);
+    expect(markedRead.status).toBe(200);
+    expect(markedRead.body.read).toBe(true);
+    expect(readSignal).toHaveBeenCalledWith(ids.userA, expect.objectContaining({
+      type: 'MESSAGE_READ', conversationId: directConversationId, readerId: ids.memberA,
+    }));
+    readSignal.mockRestore();
+    const senderHistory = await request(app).get('/api/conversations/' + directConversationId + '/messages?latest=true&page=1&limit=50&paginated=true')
+      .set('Authorization', 'Bearer ' + tenantAToken);
+    expect(senderHistory.body.data[0].readReceiptCount).toBe(1);
+    await db.delete(sessions).where(eq(sessions.userId, ids.outsiderA));
   });
 
   it('stores message reactions for active members only and isolates tenants', async () => {
@@ -1146,6 +1253,7 @@ describe('School messaging tenant and membership security', () => {
     await db.delete(messages).where(inArray(messages.conversationId, [ids.groupA, ids.groupB]));
     await db.delete(conversationMembers).where(inArray(conversationMembers.conversationId, [ids.groupA, ids.groupB]));
     if (directConversationId) {
+      await db.delete(messages).where(eq(messages.conversationId, directConversationId));
       await db.delete(conversationMembers).where(eq(conversationMembers.conversationId, directConversationId));
       await db.delete(conversations).where(eq(conversations.id, directConversationId));
     }

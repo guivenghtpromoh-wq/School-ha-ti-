@@ -56,6 +56,21 @@ describe('Redis Multi-Instance Architecture & Distributed Pub/Sub', () => {
       expect(removedPresence).toBeNull();
     });
 
+    it('keeps presence online until the final device lease is removed', async () => {
+      const userId = 'usr_presence_multi_device_test';
+      const presenceData = { organizationId: 'org_test_presence', role: 'PROFESSEUR', status: 'ONLINE' };
+      await redisClient.setPresence(userId, presenceData, 30, 'device-a');
+      await redisClient.setPresence(userId, presenceData, 30, 'device-b');
+
+      const firstDisconnect = await redisClient.removePresence(userId, 'device-a');
+      expect(firstDisconnect).toBe(true);
+      expect((await redisClient.getPresence(userId))?.status).toBe('ONLINE');
+
+      const finalDisconnect = await redisClient.removePresence(userId, 'device-b');
+      expect(finalDisconnect).toBe(false);
+      expect(await redisClient.getPresence(userId)).toBeNull();
+    });
+
     it('4. should acquire distributed temporary lock atomically and release it', async () => {
       const lockKey = 'finance:payment:invoice_998877';
 

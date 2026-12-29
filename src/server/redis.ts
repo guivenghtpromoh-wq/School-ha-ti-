@@ -386,20 +386,88 @@ export const redisClient = {
   },
 
   /**
-   * Realtime User Presence tracking with TTL heartbeat
+   * Track one renewable Redis lease per WebSocket device/connection.
+   * Expired leases are pruned so crashed servers cannot keep users online.
    */
-  async setPresence(userId: string, data: { organizationId?: string | null; role?: string; status?: string }, ttlSeconds = 60): Promise<void> {
-    const payload = {
-      ...data,
-      userId,
-      updatedAt: Date.now(),
-    };
+  async updatePresenceConnection(userId: string, connectionId: string, ttlSeconds = 60, remove = false): Promise<number> {
+    const key = `presence:connections:${userId}`;
+    const now = Date.now();
+    const action = connectionId ? (remove ? 'remove' : 'touch') : 'prune';
+    const script = `
+      redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', ARGV[1])
+      if ARGV[2] == 'remove' then
+        redis.call('ZREM', KEYS[1], ARGV[3])
+      elseif ARGV[2] == 'touch' then
+        redis.call('ZADD', KEYS[1], ARGV[4], ARGV[3])
+        redis.call('EXPIRE', KEYS[1], ARGV[5])
+      end
+      local active = redis.call('ZCARD', KEYS[1])
+      if active == 0 then redis.call('DEL', KEYS[1]) end
+      return active
+    `;
+
+    if (isNativeConfigured && nativeRedisPub) {
+      try {
+        return Number(await nativeRedisPub.eval(script, 1, key, String(now), action, connectionId, String(now + ttlSeconds * 1000), String(ttlSeconds + 15)));
+      } catch (err: any) {
+        console.warn('[REDIS] Presence connection update failed:', err.message);
+        if (isProduction) throw err;
+      }
+    }
+    if (isUpstashConfigured) {
+      try {
+        return Number(await redis.eval<string[], number>(script, [key], [String(now), action, connectionId, String(now + ttlSeconds * 1000), String(ttlSeconds + 15)]));
+      } catch (err: any) {
+        console.warn('[REDIS] Presence connection update failed:', err.message);
+        if (isProduction) throw err;
+      }
+    }
+    if (isProduction) throw new Error('[REDIS_PRODUCTION_VIOLATION] Presence leases cannot fall back to memory in production.');
+
+    const storedLeases = await this.get(key);
+    const leases: Record<string, number> = storedLeases && typeof storedLeases === 'object' ? storedLeases as Record<string, number> : {};
+    for (const [id, expiry] of Object.entries(leases)) if (expiry <= now) delete leases[id];
+    if (action === 'remove') delete leases[connectionId];
+    else if (action === 'touch') leases[connectionId] = now + ttlSeconds * 1000;
+    const active = Object.keys(leases).length;
+    if (active) await this.set(key, leases, { ex: ttlSeconds + 15 });
+    else await this.del(key);
+    return active;
+  },
+
+  async setPresence(userId: string, data: { organizationId?: string | null; role?: string; status?: string }, ttlSeconds = 60, connectionId?: string): Promise<void> {
+    if (connectionId) {
+      await this.updatePresenceConnection(userId, connectionId, ttlSeconds);
+      await this.set(`presence:tracked:${userId}`, true, { ex: ttlSeconds + 15 });
+    }
+    const payload = { ...data, userId, updatedAt: Date.now() };
     await this.set(`presence:${userId}`, payload, { ex: ttlSeconds });
     await this.publish('presence:updates', { type: 'PRESENCE_UPDATE', userId, ...data });
   },
 
   async getPresence(userId: string): Promise<any | null> {
+    if (await this.get(`presence:tracked:${userId}`)) {
+      const active = await this.updatePresenceConnection(userId, '', 60, false);
+      if (active === 0) {
+        await this.del(`presence:tracked:${userId}`);
+        await this.del(`presence:${userId}`);
+        return null;
+      }
+    }
     return await this.get(`presence:${userId}`);
+  },
+
+  async removePresence(userId: string, connectionId?: string): Promise<boolean> {
+    if (connectionId) {
+      const active = await this.updatePresenceConnection(userId, connectionId, 60, true);
+      if (active > 0) return true;
+    } else {
+      await this.del(`presence:connections:${userId}`);
+    }
+    await this.del(`presence:tracked:${userId}`);
+    await this.del(`presence:${userId}`);
+    await this.publish('presence:updates', { type: 'PRESENCE_REMOVED', userId });
+    return false;
   },
 
   async setLastSeen(userId: string, at = new Date().toISOString()): Promise<void> {
@@ -409,11 +477,6 @@ export const redisClient = {
   async getLastSeen(userId: string): Promise<string | null> {
     const value = await this.get(`presence:lastSeen:${userId}`);
     return typeof value === 'string' ? value : null;
-  },
-
-  async removePresence(userId: string): Promise<void> {
-    await this.del(`presence:${userId}`);
-    await this.publish('presence:updates', { type: 'PRESENCE_REMOVED', userId });
   },
 
   /**

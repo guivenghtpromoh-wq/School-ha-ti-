@@ -5,7 +5,7 @@ vi.mock('../../src/server/redis.ts', () => ({
     setPresence: vi.fn().mockResolvedValue(undefined),
     setLastSeen: vi.fn().mockResolvedValue(undefined),
     subscribe: vi.fn(() => () => undefined),
-    removePresence: vi.fn().mockResolvedValue(undefined),
+    removePresence: vi.fn().mockResolvedValue(false),
     set: vi.fn().mockResolvedValue(undefined),
     get: vi.fn().mockResolvedValue(null),
     sendSignaling: vi.fn().mockResolvedValue(undefined),
@@ -228,7 +228,22 @@ describe('WebRTC signaling session authorization', () => {
     broker.unregisterSocket('user-call', second);
   });
 
-  it('keeps other active sockets registered when one device disconnects', () => {
+  it('renews the online lease only for a live registered socket', async () => {
+    const socket = { readyState: 1, send: vi.fn(), organizationId: 'school-a', role: 'PROFESSEUR' } as any;
+    broker.registerSocket('user-heartbeat', socket);
+    await broker.refreshPresence('user-heartbeat', socket);
+    expect(redisClient.setPresence).toHaveBeenLastCalledWith('user-heartbeat', {
+      organizationId: 'school-a', role: 'PROFESSEUR', status: 'ONLINE',
+    }, 60, socket.presenceConnectionId);
+
+    socket.readyState = 3;
+    vi.mocked(redisClient.setPresence).mockClear();
+    await broker.refreshPresence('user-heartbeat', socket);
+    expect(redisClient.setPresence).not.toHaveBeenCalled();
+    broker.unregisterSocket('user-heartbeat', socket);
+  });
+
+  it('keeps other active sockets registered when one device disconnects', async () => {
     const first = { readyState: 1, send: vi.fn() } as any;
     const second = { readyState: 1, send: vi.fn() } as any;
 
@@ -242,12 +257,13 @@ describe('WebRTC signaling session authorization', () => {
 
     expect(broker.getLocalSocketCount()).toBe(1);
     expect(broker.getSocket('user-multi')).toBe(second);
-    expect(redisClient.removePresence).not.toHaveBeenCalled();
+    expect(redisClient.removePresence).toHaveBeenCalledWith('user-multi', first.presenceConnectionId);
     expect(redisClient.setLastSeen).not.toHaveBeenCalled();
 
     broker.unregisterSocket('user-multi', second);
+    await Promise.resolve();
     expect(broker.getLocalSocketCount()).toBe(0);
-    expect(redisClient.removePresence).toHaveBeenCalledWith('user-multi');
+    expect(redisClient.removePresence).toHaveBeenLastCalledWith('user-multi', second.presenceConnectionId);
     expect(redisClient.setLastSeen).toHaveBeenCalledWith('user-multi');
   });
 
